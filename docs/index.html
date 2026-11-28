@@ -62,7 +62,7 @@
             "name": "Czy SiadaICie działa dla pociągów bez graficznego schematu wagonów (np. IC Orzeszkowa)?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Tak. SiadaICie obsługuje również pociągi PKP Intercity bez graficznej mapki miejsc w e-IC, takie jak IC Orzeszkowa. Aplikacja automatycznie przełącza się w tryb odcinkowy, sprawdza dostępność bez blokowania biletów i wyznacza najdłuższe fragmenty trasy z gwarantowanym miejscem siedzącym."
+              "text": "Tak. SiadaICie obsługuje również pociągi PKP Intercity bez graficznej mapki miejsc w e-IC, takie jak IC Orzeszkowa. Aplikacja automatycznie przełącza się w tryb odcinkowy, sprawdza dostępność bez blokowania biletów i wskazuje najdłuższe fragmenty trasy, na których system rezerwacyjny przydziela miejsce siedzące."
             }
           },
           {
@@ -1021,7 +1021,7 @@
               <video src="demo.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
             </div>
           </div>
-          <p class="phone-note tnum">Prawdziwy skan IC 6520 (Wrocław &rarr; Warszawa)</p>
+          <p class="phone-note tnum">Prawdziwy skan IC 6520 (Wrocław &rarr; Warszawa): e-IC bez miejsc w 2. klasie, SiadaICie znalazło 2 bilety siedzące w ok. 90 s</p>
         </div>
       </div>
     </div>
@@ -1079,7 +1079,7 @@
           <img src="screen-plan.jpg" alt="Gotowy plan podziału biletów z linkami do e-IC w aplikacji SiadaICie" class="screen-shot" loading="lazy" />
           <figcaption>
             <strong>2. Gotowy plan zakupu biletów</strong>
-            Konkretne numery wagonów, przedziałów i foteli z przyciskami otwierającymi dany odcinek w e-IC.
+            Numery wagonów, przedziałów i foteli z linkami do e-IC oraz uczciwe oznaczenie odcinków bez wolnych miejsc.
           </figcaption>
         </figure>
         <figure class="screen-figure">
@@ -1094,7 +1094,7 @@
 
     <!-- 4 Steps + Android APK Installation -->
     <section id="instalacja" class="section reveal">
-      <h2>Jak znaleźć wolne miejsce w PKP Intercity z SiadaICie?</h2>
+      <h2>Jak korzystać z SiadaICie?</h2>
       <p style="color: var(--muted); max-width: 62ch; margin-bottom: 28px;">
         Sprawdzenie wolnych foteli i ułożenie planu zakupu biletów cząstkowych zajmuje cztery kroki:
       </p>
@@ -1128,11 +1128,11 @@
 
         <aside class="install-panel">
           <h3>Instalacja na Androidzie (10+)</h3>
-          <p>Plik instalacyjny APK pobierasz bezpośrednio z GitHuba:</p>
+          <p>Plik instalacyjny APK pobierasz bezpośrednio z oficjalnego repozytorium GitHub:</p>
           <ol>
             <li>Pobierz plik <strong>.apk</strong> przyciskiem poniżej.</li>
-            <li>Otwórz go z powiadomienia lub folderu Pobrane i zezwól na instalację.</li>
-            <li>Przy komunikacie Play Protect dla aplikacji spoza sklepu kliknij <strong>Więcej szczegółów</strong>, a potem <strong>Zainstaluj mimo to</strong>.</li>
+            <li>Otwórz go z powiadomienia lub folderu Pobrane.</li>
+            <li>Aplikacja pochodzi spoza Google Play, więc Android wyświetli standardowe ostrzeżenie. Przed instalacją upewnij się, że pobierasz plik z oficjalnego repozytorium projektu (kod źródłowy jest w pełni jawny).</li>
           </ol>
           <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link" style="width: 100%;">
             <span>Pobierz najnowsze APK</span>
@@ -1152,16 +1152,16 @@
         <div class="limits-col">
           <h3>O czym warto pamiętać w podróży</h3>
           <ul class="plain-list">
-            <li><strong>Rezerwacja a fizyczne zajęcie fotela:</strong> jeśli kupujesz wskazany bilet cząstkowy w e-IC, masz oficjalną miejscówkę. Jeśli jednak jedziesz z biletem bez gwarancji i tylko podglądasz siatkę, aplikacja widzi brak rezerwacji w systemie, a nie to, czy ktoś bez miejscówki fizycznie tam już nie usiadł.</li>
-            <li><strong>Cena biletów cząstkowych:</strong> suma dwóch lub trzech krótszych biletów może różnić się od ceny jednego biletu na całą relację.</li>
-            <li><strong>Aktualność wyników:</strong> ostatnie wolne miejsca potrafią się szybko wyprzedać między skanowaniem a finalizacją zakupu w e-IC.</li>
+            <li><strong>Nie zawsze cała trasa będzie siedząca:</strong> gdy na części drogi brak wolnych foteli, SiadaICie uczciwie pokazuje również odcinki stojące, żebyś wiedział, czego spodziewać się w podróży.</li>
+            <li><strong>Rezerwacja a fizyczne zajęcie fotela:</strong> kupując wskazany bilet cząstkowy w e-IC, dostajesz oficjalną miejscówkę. Jeśli jednak jedziesz z biletem bez gwarancji i tylko podglądasz siatkę, aplikacja widzi brak rezerwacji w systemie, a nie to, czy ktoś bez miejscówki fizycznie tam już nie usiadł.</li>
+            <li><strong>Cena i aktualność wyników:</strong> suma biletów cząstkowych może różnić się od ceny jednego biletu na całą relację, a ostatnie wolne miejsca potrafią się szybko wyprzedać między skanowaniem a zakupem.</li>
           </ul>
         </div>
         <div class="limits-col">
           <h3>Dlaczego APK spoza Google Play i czy to bezpieczne</h3>
           <ul class="plain-list">
             <li><strong>Projekt hobbystyczny za 0 zł:</strong> nie ma reklam, abonamentów ani konta deweloperskiego w Sklepie Play, dlatego instalator publikowany jest bezpośrednio na GitHubie.</li>
-            <li><strong>Zero zbierania danych:</strong> aplikacja nie wymaga logowania do konta PKP i niczego nie wysyła na zewnętrzne serwery. Łączy się wyłącznie z rozkładem jazdy i systemem e-IC.</li>
+            <li><strong>Bez konta i zbędnego zbierania danych:</strong> aplikacja nie wymaga logowania do PKP Intercity ani tworzenia konta. Komunikuje się wyłącznie z usługami potrzebnymi do pobrania rozkładu jazdy i sprawdzenia dostępności miejsc.</li>
             <li><strong>Jawny kod źródłowy:</strong> cały kod aplikacji Android i PC Web jest otwarty na licencji MIT i automatycznie testowany przy każdej zmianie przez GitHub Actions.</li>
           </ul>
         </div>

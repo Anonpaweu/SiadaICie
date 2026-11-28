@@ -714,6 +714,95 @@
       text-decoration: underline;
     }
 
+    /* Authentic App Screenshots Showcase */
+    .screens-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px;
+      margin-top: 28px;
+    }
+
+    .screen-figure {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .screen-shot {
+      width: 100%;
+      aspect-ratio: 576 / 1296;
+      object-fit: cover;
+      border-radius: 22px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .screen-figure:hover .screen-shot {
+      transform: translateY(-3px);
+      border-color: var(--accent);
+    }
+
+    .screen-figure figcaption {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .screen-figure figcaption strong {
+      display: block;
+      color: var(--text);
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .release-meta {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      margin-top: 10px;
+    }
+
+    /* Limits & Security 2-column editorial list */
+    .limits-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 48px;
+    }
+
+    .limits-col h3 {
+      font-size: var(--text-body);
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 12px;
+    }
+
+    .plain-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .plain-list li {
+      padding: 14px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: var(--text-body);
+      color: var(--muted);
+    }
+
+    .plain-list li:first-child {
+      padding-top: 0;
+    }
+
+    .plain-list li:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .plain-list strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
     /* FAQ List (always visible for immediate reading and AI Overviews) */
     .faq-list {
       max-width: 780px;
@@ -820,7 +909,9 @@
     @media (max-width: 900px) {
       .stage,
       .editorial-split,
-      .install-grid {
+      .install-grid,
+      .screens-grid,
+      .limits-grid {
         grid-template-columns: 1fr;
         gap: 32px;
       }
@@ -857,9 +948,9 @@
 
       <nav class="nav-links" aria-label="Nawigacja główna">
         <a href="#jak-to-dziala">Jak to działa</a>
-        <a href="#instalacja">Instalacja</a>
+        <a href="#ekrany">Podgląd</a>
+        <a href="#bezpieczenstwo">Bezpieczeństwo</a>
         <a href="#faq">Pytania</a>
-        <a href="https://github.com/Anonpaweu/SiadaICie" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
 
       <button class="theme-btn" id="themeToggle" type="button" aria-label="Przełącz motyw jasny i ciemny" title="Przełącz motyw">
@@ -943,13 +1034,10 @@
       <div class="editorial-split">
         <div class="prose">
           <p>
-            <strong>SiadaICie</strong> to darmowa aplikacja na Androida oraz PC Web, która znajduje wolne miejsca siedzące w przepełnionych pociągach PKP Intercity (IC, TLK, EIC, EIP), nawet gdy e-IC pokazuje brak miejsc na całą trasę.
+            Kolej to nie samolot: w niedzielne popołudnie ktoś wysiada w Koluszkach, a ktoś inny wsiada dopiero w Opolu. System PKP Intercity odrzuca zakup biletu z miejscówką, gdy żaden pojedynczy fotel nie jest wolny przez 100% trasy. Wystarczy kupić dwa bilety cząstkowe i przesiąść się w trakcie jazdy na sąsiedni fotel.
           </p>
           <p>
-            Kolej to nie samolot: w niedzielne popołudnie ktoś wysiada w Koluszkach, a ktoś inny wsiada dopiero w Opolu. System kolejowy odrzuca zakup biletu z miejscówką, bo żaden pojedynczy fotel nie jest wolny przez 100% drogi. Wystarczy kupić dwa bilety cząstkowe i przesiąść się w trakcie jazdy na sąsiedni fotel.
-          </p>
-          <p>
-            Prosty przykład: jedziesz ze stacji A do Z, a między przystankami G i H (jeden 20-minutowy odcinek) wycieczka zajmuje wszystkie miejsca. System e-IC każe stać przez całą podróż. SiadaICie pokazuje, że od A do G oraz od H do Z możesz normalnie siedzieć.
+            Prosty przykład: jedziesz ze stacji A do Z, a między przystankami G i H (jeden 20-minutowy odcinek) wycieczka zajmuje wszystkie miejsca. Zamiast stać całą podróż, od A do G oraz od H do Z możesz normalnie siedzieć.
           </p>
         </div>
 
@@ -957,28 +1045,50 @@
           <div class="feature-row">
             <h3>Siatka wolnych foteli w trakcie jazdy</h3>
             <p>
-              Masz już bilet bez gwarancji miejsca? Rozwiń przystanki swojego pociągu, wskaż najbliższą stację przed sobą i podejrzyj w siatce, na które fotele nikt nie ma rezerwacji na resztę drogi.
+              Masz już bilet bez gwarancji miejsca? Wskaż najbliższą stację przed sobą i zobacz w siatce, na które numery miejsc nikt nie wykupił rezerwacji na resztę trasy.
             </p>
           </div>
           <div class="feature-row">
-            <h3>Obsługa składów bez schematu wagonów</h3>
+            <h3>Składy bez graficznej mapki wagonów</h3>
             <p>
-              Pociągi takie jak IC Orzeszkowa nie mają graficznej mapki miejsc w e-IC. SiadaICie rozpoznaje je automatycznie i bez blokowania biletów wyznacza najdłuższe odcinki z gwarantowanym miejscem siedzącym.
+              Pociągi takie jak IC Orzeszkowa nie mają schematu miejsc w e-IC. Aplikacja rozpoznaje je automatycznie i wyszukuje najdłuższe odcinki, na których e-IC sprzedaje jeszcze bilety z miejscówką.
             </p>
           </div>
           <div class="feature-row">
-            <h3>Uczciwe statusy e-IC i natychmiastowe filtry</h3>
+            <h3>Statusy e-IC, filtry i skanowanie w tle</h3>
             <p>
-              Aplikacja odróżnia bilet bez gwarancji od puli wyłącznie miejsc specjalnych (podając konkretne kategorie w nawiasie), informuje o dostępnej 1. klasie i przekreśla przejechane już dziś przystanki.
-            </p>
-          </div>
-          <div class="feature-row">
-            <h3>Przesiadki w tym samym przedziale i skan w tle</h3>
-            <p>
-              Optymalizator minimalizuje spacery między wagonami i uwzględnia podwójne składy bez przejścia między częściami pociągu. Na telefonie możesz zminimalizować aplikację, a wynik przyjdzie w powiadomieniu.
+              Rozróżnia bilet bez gwarancji od puli wyłącznie miejsc specjalnych (podając konkretne kategorie w nawiasie), informuje o dostępnej 1. klasie, przekreśla przejechane już dziś przystanki i działa w tle z powiadomieniem.
             </p>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Authentic App Screenshots -->
+    <section id="ekrany" class="section reveal">
+      <h2>Tak wygląda aplikacja na telefonie</h2>
+      <div class="screens-grid">
+        <figure class="screen-figure">
+          <img src="screen-search.jpg" alt="Ekran wyszukiwania połączeń PKP Intercity w aplikacji SiadaICie" class="screen-shot" loading="lazy" />
+          <figcaption>
+            <strong>1. Wybór pociągu i stacji startowej</strong>
+            Lista bezpośrednich połączeń z możliwością skanowania od wybranego przystanku w trakcie jazdy.
+          </figcaption>
+        </figure>
+        <figure class="screen-figure">
+          <img src="screen-plan.jpg" alt="Gotowy plan podziału biletów z linkami do e-IC w aplikacji SiadaICie" class="screen-shot" loading="lazy" />
+          <figcaption>
+            <strong>2. Gotowy plan zakupu biletów</strong>
+            Konkretne numery wagonów, przedziałów i foteli z przyciskami otwierającymi dany odcinek w e-IC.
+          </figcaption>
+        </figure>
+        <figure class="screen-figure">
+          <img src="screen-grid.jpg" alt="Interaktywna siatka wolnych i specjalnych miejsc w aplikacji SiadaICie" class="screen-shot" loading="lazy" />
+          <figcaption>
+            <strong>3. Siatka wolnych miejsc</strong>
+            Podgląd wszystkich wagonów na każdym odcinku: zielone to wolne zwykłe, pomarańczowe to miejsca specjalne.
+          </figcaption>
+        </figure>
       </div>
     </section>
 
@@ -986,7 +1096,7 @@
     <section id="instalacja" class="section reveal">
       <h2>Jak znaleźć wolne miejsce w PKP Intercity z SiadaICie?</h2>
       <p style="color: var(--muted); max-width: 62ch; margin-bottom: 28px;">
-        Wyszukanie wolnych foteli i ułożenie planu zakupu biletów cząstkowych w aplikacji SiadaICie zajmuje cztery kroki:
+        Sprawdzenie wolnych foteli i ułożenie planu zakupu biletów cząstkowych zajmuje cztery kroki:
       </p>
       <div class="install-grid">
         <ol class="ordered-steps">
@@ -999,34 +1109,35 @@
           <li>
             <div>
               <h3>Wskaż pociąg i uruchom skan</h3>
-              <p>Tryb szybki (Fast-Path) najpierw sprawdza całą trasę. Jeśli trzeba, skaner sprawdza kolejne odcinki w tle.</p>
+              <p>Tryb szybki najpierw sprawdza całą trasę. Gdy brak jednego fotela na całość, skaner sprawdza kolejne odcinki w tle.</p>
             </div>
           </li>
           <li>
             <div>
               <h3>Porównaj warianty i siatkę miejsc</h3>
-              <p>Przełącz profil (Zbalansowany, Minimum przesiadek, Minimalne chodzenie) lub otwórz pełną siatkę wolnych foteli.</p>
+              <p>Wybierz wariant (Zbalansowany, Minimum przesiadek lub Minimalne chodzenie) albo otwórz pełną siatkę wolnych foteli.</p>
             </div>
           </li>
           <li>
             <div>
               <h3>Kup bilety w oficjalnym e-IC</h3>
-              <p>Każdy krok ma gotowy przycisk otwierający stronę PKP Intercity z ustawionym odcinkiem i godziną odjazdu.</p>
+              <p>Każdy krok ma przycisk otwierający stronę PKP Intercity z ustawionym odcinkiem i godziną odjazdu.</p>
             </div>
           </li>
         </ol>
 
         <aside class="install-panel">
-          <h3>Instalacja aplikacji na Androidzie (10+)</h3>
-          <p>Plik instalacyjny APK pobierasz bezpośrednio z oficjalnego repozytorium projektu:</p>
+          <h3>Instalacja na Androidzie (10+)</h3>
+          <p>Plik instalacyjny APK pobierasz bezpośrednio z GitHuba:</p>
           <ol>
             <li>Pobierz plik <strong>.apk</strong> przyciskiem poniżej.</li>
             <li>Otwórz go z powiadomienia lub folderu Pobrane i zezwól na instalację.</li>
-            <li>Gdy Google Play Protect wyświetli standardowe ostrzeżenie dla aplikacji spoza sklepu, kliknij <strong>Więcej szczegółów</strong>, a potem <strong>Zainstaluj mimo to</strong>.</li>
+            <li>Przy komunikacie Play Protect dla aplikacji spoza sklepu kliknij <strong>Więcej szczegółów</strong>, a potem <strong>Zainstaluj mimo to</strong>.</li>
           </ol>
           <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link" style="width: 100%;">
             <span>Pobierz najnowsze APK</span>
           </a>
+          <p class="release-meta tnum" id="releaseMeta">Sprawdzanie najnowszej wersji z GitHub Releases...</p>
           <a href="https://github.com/Anonpaweu/SiadaICie#dla-programist%C3%B3w-pc-web-architektura-budowanie-apk-i-testy" target="_blank" rel="noopener noreferrer" class="text-link">
             Wolisz wersję na komputer? Zobacz instrukcję PC Web na GitHubie &rarr;
           </a>
@@ -1034,28 +1145,44 @@
       </div>
     </section>
 
+    <!-- Honest Limits & Security -->
+    <section id="bezpieczenstwo" class="section reveal">
+      <h2>Ograniczenia i bezpieczeństwo</h2>
+      <div class="limits-grid">
+        <div class="limits-col">
+          <h3>O czym warto pamiętać w podróży</h3>
+          <ul class="plain-list">
+            <li><strong>Rezerwacja a fizyczne zajęcie fotela:</strong> jeśli kupujesz wskazany bilet cząstkowy w e-IC, masz oficjalną miejscówkę. Jeśli jednak jedziesz z biletem bez gwarancji i tylko podglądasz siatkę, aplikacja widzi brak rezerwacji w systemie, a nie to, czy ktoś bez miejscówki fizycznie tam już nie usiadł.</li>
+            <li><strong>Cena biletów cząstkowych:</strong> suma dwóch lub trzech krótszych biletów może różnić się od ceny jednego biletu na całą relację.</li>
+            <li><strong>Aktualność wyników:</strong> ostatnie wolne miejsca potrafią się szybko wyprzedać między skanowaniem a finalizacją zakupu w e-IC.</li>
+          </ul>
+        </div>
+        <div class="limits-col">
+          <h3>Dlaczego APK spoza Google Play i czy to bezpieczne</h3>
+          <ul class="plain-list">
+            <li><strong>Projekt hobbystyczny za 0 zł:</strong> nie ma reklam, abonamentów ani konta deweloperskiego w Sklepie Play, dlatego instalator publikowany jest bezpośrednio na GitHubie.</li>
+            <li><strong>Zero zbierania danych:</strong> aplikacja nie wymaga logowania do konta PKP i niczego nie wysyła na zewnętrzne serwery. Łączy się wyłącznie z rozkładem jazdy i systemem e-IC.</li>
+            <li><strong>Jawny kod źródłowy:</strong> cały kod aplikacji Android i PC Web jest otwarty na licencji MIT i automatycznie testowany przy każdej zmianie przez GitHub Actions.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
     <!-- FAQ (all answers visible immediately for readers and AI Overviews) -->
     <section id="faq" class="section reveal">
-      <h2>Najczęstsze pytania o SiadaICie i wolne miejsca w PKP Intercity</h2>
+      <h2>Najczęstsze pytania</h2>
       <div class="faq-list">
         <article class="faq-item">
           <h3>Dlaczego PKP Intercity pokazuje brak miejsc siedzących, skoro po drodze są wolne fotele?</h3>
           <p class="faq-answer">
-            System rezerwacyjny PKP Intercity (e-IC) przy zakupie jednego biletu na całą relację szuka pojedynczego fotela wolnego bez przerwy od stacji początkowej do końcowej. Gdy każdy fotel jest zajęty choćby na jednym krótkim odcinku w środku trasy, e-IC oferuje wyłącznie bilet bez gwarancji miejsca, mimo że po podziale na dwa bilety cząstkowe można przejechać całą trasę na siedząco.
+            System e-IC przy zakupie jednego biletu na całą relację szuka pojedynczego fotela wolnego bez przerwy od stacji początkowej do końcowej. Gdy każdy fotel jest zajęty choćby na jednym krótkim odcinku w środku trasy, e-IC oferuje wyłącznie bilet bez gwarancji miejsca, mimo że po podziale na dwa bilety cząstkowe można przejechać całą trasę na siedząco.
           </p>
         </article>
 
         <article class="faq-item">
-          <h3>Czy SiadaICie jest darmowe i czy samo blokuje lub kupuje bilety?</h3>
+          <h3>Czy SiadaICie samo kupuje lub blokuje bilety w systemie PKP?</h3>
           <p class="faq-answer">
-            SiadaICie jest w pełni darmowym projektem open-source na licencji MIT, bez reklam i bez logowania do konta PKP. Aplikacja działa wyłącznie w trybie odczytu (read-only), nie blokuje miejsc w koszyku i odsyła prosto do oficjalnej strony e-IC.
-          </p>
-        </article>
-
-        <article class="faq-item">
-          <h3>Czy aplikacja działa dla pociągów bez graficznego schematu wagonów (np. IC Orzeszkowa)?</h3>
-          <p class="faq-answer">
-            Tak. SiadaICie automatycznie wykrywa brak graficznej mapki miejsc w pociągach PKP Intercity takich jak IC Orzeszkowa, przełącza się w tryb odcinkowy i bez blokowania puli wyznacza najdłuższe fragmenty trasy z gwarantowanym miejscem siedzącym przydzielanym automatycznie przez e-IC.
+            Nie. Aplikacja działa wyłącznie w trybie odczytu (read-only), nie blokuje miejsc w koszyku i po znalezieniu wolnych foteli odsyła bezpośrednio do oficjalnej strony e-IC.
           </p>
         </article>
 
@@ -1115,15 +1242,27 @@
       syncHeader();
     })();
 
-    // 2. Direct .apk URL & release tag from GitHub API
+    // 2. Direct .apk URL, release tag & publication date from GitHub API
     (async function resolveLatestApk() {
+      const metaEl = document.getElementById('releaseMeta');
       try {
         const resp = await fetch('https://api.github.com/repos/Anonpaweu/SiadaICie/releases/latest');
-        if (!resp.ok) return;
+        if (!resp.ok) {
+          if (metaEl) metaEl.textContent = 'Zawsze kieruje do najnowszego wydania na GitHub Releases.';
+          return;
+        }
         const data = await resp.json();
         if (data.tag_name) {
           const badge = document.getElementById('apkVersionBadge');
           if (badge) badge.textContent = '· ' + data.tag_name;
+        }
+        if (metaEl) {
+          const pubDate = data.published_at
+            ? new Date(data.published_at).toLocaleDateString('pl-PL', { year: 'numeric', month: '2-digit', day: '2-digit' })
+            : '';
+          metaEl.textContent = data.tag_name
+            ? `Aktualna wersja: ${data.tag_name}` + (pubDate ? ` (wydano ${pubDate})` : '')
+            : 'Zawsze kieruje do najnowszego wydania na GitHub Releases.';
         }
         const apk = Array.isArray(data.assets)
           ? data.assets.find(a => a && typeof a.browser_download_url === 'string' && a.browser_download_url.endsWith('.apk'))
@@ -1131,7 +1270,9 @@
         if (apk) {
           document.querySelectorAll('.js-apk-link').forEach(el => el.setAttribute('href', apk.browser_download_url));
         }
-      } catch (_) {}
+      } catch (_) {
+        if (metaEl) metaEl.textContent = 'Zawsze kieruje do najnowszego wydania na GitHub Releases.';
+      }
     })();
 
     // 3. Interactive Route Matrix Simulator

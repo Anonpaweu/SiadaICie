@@ -196,4 +196,4 @@ Jeśli aplikacja pomogła Ci uniknąć stania na korytarzu — **Pomogłem? [Buy
 
 ## Zastrzeżenie prawne (Disclaimer)
 
-Projekt ma charakter wyłącznie edukacyjny, badawczy i hobbystyczny. Program służy do wspomagania planowania podróży i **nie dokonuje zakupu biletów ani nie rezerwuje miejsc na stałe** (działa w trybie odczytu / read-only). Projekt nie jest w żaden sposób powiązany z żadnym przewoźnikiem kolejowym.
+Projekt ma charakter wyłącznie edukacyjny, badawczy i hobbystyczny. Program służy do wspomagania planowania podróży i **nie dokonuje zakupu biletów ani nie rezerwuje miejsc na stałe** (działa w trybie odczytu / read-only). Projekt nie jest w żaden sposób powiązany z żadnym przewoźnikiem kolejowym. Wszelkie znaki towarowe, nazwy oraz fragmenty interfejsu aplikacji PKP Intercity widoczne na nagraniu demonstracyjnym należą do PKP Intercity S.A. i zostały użyte wyłącznie w celach informacyjnych i poglądowych.

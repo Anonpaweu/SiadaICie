@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://anonpaweu.github.io/SiadaICie/sitemap.xml

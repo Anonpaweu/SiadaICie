@@ -714,47 +714,28 @@
       text-decoration: underline;
     }
 
-    /* FAQ List */
+    /* FAQ List (always visible for immediate reading and AI Overviews) */
     .faq-list {
       max-width: 780px;
     }
 
     .faq-item {
+      padding: 22px 0;
       border-bottom: 1px solid var(--line);
     }
 
-    .faq-item summary {
-      list-style: none;
-      padding: 20px 0;
+    .faq-item:first-child {
+      padding-top: 0;
+    }
+
+    .faq-item h3 {
       font-size: var(--text-body);
       font-weight: 700;
       color: var(--text);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-    }
-
-    .faq-item summary::-webkit-details-marker {
-      display: none;
-    }
-
-    .faq-chevron {
-      width: 18px;
-      height: 18px;
-      color: var(--muted);
-      flex-shrink: 0;
-      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    .faq-item[open] .faq-chevron {
-      transform: rotate(180deg);
-      color: var(--accent);
+      margin-bottom: 8px;
     }
 
     .faq-answer {
-      padding-bottom: 20px;
       font-size: var(--text-body);
       color: var(--muted);
       max-width: 65ch;
@@ -895,7 +876,7 @@
       <div class="hero-head">
         <h1>Usiądź w przepełnionym <span class="accent-word">pociągu.</span></h1>
         <p class="hero-copy">
-          Darmowa aplikacja na Androida i komputer. Skanuje wagony PKP Intercity odcinek po odcinku i układa przejazd na siedząco.
+          SiadaICie to darmowa aplikacja na Androida i komputer, która znajduje wolne miejsca siedzące w przepełnionych pociągach PKP Intercity odcinek po odcinku.
         </p>
         <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -958,14 +939,14 @@
   <main class="container">
     <!-- Editorial Explanation & Key Capabilities -->
     <section id="jak-to-dziala" class="section reveal">
-      <h2>Kolej to nie samolot. Ludzie po drodze wysiadają.</h2>
+      <h2>Jak znaleźć wolne miejsce siedzące w przepełnionym pociągu PKP Intercity?</h2>
       <div class="editorial-split">
         <div class="prose">
           <p>
             <strong>SiadaICie</strong> to darmowa aplikacja na Androida oraz PC Web, która znajduje wolne miejsca siedzące w przepełnionych pociągach PKP Intercity (IC, TLK, EIC, EIP), nawet gdy e-IC pokazuje brak miejsc na całą trasę.
           </p>
           <p>
-            W niedzielne popołudnie ktoś wysiada w Koluszkach, a ktoś inny wsiada dopiero w Opolu. System kolejowy odrzuca zakup biletu z miejscówką, bo żaden pojedynczy fotel nie jest wolny przez 100% drogi. Wystarczy jednak kupić dwa bilety cząstkowe i przesiąść się w trakcie jazdy na sąsiedni fotel.
+            Kolej to nie samolot: w niedzielne popołudnie ktoś wysiada w Koluszkach, a ktoś inny wsiada dopiero w Opolu. System kolejowy odrzuca zakup biletu z miejscówką, bo żaden pojedynczy fotel nie jest wolny przez 100% drogi. Wystarczy kupić dwa bilety cząstkowe i przesiąść się w trakcie jazdy na sąsiedni fotel.
           </p>
           <p>
             Prosty przykład: jedziesz ze stacji A do Z, a między przystankami G i H (jeden 20-minutowy odcinek) wycieczka zajmuje wszystkie miejsca. System e-IC każe stać przez całą podróż. SiadaICie pokazuje, że od A do G oraz od H do Z możesz normalnie siedzieć.
@@ -1003,7 +984,10 @@
 
     <!-- 4 Steps + Android APK Installation -->
     <section id="instalacja" class="section reveal">
-      <h2>Cztery kroki od wyszukania do fotela</h2>
+      <h2>Jak znaleźć wolne miejsce w PKP Intercity z SiadaICie?</h2>
+      <p style="color: var(--muted); max-width: 62ch; margin-bottom: 28px;">
+        Wyszukanie wolnych foteli i ułożenie planu zakupu biletów cząstkowych w aplikacji SiadaICie zajmuje cztery kroki:
+      </p>
       <div class="install-grid">
         <ol class="ordered-steps">
           <li>
@@ -1050,49 +1034,37 @@
       </div>
     </section>
 
-    <!-- FAQ -->
+    <!-- FAQ (all answers visible immediately for readers and AI Overviews) -->
     <section id="faq" class="section reveal">
-      <h2>Najczęstsze pytania</h2>
+      <h2>Najczęstsze pytania o SiadaICie i wolne miejsca w PKP Intercity</h2>
       <div class="faq-list">
-        <details class="faq-item" open>
-          <summary>
-            <span>Dlaczego PKP Intercity pokazuje brak miejsc siedzących, skoro po drodze są wolne fotele?</span>
-            <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-          </summary>
+        <article class="faq-item">
+          <h3>Dlaczego PKP Intercity pokazuje brak miejsc siedzących, skoro po drodze są wolne fotele?</h3>
           <p class="faq-answer">
             System rezerwacyjny PKP Intercity (e-IC) przy zakupie jednego biletu na całą relację szuka pojedynczego fotela wolnego bez przerwy od stacji początkowej do końcowej. Gdy każdy fotel jest zajęty choćby na jednym krótkim odcinku w środku trasy, e-IC oferuje wyłącznie bilet bez gwarancji miejsca, mimo że po podziale na dwa bilety cząstkowe można przejechać całą trasę na siedząco.
           </p>
-        </details>
+        </article>
 
-        <details class="faq-item">
-          <summary>
-            <span>Czy SiadaICie jest darmowe i czy samo blokuje lub kupuje bilety?</span>
-            <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-          </summary>
+        <article class="faq-item">
+          <h3>Czy SiadaICie jest darmowe i czy samo blokuje lub kupuje bilety?</h3>
           <p class="faq-answer">
             SiadaICie jest w pełni darmowym projektem open-source na licencji MIT, bez reklam i bez logowania do konta PKP. Aplikacja działa wyłącznie w trybie odczytu (read-only), nie blokuje miejsc w koszyku i odsyła prosto do oficjalnej strony e-IC.
           </p>
-        </details>
+        </article>
 
-        <details class="faq-item">
-          <summary>
-            <span>Czy aplikacja działa na pociągach bez graficznego schematu wagonów (np. IC Orzeszkowa)?</span>
-            <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-          </summary>
+        <article class="faq-item">
+          <h3>Czy aplikacja działa na pociągach bez graficznego schematu wagonów (np. IC Orzeszkowa)?</h3>
           <p class="faq-answer">
-            Tak. Aplikacja automatycznie wykrywa brak graficznej mapki miejsc, przełącza się w tryb odcinkowy i bez blokowania puli wyznacza najdłuższe fragmenty z gwarantowanym miejscem siedzącym przydzielanym automatycznie przez e-IC.
+            Tak. SiadaICie automatycznie wykrywa brak graficznej mapki miejsc w pociągach PKP Intercity takich jak IC Orzeszkowa, przełącza się w tryb odcinkowy i bez blokowania puli wyznacza najdłuższe fragmenty trasy z gwarantowanym miejscem siedzącym przydzielanym automatycznie przez e-IC.
           </p>
-        </details>
+        </article>
 
-        <details class="faq-item">
-          <summary>
-            <span>Co zrobić, gdy tryb szybki znalazł miejsce, ale chcę zobaczyć całą siatkę wagonów?</span>
-            <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-          </summary>
+        <article class="faq-item">
+          <h3>Co zrobić, gdy tryb szybki znalazł miejsce, ale chcę zobaczyć całą siatkę wagonów?</h3>
           <p class="faq-answer">
-            Na ekranie wyników w aplikacji Android masz przycisk „Wymuś pełne skanowanie (wszystkie odcinki)”. Po jego kliknięciu skaner sprawdzi każdy przystanek po kolei i wypełni pełną siatkę wolnych foteli.
+            Na ekranie wyników w aplikacji SiadaICie na Androida znajduje się przycisk „Wymuś pełne skanowanie (wszystkie odcinki)”. Po jego kliknięciu skaner sprawdzi każdy przystanek po kolei i wypełni pełną siatkę wolnych foteli.
           </p>
-        </details>
+        </article>
       </div>
     </section>
 

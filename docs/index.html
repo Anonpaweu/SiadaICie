@@ -948,6 +948,10 @@
       }
     }
 
+    .st-short {
+      display: none;
+    }
+
     /* Mobile & Tablet */
     @media (max-width: 900px) {
       .stage,
@@ -977,6 +981,56 @@
         padding: 13px 20px;
         gap: 8px;
         flex-wrap: wrap;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .stage {
+        padding: 18px 14px;
+      }
+      .matrix-scroll {
+        overflow-x: visible;
+        padding-bottom: 0;
+      }
+      .matrix-inner {
+        min-width: 0;
+      }
+      .st-full {
+        display: none;
+      }
+      .st-short {
+        display: inline;
+      }
+      .matrix-header {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 4px;
+        font-size: 0.72rem;
+        line-height: 1.15;
+        margin-bottom: 10px;
+      }
+      .matrix-header div:first-child {
+        display: none;
+      }
+      .matrix-row {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 4px;
+        margin-bottom: 12px;
+      }
+      .matrix-row:last-child {
+        margin-bottom: 2px;
+      }
+      .seat-name {
+        grid-column: 1 / -1;
+        font-size: 0.82rem;
+        margin-bottom: 2px;
+      }
+      .seat-cell {
+        height: 32px;
+        border-radius: 6px;
+        font-size: 0.71rem;
+        padding: 0 2px;
+        letter-spacing: -0.015em;
+        white-space: nowrap;
       }
     }
   </style>
@@ -1044,11 +1098,11 @@
             <div class="matrix-inner tnum">
               <div class="matrix-header">
                 <div>Wagon i fotel</div>
-                <div>Wrocław<br />&rarr; Opole</div>
-                <div>Opole<br />&rarr; Częst.</div>
-                <div>Częst.<br />&rarr; Koluszki</div>
-                <div>Koluszki<br />&rarr; Żyrardów</div>
-                <div>Żyrardów<br />&rarr; W-wa</div>
+                <div><span class="st-full">Wrocław<br />&rarr; Opole</span><span class="st-short">Wro<br />&rarr; Opo</span></div>
+                <div><span class="st-full">Opole<br />&rarr; Częst.</span><span class="st-short">Opo<br />&rarr; Czę</span></div>
+                <div><span class="st-full">Częst.<br />&rarr; Koluszki</span><span class="st-short">Czę<br />&rarr; Kol</span></div>
+                <div><span class="st-full">Koluszki<br />&rarr; Żyrardów</span><span class="st-short">Kol<br />&rarr; Żyr</span></div>
+                <div><span class="st-full">Żyrardów<br />&rarr; W-wa</span><span class="st-short">Żyr<br />&rarr; Waw</span></div>
               </div>
               <div id="simMatrix"></div>
             </div>

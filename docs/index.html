@@ -3,26 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SiadaICie — Wolne miejsca siedzące w przepełnionych pociągach PKP Intercity</title>
-  <meta name="description" content="Darmowa aplikacja na Androida i PC Web, która znajduje wolne miejsca siedzące w przepełnionych pociągach PKP Intercity (IC, TLK, EIC, EIP) — układa bilety cząstkowe i pokazuje mapę wolnych foteli w trakcie jazdy." />
+  <title>SiadaICie: Wolne miejsca siedzące w przepełnionych pociągach PKP Intercity</title>
+  <meta name="description" content="Darmowa aplikacja na Androida i komputer. Skanuje wagony PKP Intercity odcinek po odcinku, układa bilety cząstkowe na siedząco i pokazuje mapę niezarezerwowanych foteli." />
   <link rel="canonical" href="https://anonpaweu.github.io/SiadaICie/" />
   <link rel="icon" type="image/jpeg" href="logo.jpg" />
 
-  <!-- Open Graph / Social Preview -->
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="pl_PL" />
-  <meta property="og:title" content="SiadaICie — Usiądź w przepełnionym pociągu PKP Intercity" />
+  <meta property="og:title" content="SiadaICie: Usiądź w przepełnionym pociągu PKP Intercity" />
   <meta property="og:description" content="Koniec z koczowaniem na korytarzu przy toalecie. Sprawdź wolne fotele odcinek po odcinku lub w trakcie jazdy z biletem bez gwarancji miejsca." />
   <meta property="og:url" content="https://anonpaweu.github.io/SiadaICie/" />
   <meta property="og:image" content="https://anonpaweu.github.io/SiadaICie/logo.jpg" />
   <meta name="twitter:card" content="summary" />
 
-  <!-- Fonts: Plus Jakarta Sans + JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
-  <!-- Structured Data (SoftwareApplication + FAQPage for Google & AI Overviews) -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -49,7 +46,7 @@
             "name": "Dlaczego PKP Intercity pokazuje brak miejsc siedzących, skoro po drodze są wolne fotele?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "System rezerwacyjny PKP Intercity (e-IC) przy zakupie jednego biletu na całą relację szuka pojedynczego fotela wolnego bez przerwy od stacji początkowej do końcowej. Gdy każdy fotel w pociągu jest zajęty choćby na jednym krótkim odcinku w środku trasy, e-IC oferuje wyłącznie bilet bez gwarancji miejsca — nawet jeśli po podzieleniu podróży na dwa bilety cząstkowe można przejechać całą trasę na siedząco z jedną przesiadką wewnątrz pociągu."
+              "text": "System rezerwacyjny PKP Intercity (e-IC) przy zakupie jednego biletu na całą relację szuka pojedynczego fotela wolnego bez przerwy od stacji początkowej do końcowej. Gdy każdy fotel w pociągu jest zajęty choćby na jednym krótkim odcinku w środku trasy, e-IC oferuje wyłącznie bilet bez gwarancji miejsca, nawet jeśli po podzieleniu podróży na dwa bilety cząstkowe można przejechać całą trasę na siedząco z jedną przesiadką wewnątrz pociągu."
             }
           },
           {
@@ -65,7 +62,7 @@
             "name": "Czy SiadaICie działa dla pociągów bez graficznego schematu wagonów (np. IC Orzeszkowa)?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Tak — SiadaICie obsługuje również pociągi PKP Intercity bez graficznej mapki miejsc w e-IC, takie jak IC Orzeszkowa. Aplikacja automatycznie przełącza się w tryb odcinkowy, sprawdza dostępność bez blokowania biletów i wyznacza najdłuższe fragmenty trasy z gwarantowanym miejscem siedzącym."
+              "text": "Tak. SiadaICie obsługuje również pociągi PKP Intercity bez graficznej mapki miejsc w e-IC, takie jak IC Orzeszkowa. Aplikacja automatycznie przełącza się w tryb odcinkowy, sprawdza dostępność bez blokowania biletów i wyznacza najdłuższe fragmenty trasy z gwarantowanym miejscem siedzącym."
             }
           },
           {
@@ -73,7 +70,7 @@
             "name": "Czy SiadaICie jest darmowe i czy samo rezerwuje lub blokuje bilety?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "SiadaICie jest w pełni darmowym projektem open-source (licencja MIT) bez reklam. Aplikacja działa wyłącznie w trybie odczytu (read-only) — nie kupuje biletów, nie blokuje miejsc w systemie przewoźnika i po zakończeniu analizy odsyła bezpośrednio do oficjalnego serwisu e-IC."
+              "text": "SiadaICie jest w pełni darmowym projektem open-source (licencja MIT) bez reklam. Aplikacja działa wyłącznie w trybie odczytu (read-only): nie kupuje biletów, nie blokuje miejsc w systemie przewoźnika i po zakończeniu analizy odsyła bezpośrednio do oficjalnego serwisu e-IC."
             }
           }
         ]
@@ -85,53 +82,50 @@
   <style>
     :root,
     [data-theme="dark"] {
-      --canvas: #111318;
-      --canvas-elevated: #151820;
-      --card: #1a1d24;
-      --card-tonal: #232730;
-      --hairline: #2e3340;
-      --text: #e7eaf0;
-      --muted: #9ba3b4;
-      --navy: #7bb0ff;
-      --navy-bg: rgba(123, 176, 255, 0.12);
-      --accent: #f28b50;
-      --accent-strong: #d95d24;
-      --accent-bg: #3a2419;
-      --emerald: #4ade80;
-      --emerald-bg: #143123;
-      --amber: #fbbf24;
-      --amber-bg: #332611;
-      --red: #f87171;
-      --red-bg: #3b1818;
-      --header-glass: rgba(17, 19, 24, 0.82);
-      --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.55);
-      --glow-accent: rgba(242, 139, 80, 0.14);
-      --glow-emerald: rgba(74, 222, 128, 0.10);
+      --bg: #0e1117;
+      --surface: #151922;
+      --surface-alt: #1d222e;
+      --line: #282f3e;
+      --text: #f0f2f6;
+      --muted: #9aa3b5;
+      --accent: #f07b3f;
+      --accent-solid: #d95d24;
+      --accent-soft: rgba(240, 123, 63, 0.14);
+      --seat-free: #34d399;
+      --seat-free-bg: rgba(52, 211, 153, 0.14);
+      --seat-corridor: #fbbf24;
+      --seat-corridor-bg: rgba(251, 191, 36, 0.14);
+      --seat-blocked: #f87171;
+      --seat-blocked-bg: rgba(248, 113, 113, 0.14);
+      --header-scrolled: rgba(14, 17, 23, 0.88);
+      --hero-wash: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(217, 93, 36, 0.22) 0%, rgba(27, 58, 107, 0.16) 48%, transparent 80%);
+      --stage-shadow: 0 32px 80px rgba(0, 0, 0, 0.55);
+
+      /* Strict 3-size body scale below hero */
+      --text-heading: clamp(1.75rem, 3vw, 2.35rem);
+      --text-body: 1rem;
+      --text-sm: 0.875rem;
     }
 
     [data-theme="light"] {
-      --canvas: #f6f7f9;
-      --canvas-elevated: #eef1f6;
-      --card: #ffffff;
-      --card-tonal: #eceff4;
-      --hairline: #dde2eb;
-      --text: #141821;
-      --muted: #5d6679;
-      --navy: #1b3a6b;
-      --navy-bg: rgba(27, 58, 107, 0.09);
+      --bg: #f5f6f8;
+      --surface: #ffffff;
+      --surface-alt: #ebeef4;
+      --line: #d8dee9;
+      --text: #12161f;
+      --muted: #525b6d;
       --accent: #d95d24;
-      --accent-strong: #c04d18;
-      --accent-bg: #fce8df;
-      --emerald: #0f8a5f;
-      --emerald-bg: #dff4eb;
-      --amber: #b45309;
-      --amber-bg: #fef3c7;
-      --red: #ba1a1a;
-      --red-bg: #ffdad6;
-      --header-glass: rgba(246, 247, 249, 0.86);
-      --shadow-lg: 0 20px 50px rgba(20, 24, 33, 0.10);
-      --glow-accent: rgba(217, 93, 36, 0.10);
-      --glow-emerald: rgba(15, 138, 95, 0.08);
+      --accent-solid: #c54f1a;
+      --accent-soft: rgba(217, 93, 36, 0.11);
+      --seat-free: #0f8a5f;
+      --seat-free-bg: #dff4eb;
+      --seat-corridor: #b45309;
+      --seat-corridor-bg: #fef3c7;
+      --seat-blocked: #ba1a1a;
+      --seat-blocked-bg: #ffdad6;
+      --header-scrolled: rgba(245, 246, 248, 0.9);
+      --hero-wash: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(217, 93, 36, 0.13) 0%, rgba(27, 58, 107, 0.08) 48%, transparent 80%);
+      --stage-shadow: 0 24px 64px rgba(18, 22, 31, 0.12);
     }
 
     * {
@@ -146,15 +140,15 @@
 
     body {
       font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background-color: var(--canvas);
+      font-size: var(--text-body);
+      line-height: 1.62;
+      background-color: var(--bg);
       color: var(--text);
-      line-height: 1.6;
       overflow-x: hidden;
-      transition: background-color 0.25s ease, color 0.25s ease;
+      transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    .mono {
-      font-family: "JetBrains Mono", monospace;
+    .tnum {
       font-variant-numeric: tabular-nums;
     }
 
@@ -163,298 +157,383 @@
       text-decoration: none;
     }
 
-    /* Subtle railway grid backdrop */
-    .rail-backdrop {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 0;
-      background-image:
-        radial-gradient(circle at 15% 12%, var(--glow-accent), transparent 40%),
-        radial-gradient(circle at 85% 22%, var(--glow-emerald), transparent 38%);
-    }
-
     .container {
-      position: relative;
-      z-index: 1;
-      max-width: 1140px;
+      width: 100%;
+      max-width: 1120px;
       margin: 0 auto;
-      padding: 0 20px;
+      padding: 0 24px;
     }
 
-    /* Sticky Glass Topbar */
+    /* Borderless Header bleeding over Hero, gaining surface on scroll */
     .topbar {
-      position: sticky;
+      position: fixed;
       top: 0;
-      z-index: 50;
+      left: 0;
+      right: 0;
+      z-index: 60;
+      background: transparent;
+      border-bottom: 1px solid transparent;
+      transition: background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .topbar.scrolled {
+      background: var(--header-scrolled);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
-      background: var(--header-glass);
-      border-bottom: 1px solid var(--hairline);
+      border-bottom-color: var(--line);
     }
 
     .topbar-inner {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      height: 66px;
-      gap: 16px;
+      height: 70px;
+      gap: 20px;
     }
 
     .brand {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 11px;
     }
 
     .brand img {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
       object-fit: cover;
-      border: 1px solid var(--hairline);
     }
 
-    .brand-title {
+    .brand-wordmark {
+      font-size: 1.3rem;
       font-weight: 800;
-      font-size: 1.15rem;
-      letter-spacing: 0.02em;
+      letter-spacing: -0.02em;
+      color: var(--text);
     }
 
-    .brand-title span {
+    .brand-wordmark span {
       color: var(--accent);
     }
 
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 22px;
-      font-size: 0.9rem;
+      gap: 28px;
+      font-size: var(--text-sm);
       font-weight: 600;
       color: var(--muted);
+    }
+
+    .nav-links a {
+      transition: color 0.18s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .nav-links a:hover {
       color: var(--text);
     }
 
-    .topbar-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .icon-btn {
+    .theme-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       width: 38px;
       height: 38px;
-      border-radius: 11px;
-      border: 1px solid var(--hairline);
-      background: var(--card);
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--surface);
       color: var(--text);
       cursor: pointer;
-      transition: border-color 0.2s, transform 0.15s;
+      transition: border-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    .icon-btn:hover {
+    .theme-btn:hover {
       border-color: var(--accent);
       transform: translateY(-1px);
     }
 
-    .btn-sm-cta {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 8px 14px;
-      border-radius: 11px;
-      background: var(--accent-strong);
-      color: #ffffff;
-      font-weight: 700;
-      font-size: 0.84rem;
-      transition: opacity 0.2s, transform 0.15s;
+    /* Full-bleed Monumental Hero from y = 0 */
+    .hero-bleed {
+      position: relative;
+      width: 100%;
+      padding: 124px 0 72px;
+      background-image: var(--hero-wash);
     }
 
-    .btn-sm-cta:hover {
-      opacity: 0.92;
-      transform: translateY(-1px);
+    .hero-head {
+      text-align: center;
+      max-width: 920px;
+      margin: 0 auto 52px;
     }
 
-    /* Hero Section */
-    .hero {
-      padding: 56px 0 64px;
-    }
-
-    .hero-grid {
-      display: grid;
-      grid-template-columns: 1.18fr 0.82fr;
-      gap: 48px;
-      align-items: center;
-    }
-
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 13px;
-      border-radius: 999px;
-      background: var(--emerald-bg);
-      color: var(--emerald);
-      border: 1px solid rgba(74, 222, 128, 0.25);
-      font-size: 0.78rem;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-      margin-bottom: 18px;
-    }
-
-    .pulse-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--emerald);
-      box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7);
-      animation: pulse 2.2s infinite;
-    }
-
-    @keyframes pulse {
-      0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.65); }
-      70% { box-shadow: 0 0 0 8px rgba(74, 222, 128, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); }
-    }
-
-    .hero h1 {
-      font-size: clamp(2.1rem, 4.2vw, 3.25rem);
-      line-height: 1.13;
+    .hero-head h1 {
+      font-size: clamp(2.85rem, 6.8vw, 5.75rem);
       font-weight: 800;
-      letter-spacing: -0.025em;
-      margin-bottom: 18px;
+      line-height: 0.97;
+      letter-spacing: -0.04em;
+      margin-bottom: 22px;
+      color: var(--text);
     }
 
-    .hero h1 .hl {
+    .hero-head h1 .accent-word {
       color: var(--accent);
     }
 
-    .hero-lead {
-      font-size: 1.05rem;
+    .hero-copy {
+      font-size: var(--text-body);
       color: var(--muted);
-      max-width: 580px;
-      margin-bottom: 28px;
-    }
-
-    .hero-lead strong {
-      color: var(--text);
-      font-weight: 600;
-    }
-
-    .cta-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-bottom: 22px;
+      max-width: 54ch;
+      margin: 0 auto 30px;
     }
 
     .btn-primary {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 10px;
-      padding: 14px 22px;
-      border-radius: 15px;
-      background: var(--accent-strong);
+      padding: 15px 28px;
+      border-radius: 14px;
+      background: var(--accent-solid);
       color: #ffffff;
+      font-size: var(--text-body);
       font-weight: 700;
-      font-size: 0.98rem;
-      box-shadow: 0 10px 28px rgba(217, 93, 36, 0.32);
-      transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+      box-shadow: 0 12px 32px rgba(217, 93, 36, 0.32);
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .btn-primary:hover {
       transform: translateY(-2px);
-      box-shadow: 0 14px 34px rgba(217, 93, 36, 0.44);
+      box-shadow: 0 16px 38px rgba(217, 93, 36, 0.44);
     }
 
-    .version-tag {
-      padding: 2px 8px;
-      border-radius: 7px;
-      background: rgba(255, 255, 255, 0.18);
-      font-size: 0.75rem;
+    .apk-version {
+      font-weight: 600;
+      opacity: 0.88;
+      white-space: nowrap;
+    }
+
+    /* Wide Unified Stage: Interactive Route Workbench + Real Phone Demo */
+    .stage {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 26px;
+      padding: 28px;
+      box-shadow: var(--stage-shadow);
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr;
+      gap: 32px;
+      align-items: center;
+    }
+
+    .stage-left {
+      min-width: 0;
+    }
+
+    .stage-heading {
+      font-size: var(--text-body);
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .stage-desc {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      margin-bottom: 18px;
+      max-width: 58ch;
+    }
+
+    /* Connected Segmented Control (non-button cluster) */
+    .segmented {
+      display: inline-flex;
+      width: 100%;
+      background: var(--surface-alt);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 4px;
+      gap: 4px;
+      margin-bottom: 20px;
+    }
+
+    .segmented button {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      padding: 9px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .segmented button:hover {
+      color: var(--text);
+    }
+
+    .segmented button[aria-selected="true"] {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+    }
+
+    /* Animated Railway Track Progress */
+    .track-wrap {
+      position: relative;
+      margin-bottom: 16px;
+      padding: 0 6px;
+    }
+
+    .track-rail {
+      height: 3px;
+      background: var(--line);
+      border-radius: 99px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .track-fill {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 100%;
+      width: 100%;
+      background: var(--seat-free);
+      transform-origin: left center;
+      transition: background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .track-fill.is-bad {
+      background: var(--seat-blocked);
+    }
+
+    .track-fill.is-mixed {
+      background: linear-gradient(90deg, var(--seat-free) 0% 40%, var(--seat-corridor) 40% 60%, var(--seat-free) 60% 100%);
+    }
+
+    .matrix-scroll {
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .matrix-inner {
+      min-width: 520px;
+    }
+
+    .matrix-header,
+    .matrix-row {
+      display: grid;
+      grid-template-columns: 116px repeat(5, 1fr);
+      gap: 6px;
+      align-items: center;
+    }
+
+    .matrix-header {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 10px;
+      line-height: 1.25;
+    }
+
+    .matrix-header div:not(:first-child) {
+      text-align: center;
+    }
+
+    .matrix-row {
+      margin-bottom: 7px;
+    }
+
+    .seat-name {
+      font-size: var(--text-sm);
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .seat-cell {
+      height: 36px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .cell-picked {
+      background: var(--seat-free);
+      color: #062116;
       font-weight: 700;
     }
 
-    .btn-secondary {
-      display: inline-flex;
-      align-items: center;
-      gap: 9px;
-      padding: 14px 18px;
-      border-radius: 15px;
-      background: var(--card);
-      color: var(--text);
-      border: 1px solid var(--hairline);
-      font-weight: 600;
-      font-size: 0.94rem;
-      transition: border-color 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
+    .cell-free {
+      background: var(--seat-free-bg);
+      color: var(--seat-free);
     }
 
-    .btn-secondary:hover {
-      border-color: var(--accent);
-      transform: translateY(-2px);
-    }
-
-    .trust-strip {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      font-size: 0.82rem;
+    .cell-busy {
+      background: var(--surface-alt);
       color: var(--muted);
     }
 
-    .trust-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
+    .cell-corridor {
+      background: var(--seat-corridor-bg);
+      color: var(--seat-corridor);
+      font-weight: 700;
     }
 
-    .trust-item svg {
-      color: var(--emerald);
-      flex-shrink: 0;
+    .cell-blocked {
+      background: var(--seat-blocked-bg);
+      color: var(--seat-blocked);
     }
 
-    /* Phone Bezel Video Showcase */
-    .phone-wrap {
+    .sim-summary {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    .sim-summary strong {
+      color: var(--text);
+    }
+
+    /* Hardware Phone Frame inside Stage */
+    .phone-col {
       display: flex;
       flex-direction: column;
       align-items: center;
     }
 
-    .phone-frame {
+    .phone-bezel {
       position: relative;
-      width: min(306px, 86vw);
-      padding: 11px;
-      border-radius: 38px;
-      background: linear-gradient(160deg, #2b303c 0%, #151820 100%);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: var(--shadow-lg);
+      width: min(272px, 100%);
+      padding: 9px;
+      border-radius: 34px;
+      background: #1a1f2a;
+      border: 1px solid var(--line);
     }
 
-    .phone-notch {
+    .phone-camera {
       position: absolute;
-      top: 18px;
+      top: 16px;
       left: 50%;
       transform: translateX(-50%);
-      width: 12px;
-      height: 12px;
+      width: 10px;
+      height: 10px;
       border-radius: 50%;
-      background: #0b0d11;
+      background: #0a0c10;
       z-index: 3;
-      border: 1px solid rgba(255, 255, 255, 0.08);
     }
 
     .phone-screen {
-      border-radius: 28px;
+      border-radius: 26px;
       overflow: hidden;
-      background: #0d0f14;
+      background: #0b0d12;
       aspect-ratio: 576 / 1296;
-      display: block;
     }
 
     .phone-screen video {
@@ -464,377 +543,200 @@
       display: block;
     }
 
-    .phone-caption {
-      margin-top: 12px;
-      font-size: 0.78rem;
+    .phone-note {
+      margin-top: 10px;
+      font-size: var(--text-sm);
       color: var(--muted);
       text-align: center;
     }
 
-    /* Section Headers */
-    section {
-      padding: 56px 0;
+    /* Editorial Sections Below the Fold */
+    .section {
+      padding: 76px 0;
+      border-top: 1px solid var(--line);
     }
 
-    .section-eyebrow {
-      display: inline-block;
-      font-size: 0.76rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.09em;
-      color: var(--accent);
-      margin-bottom: 8px;
-    }
-
-    .section-title {
-      font-size: clamp(1.55rem, 3vw, 2.15rem);
+    .section h2 {
+      font-size: var(--text-heading);
       font-weight: 800;
-      letter-spacing: -0.02em;
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      margin-bottom: 24px;
+      color: var(--text);
+    }
+
+    .editorial-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 56px;
+      align-items: start;
+    }
+
+    .prose p {
+      font-size: var(--text-body);
+      color: var(--muted);
+      max-width: 60ch;
+      margin-bottom: 18px;
+    }
+
+    .prose p:last-child {
+      margin-bottom: 0;
+    }
+
+    .prose strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .feature-rows {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .feature-row {
+      padding: 20px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .feature-row:first-child {
+      padding-top: 0;
+    }
+
+    .feature-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .feature-row h3 {
+      font-size: var(--text-body);
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .feature-row p {
+      font-size: var(--text-body);
+      color: var(--muted);
+      max-width: 58ch;
+    }
+
+    /* Steps + Android Install Band */
+    .install-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 48px;
+      align-items: start;
+    }
+
+    .ordered-steps {
+      list-style: none;
+      counter-reset: step;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ordered-steps li {
+      counter-increment: step;
+      display: grid;
+      grid-template-columns: 36px 1fr;
+      gap: 14px;
+      padding: 18px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .ordered-steps li:first-child {
+      padding-top: 0;
+    }
+
+    .ordered-steps li:last-child {
+      border-bottom: none;
+    }
+
+    .ordered-steps li::before {
+      content: counter(step);
+      font-weight: 800;
+      font-size: var(--text-body);
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ordered-steps h3 {
+      font-size: var(--text-body);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .ordered-steps p {
+      font-size: var(--text-body);
+      color: var(--muted);
+    }
+
+    .install-panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 28px;
+    }
+
+    .install-panel h3 {
+      font-size: var(--text-body);
+      font-weight: 700;
       margin-bottom: 12px;
     }
 
-    .section-sub {
-      color: var(--muted);
-      max-width: 680px;
-      font-size: 0.98rem;
-      margin-bottom: 30px;
-    }
-
-    /* Interactive Route Simulator */
-    .sim-card {
-      background: var(--card);
-      border: 1px solid var(--hairline);
-      border-radius: 24px;
-      padding: 28px;
-      box-shadow: var(--shadow-lg);
-    }
-
-    .sim-tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 24px;
-    }
-
-    .sim-tab {
-      padding: 9px 15px;
-      border-radius: 12px;
-      border: 1px solid var(--hairline);
-      background: var(--card-tonal);
-      color: var(--muted);
-      font-family: inherit;
-      font-size: 0.85rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-
-    .sim-tab:hover {
-      color: var(--text);
-    }
-
-    .sim-tab.active {
-      background: var(--accent-bg);
-      color: var(--accent);
-      border-color: var(--accent);
-    }
-
-    .sim-stations {
-      display: grid;
-      grid-template-columns: 140px repeat(5, 1fr);
-      gap: 6px;
-      align-items: center;
-      margin-bottom: 10px;
-      font-size: 0.75rem;
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .sim-stations div:not(:first-child) {
-      text-align: center;
-      background: var(--card-tonal);
-      padding: 6px 4px;
-      border-radius: 8px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .sim-row {
-      display: grid;
-      grid-template-columns: 140px repeat(5, 1fr);
-      gap: 6px;
-      align-items: center;
-      margin-bottom: 8px;
-    }
-
-    .sim-seat-label {
-      font-size: 0.8rem;
-      font-weight: 700;
-      color: var(--text);
-    }
-
-    .sim-cell {
-      height: 36px;
-      border-radius: 9px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.73rem;
-      font-weight: 700;
-      border: 1px solid transparent;
-      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease, border-color 0.3s ease, opacity 0.3s ease;
-    }
-
-    .cell-free {
-      background: var(--emerald-bg);
-      color: var(--emerald);
-      border-color: rgba(74, 222, 128, 0.3);
-    }
-
-    .cell-busy {
-      background: var(--card-tonal);
-      color: var(--muted);
-      opacity: 0.55;
-    }
-
-    .cell-picked {
-      background: var(--emerald);
-      color: #081c12;
-      transform: scale(1.03);
-      box-shadow: 0 4px 14px rgba(74, 222, 128, 0.32);
-    }
-
-    .cell-corridor {
-      background: var(--amber-bg);
-      color: var(--amber);
-      border-color: var(--amber);
-    }
-
-    .cell-blocked {
-      background: var(--red-bg);
-      color: var(--red);
-      border-color: rgba(248, 113, 113, 0.35);
-    }
-
-    .sim-verdict {
-      margin-top: 18px;
-      padding: 15px 18px;
-      border-radius: 14px;
-      background: var(--card-tonal);
-      border-left: 4px solid var(--emerald);
-      font-size: 0.92rem;
-      transition: border-color 0.25s ease;
-    }
-
-    .sim-verdict.bad {
-      border-left-color: var(--red);
-    }
-
-    .sim-verdict.mixed {
-      border-left-color: var(--amber);
-    }
-
-    .sim-scroll {
-      overflow-x: auto;
-      padding-bottom: 4px;
-    }
-
-    .sim-minw {
-      min-width: 600px;
-    }
-
-    /* Bento Feature Cards */
-    .bento-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 18px;
-    }
-
-    .bento-card {
-      background: var(--card);
-      border: 1px solid var(--hairline);
-      border-radius: 22px;
-      padding: 26px;
-      transition: border-color 0.22s ease, transform 0.22s ease;
-    }
-
-    .bento-card:hover {
-      border-color: rgba(242, 139, 80, 0.45);
-      transform: translateY(-2px);
-    }
-
-    .bento-icon {
-      width: 42px;
-      height: 42px;
-      border-radius: 12px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 14px;
-      background: var(--accent-bg);
-      color: var(--accent);
-    }
-
-    .bento-icon.emerald {
-      background: var(--emerald-bg);
-      color: var(--emerald);
-    }
-
-    .bento-icon.navy {
-      background: var(--navy-bg);
-      color: var(--navy);
-    }
-
-    .bento-card h3 {
-      font-size: 1.12rem;
-      font-weight: 700;
-      margin-bottom: 8px;
-    }
-
-    .bento-card p {
-      color: var(--muted);
-      font-size: 0.92rem;
-    }
-
-    /* Mini seat grid illustration inside card */
-    .mini-seat-legend {
-      display: flex;
-      gap: 12px;
-      margin-top: 14px;
-      font-size: 0.76rem;
-      color: var(--muted);
-      flex-wrap: wrap;
-    }
-
-    .legend-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 9px;
-      border-radius: 8px;
-      background: var(--card-tonal);
-      font-weight: 600;
-    }
-
-    .sq {
-      width: 11px;
-      height: 11px;
-      border-radius: 3px;
-    }
-
-    /* 4 Steps + Install Guide Split */
-    .steps-layout {
-      display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
-      gap: 22px;
-      align-items: stretch;
-    }
-
-    .step-list {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .step-item {
-      display: flex;
-      gap: 14px;
-      background: var(--card);
-      border: 1px solid var(--hairline);
-      border-radius: 18px;
-      padding: 18px 20px;
-      align-items: flex-start;
-    }
-
-    .step-num {
-      width: 30px;
-      height: 30px;
-      border-radius: 9px;
-      background: var(--accent-bg);
-      color: var(--accent);
-      font-weight: 800;
-      font-size: 0.88rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      margin-top: 2px;
-    }
-
-    .step-item h4 {
-      font-size: 0.98rem;
-      font-weight: 700;
-      margin-bottom: 3px;
-    }
-
-    .step-item p {
-      font-size: 0.88rem;
+    .install-panel p,
+    .install-panel li {
+      font-size: var(--text-body);
       color: var(--muted);
     }
 
-    .install-box {
-      background: var(--card);
-      border: 1px solid var(--hairline);
-      border-radius: 22px;
-      padding: 26px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 18px;
-    }
-
-    .install-box h3 {
-      font-size: 1.14rem;
-      font-weight: 800;
-      margin-bottom: 8px;
-    }
-
-    .install-steps {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      font-size: 0.9rem;
-      color: var(--muted);
-    }
-
-    .install-steps li strong {
-      color: var(--text);
-    }
-
-    /* FAQ Accordion */
-    .faq-list {
+    .install-panel ol {
+      padding-left: 20px;
       display: flex;
       flex-direction: column;
       gap: 10px;
+      margin: 14px 0 24px;
     }
 
-    details.faq-item {
-      background: var(--card);
-      border: 1px solid var(--hairline);
-      border-radius: 16px;
-      overflow: hidden;
-      transition: border-color 0.2s ease;
+    .install-panel strong {
+      color: var(--text);
     }
 
-    details.faq-item[open] {
-      border-color: rgba(242, 139, 80, 0.45);
+    .text-link {
+      color: var(--accent);
+      font-weight: 600;
+      font-size: var(--text-sm);
+      display: inline-block;
+      margin-top: 14px;
     }
 
-    details.faq-item summary {
+    .text-link:hover {
+      text-decoration: underline;
+    }
+
+    /* FAQ List */
+    .faq-list {
+      max-width: 780px;
+    }
+
+    .faq-item {
+      border-bottom: 1px solid var(--line);
+    }
+
+    .faq-item summary {
       list-style: none;
-      padding: 18px 22px;
+      padding: 20px 0;
+      font-size: var(--text-body);
       font-weight: 700;
-      font-size: 0.98rem;
+      color: var(--text);
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
+      gap: 16px;
     }
 
-    details.faq-item summary::-webkit-details-marker {
+    .faq-item summary::-webkit-details-marker {
       display: none;
     }
 
@@ -842,26 +744,79 @@
       width: 18px;
       height: 18px;
       color: var(--muted);
-      transition: transform 0.22s ease;
       flex-shrink: 0;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    details.faq-item[open] .faq-chevron {
+    .faq-item[open] .faq-chevron {
       transform: rotate(180deg);
       color: var(--accent);
     }
 
-    .faq-body {
-      padding: 0 22px 18px;
+    .faq-answer {
+      padding-bottom: 20px;
+      font-size: var(--text-body);
       color: var(--muted);
-      font-size: 0.92rem;
+      max-width: 65ch;
     }
 
-    /* Scroll Reveal Animation */
+    /* Support Band */
+    .support-band {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 28px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 32px;
+    }
+
+    .support-band h2 {
+      margin-bottom: 8px;
+    }
+
+    .support-band p {
+      color: var(--muted);
+      max-width: 56ch;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 36px 0 48px;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .footer-note {
+      max-width: 62ch;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 20px;
+      font-weight: 600;
+    }
+
+    .footer-links a:hover {
+      color: var(--accent);
+    }
+
+    /* Reveal Motion */
     .reveal {
       opacity: 0;
-      transform: translateY(18px);
-      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: translateY(16px);
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .reveal.visible {
@@ -875,396 +830,281 @@
         transform: none;
         transition: none;
       }
-      .pulse-dot {
-        animation: none;
+      * {
+        scroll-behavior: auto;
       }
     }
 
-    /* Support Banner & Footer */
-    .coffee-banner {
-      background: linear-gradient(135deg, var(--card) 0%, var(--accent-bg) 160%);
-      border: 1px solid rgba(242, 139, 80, 0.35);
-      border-radius: 24px;
-      padding: 30px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 24px;
-      flex-wrap: wrap;
-    }
-
-    .coffee-banner h3 {
-      font-size: 1.25rem;
-      font-weight: 800;
-      margin-bottom: 4px;
-    }
-
-    .coffee-banner p {
-      color: var(--muted);
-      font-size: 0.92rem;
-    }
-
-    footer {
-      border-top: 1px solid var(--hairline);
-      padding: 32px 0 44px;
-      margin-top: 32px;
-      color: var(--muted);
-      font-size: 0.82rem;
-    }
-
-    .footer-inner {
-      display: flex;
-      justify-content: space-between;
-      gap: 20px;
-      flex-wrap: wrap;
-    }
-
-    .footer-links {
-      display: flex;
-      gap: 18px;
-      font-weight: 600;
-    }
-
-    .footer-links a:hover {
-      color: var(--accent);
-    }
-
-    /* Responsive */
+    /* Mobile & Tablet */
     @media (max-width: 900px) {
-      .hero-grid,
-      .steps-layout,
-      .bento-grid {
+      .stage,
+      .editorial-split,
+      .install-grid {
         grid-template-columns: 1fr;
-      }
-      .hero {
-        padding: 36px 0 44px;
+        gap: 32px;
       }
       .nav-links {
         display: none;
+      }
+      .hero-bleed {
+        padding: 96px 0 48px;
+      }
+      .stage {
+        padding: 20px;
+      }
+      .segmented {
+        flex-direction: column;
+      }
+      .section {
+        padding: 52px 0;
+      }
+      .btn-primary {
+        padding: 13px 20px;
+        gap: 8px;
+        flex-wrap: wrap;
       }
     }
   </style>
 </head>
 <body>
-  <div class="rail-backdrop"></div>
-
-  <!-- Sticky Navigation -->
-  <header class="topbar">
+  <header class="topbar" id="topbar">
     <div class="container topbar-inner">
       <a href="#" class="brand">
-        <img src="logo.jpg" alt="Logo SiadaICie" />
-        <span class="brand-title">SIADA<span>IC</span>IE</span>
+        <img src="logo.jpg" alt="SiadaICie" />
+        <span class="brand-wordmark">SIADA<span>IC</span>IE</span>
       </a>
 
-      <nav class="nav-links">
-        <a href="#jak-dziala">Jak to działa</a>
-        <a href="#mozliwosci">Możliwości</a>
+      <nav class="nav-links" aria-label="Nawigacja główna">
+        <a href="#jak-to-dziala">Jak to działa</a>
         <a href="#instalacja">Instalacja</a>
-        <a href="#faq">FAQ</a>
+        <a href="#faq">Pytania</a>
+        <a href="https://github.com/Anonpaweu/SiadaICie" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
 
-      <div class="topbar-actions">
-        <button class="icon-btn" id="themeToggle" type="button" aria-label="Przełącz motyw jasny/ciemny" title="Przełącz motyw">
-          <svg id="themeIcon" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636M12 8a4 4 0 100 8 4 4 0 000-8z" />
-          </svg>
-        </button>
-        <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-sm-cta js-apk-link">
-          <span>Pobierz APK</span>
-        </a>
-      </div>
+      <button class="theme-btn" id="themeToggle" type="button" aria-label="Przełącz motyw jasny i ciemny" title="Przełącz motyw">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636M12 8a4 4 0 100 8 4 4 0 000-8z" />
+        </svg>
+      </button>
     </div>
   </header>
 
-  <main class="container">
-    <!-- Hero -->
-    <section class="hero">
-      <div class="hero-grid">
-        <div>
-          <div class="status-pill">
-            <span class="pulse-dot"></span>
-            <span>Darmowa aplikacja · Android 10+ oraz PC Web</span>
-          </div>
+  <!-- Monumental Hero + Wide Interactive Stage -->
+  <section class="hero-bleed">
+    <div class="container">
+      <div class="hero-head">
+        <h1>Usiądź w przepełnionym <span class="accent-word">pociągu.</span></h1>
+        <p class="hero-copy">
+          Darmowa aplikacja na Androida i komputer. Skanuje wagony PKP Intercity odcinek po odcinku i układa przejazd na siedząco.
+        </p>
+        <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" />
+          </svg>
+          <span>Pobierz na Androida (APK)</span>
+          <span class="apk-version tnum" id="apkVersionBadge"></span>
+        </a>
+      </div>
 
-          <h1>Koniec z koczowaniem przy toalecie. <span class="hl">Usiądź jak człowiek.</span></h1>
-
-          <p class="hero-lead">
-            <strong>SiadaICie</strong> znajduje wolne miejsca siedzące w przepełnionych pociągach <strong>PKP Intercity</strong> (IC, TLK, EIC, EIP), nawet gdy e-IC pokazuje brak miejsc na całą trasę. Sprawdza wagony odcinek po odcinku i układa przejazd z przesiadką między wolnymi fotelami albo pokazuje mapę niezarezerwowanych miejsc, gdy już jedziesz w pociągu.
+      <div class="stage">
+        <div class="stage-left">
+          <p class="stage-heading">Symulator trasy Wrocław Główny &rarr; Warszawa Centralna</p>
+          <p class="stage-desc">
+            Przełącz tryb, aby porównać zwykłą wyszukiwarkę e-IC z podziałem odcinkowym w SiadaICie.
           </p>
 
-          <div class="cta-row">
-            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" />
-              </svg>
-              <span>Pobierz na Androida (APK)</span>
-              <span class="version-tag mono" id="apkVersionBadge">latest</span>
-            </a>
-
-            <a href="https://buycoffee.to/anonpaweu" target="_blank" rel="noopener noreferrer" class="btn-secondary">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8zm4-7v3m4-3v3m4-3v3" />
-              </svg>
-              <span>Postaw kawę</span>
-            </a>
-
-            <a href="https://github.com/Anonpaweu/SiadaICie" target="_blank" rel="noopener noreferrer" class="btn-secondary">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
-              </svg>
-              <span>GitHub &amp; PC Web</span>
-            </a>
+          <div class="segmented" role="tablist" aria-label="Tryb symulatora trasy">
+            <button type="button" role="tab" aria-selected="true" data-mode="siadaicie">Plan SiadaICie</button>
+            <button type="button" role="tab" aria-selected="false" data-mode="eic">Zwykłe e-IC</button>
+            <button type="button" role="tab" aria-selected="false" data-mode="bottleneck">Wąskie gardło G-H</button>
           </div>
 
-          <div class="trust-strip">
-            <span class="trust-item">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-              <span>Zero reklam i opłat</span>
-            </span>
-            <span class="trust-item">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-              <span>Tryb odczytu (nie blokuje miejsc)</span>
-            </span>
-            <span class="trust-item">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-              <span>Skanowanie w tle z powiadomieniem</span>
-            </span>
+          <div class="track-wrap" aria-hidden="true">
+            <div class="track-rail">
+              <div class="track-fill" id="trackFill"></div>
+            </div>
           </div>
+
+          <div class="matrix-scroll">
+            <div class="matrix-inner tnum">
+              <div class="matrix-header">
+                <div>Wagon i fotel</div>
+                <div>Wrocław<br />&rarr; Opole</div>
+                <div>Opole<br />&rarr; Częst.</div>
+                <div>Częst.<br />&rarr; Koluszki</div>
+                <div>Koluszki<br />&rarr; Żyrardów</div>
+                <div>Żyrardów<br />&rarr; W-wa</div>
+              </div>
+              <div id="simMatrix"></div>
+            </div>
+          </div>
+
+          <p class="sim-summary" id="simVerdict"></p>
         </div>
 
-        <!-- Phone Demo Video -->
-        <div class="phone-wrap">
-          <div class="phone-frame">
-            <div class="phone-notch"></div>
+        <div class="phone-col">
+          <div class="phone-bezel">
+            <div class="phone-camera"></div>
             <div class="phone-screen">
               <video src="demo.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
             </div>
           </div>
-          <p class="phone-caption">Prawdziwy skan relacji Wrocław Gł. &rarr; Warszawa Centr. (IC 6520)</p>
+          <p class="phone-note tnum">Prawdziwy skan IC 6520 (Wrocław &rarr; Warszawa)</p>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <!-- Interactive Route Simulator -->
-    <section id="jak-dziala" class="reveal">
-      <span class="section-eyebrow">O co w tym chodzi</span>
-      <h2 class="section-title">Kolej to nie samolot — ludzie po drodze wysiadają</h2>
-      <p class="section-sub">
-        Wyszukiwarka e-IC sprawdza wyłącznie, czy <strong>jeden i ten sam fotel</strong> jest wolny od początku do samego końca. Kliknij zakładki poniżej, żeby zobaczyć różnicę na żywym przykładzie:
-      </p>
-
-      <div class="sim-card">
-        <div class="sim-tabs" role="tablist">
-          <button class="sim-tab active" type="button" data-mode="siadaicie">1. Co układa SiadaICie (100% siedząco)</button>
-          <button class="sim-tab" type="button" data-mode="eic">2. Co widzi zwykłe e-IC</button>
-          <button class="sim-tab" type="button" data-mode="bottleneck">3. Wąskie gardło 1 stacji (A &rarr; G &rarr; H &rarr; Z)</button>
+  <main class="container">
+    <!-- Editorial Explanation & Key Capabilities -->
+    <section id="jak-to-dziala" class="section reveal">
+      <h2>Kolej to nie samolot. Ludzie po drodze wysiadają.</h2>
+      <div class="editorial-split">
+        <div class="prose">
+          <p>
+            <strong>SiadaICie</strong> to darmowa aplikacja na Androida oraz PC Web, która znajduje wolne miejsca siedzące w przepełnionych pociągach PKP Intercity (IC, TLK, EIC, EIP), nawet gdy e-IC pokazuje brak miejsc na całą trasę.
+          </p>
+          <p>
+            W niedzielne popołudnie ktoś wysiada w Koluszkach, a ktoś inny wsiada dopiero w Opolu. System kolejowy odrzuca zakup biletu z miejscówką, bo żaden pojedynczy fotel nie jest wolny przez 100% drogi. Wystarczy jednak kupić dwa bilety cząstkowe i przesiąść się w trakcie jazdy na sąsiedni fotel.
+          </p>
+          <p>
+            Prosty przykład: jedziesz ze stacji A do Z, a między przystankami G i H (jeden 20-minutowy odcinek) wycieczka zajmuje wszystkie miejsca. System e-IC każe stać przez całą podróż. SiadaICie pokazuje, że od A do G oraz od H do Z możesz normalnie siedzieć.
+          </p>
         </div>
 
-        <div class="sim-scroll">
-          <div class="sim-minw">
-            <div class="sim-stations mono">
-              <div>Wagon / Miejsce</div>
-              <div>Wrocław &rarr; Opole</div>
-              <div>Opole &rarr; Częstoch.</div>
-              <div>Częstoch. &rarr; Koluszki</div>
-              <div>Koluszki &rarr; Żyrardów</div>
-              <div>Żyrardów &rarr; W-wa</div>
-            </div>
-
-            <div id="simMatrix" class="mono"></div>
-          </div>
-        </div>
-
-        <div id="simVerdict" class="sim-verdict"></div>
-      </div>
-    </section>
-
-    <!-- Capabilities Bento Grid -->
-    <section id="mozliwosci" class="reveal">
-      <span class="section-eyebrow">Co potrafi aplikacja</span>
-      <h2 class="section-title">Zaprojektowane na polskie realia kolejowe</h2>
-      <p class="section-sub">
-        Bez zgadywania i przeklikiwania 15 odcinków ręcznie — algorytm sam sprawdza schematy wagonów i układa najwygodniejszy plan podróży.
-      </p>
-
-      <div class="bento-grid">
-        <article class="bento-card">
-          <div class="bento-icon emerald">
-            <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-            </svg>
-          </div>
-          <h3>Jedziesz już bez miejscówki? Siatka wolnych foteli</h3>
-          <p>
-            Rozwiń przystanki swojego pociągu, zaznacz najbliższą stację przed sobą i uruchom skan. Otworzysz czytelną siatkę wszystkich wagonów i zobaczysz, na które numery miejsc nikt nie wykupił rezerwacji na resztę trasy.
-          </p>
-          <div class="mini-seat-legend mono">
-            <span class="legend-chip"><span class="sq" style="background: var(--emerald);"></span> Wolne zwykłe</span>
-            <span class="legend-chip"><span class="sq" style="background: var(--amber);"></span> Miejsce specjalne</span>
-            <span class="legend-chip"><span class="sq" style="background: var(--hairline);"></span> Zajęte</span>
-          </div>
-        </article>
-
-        <article class="bento-card">
-          <div class="bento-icon">
-            <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
-          </div>
-          <h3>Ogarnia pociągi bez schematu (np. IC Orzeszkowa)</h3>
-          <p>
-            Część popularnych składów nie ma w e-IC graficznej mapki wyboru miejsc. SiadaICie automatycznie przełącza się w tryb odcinkowy i bez blokowania biletów wyznacza najdłuższe fragmenty z gwarantowanym miejscem siedzącym.
-          </p>
-        </article>
-
-        <article class="bento-card">
-          <div class="bento-icon navy">
-            <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-            </svg>
-          </div>
-          <h3>Uczciwe statusy sprzedaży i mądre filtry</h3>
-          <p>
-            Aplikacja odróżnia dostępny bilet bez gwarancji od puli wyłącznie miejsc specjalnych (podając dokładne kategorie w nawiasie, np. Senior) oraz informuje, gdy bilety zostały tylko w 1. klasie. Zmiana filtrów przelicza warianty w ułamku sekundy.
-          </p>
-        </article>
-
-        <article class="bento-card">
-          <div class="bento-icon emerald">
-            <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-            </svg>
-          </div>
-          <h3>Minimum chodzenia po pociągu</h3>
-          <p>
-            Matematyczny solwer wybiera przesiadki w tym samym przedziale albo sąsiednim wagonie, uwzględnia nieprzechodnie podwójne składy EZT i podaje bezpośrednie linki do zakupu każdego odcinka w oficjalnym serwisie e-IC.
-          </p>
-        </article>
-      </div>
-    </section>
-
-    <!-- 4 Steps & Easy APK Installation -->
-    <section id="instalacja" class="reveal">
-      <span class="section-eyebrow">Szybki start</span>
-      <h2 class="section-title">Jak pobrać i korzystać z SiadaICie?</h2>
-
-      <div class="steps-layout">
-        <div class="step-list">
-          <div class="step-item">
-            <div class="step-num mono">1</div>
-            <div>
-              <h4>Wpisz skąd i dokąd jedziesz</h4>
-              <p>Wybierz stację początkową, docelową, datę oraz klasę wagonu (wbudowany słownik stacji działa również offline).</p>
-            </div>
-          </div>
-
-          <div class="step-item">
-            <div class="step-num mono">2</div>
-            <div>
-              <h4>Wskaż pociąg i kliknij „Skanuj”</h4>
-              <p>Możesz spokojnie wyjść z aplikacji — skanowanie działa w tle i wyśle powiadomienie, gdy wynik będzie gotowy.</p>
-            </div>
-          </div>
-
-          <div class="step-item">
-            <div class="step-num mono">3</div>
-            <div>
-              <h4>Wybierz najwygodniejszy wariant</h4>
-              <p>Porównaj gotowe propozycje (np. Zbalansowany lub Minimum przesiadek) albo podejrzyj pełną siatkę wolnych miejsc.</p>
-            </div>
-          </div>
-
-          <div class="step-item">
-            <div class="step-num mono">4</div>
-            <div>
-              <h4>Kup bilety bezpośrednio w e-IC</h4>
-              <p>Kliknij przycisk przy każdym kroku — otworzy się oficjalna strona PKP Intercity z ustawionym odcinkiem i godziną.</p>
-            </div>
-          </div>
-        </div>
-
-        <aside class="install-box">
-          <div>
-            <h3>Instalacja na telefonie z Androidem</h3>
-            <p style="font-size: 0.88rem; color: var(--muted); margin-bottom: 16px;">
-              Aplikacja jest udostępniana bezpośrednio na GitHubie (Android 10 lub nowszy):
-            </p>
-            <ol class="install-steps">
-              <li><strong>1. Pobierz plik `.apk`</strong> klikając pomarańczowy przycisk poniżej.</li>
-              <li><strong>2. Otwórz pobrany plik</strong> z paska powiadomień lub folderu <em>Pobrane</em> i zezwól na instalację.</li>
-              <li><strong>3. Potwierdzenie Play Protect:</strong> ponieważ aplikacja pochodzi spoza Sklepu Google Play, system może wyświetlić standardowy komunikat ochronny — kliknij <em>„Więcej szczegółów” &rarr; „Zainstaluj mimo to”</em>.</li>
-            </ol>
-          </div>
-
-          <div>
-            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link" style="width: 100%; justify-content: center;">
-              <span>Pobierz najnowsze APK</span>
-            </a>
-            <p style="font-size: 0.78rem; color: var(--muted); text-align: center; margin-top: 10px;">
-              Wolisz wersję na komputer? <a href="https://github.com/Anonpaweu/SiadaICie#dla-programist%C3%B3w-pc-web-architektura-budowanie-apk-i-testy" style="color: var(--accent); font-weight: 600;">Zobacz instrukcję PC Web na GitHubie &rarr;</a>
+        <div class="feature-rows">
+          <div class="feature-row">
+            <h3>Siatka wolnych foteli w trakcie jazdy</h3>
+            <p>
+              Masz już bilet bez gwarancji miejsca? Rozwiń przystanki swojego pociągu, wskaż najbliższą stację przed sobą i podejrzyj w siatce, na które fotele nikt nie ma rezerwacji na resztę drogi.
             </p>
           </div>
+          <div class="feature-row">
+            <h3>Obsługa składów bez schematu wagonów</h3>
+            <p>
+              Pociągi takie jak IC Orzeszkowa nie mają graficznej mapki miejsc w e-IC. SiadaICie rozpoznaje je automatycznie i bez blokowania biletów wyznacza najdłuższe siedzące odcinki.
+            </p>
+          </div>
+          <div class="feature-row">
+            <h3>Uczciwe statusy e-IC i natychmiastowe filtry</h3>
+            <p>
+              Aplikacja odróżnia bilet bez gwarancji od puli wyłącznie miejsc specjalnych (podając konkretne kategorie w nawiasie), informuje o dostępnej 1. klasie i przekreśla odjechane już dziś przystanki.
+            </p>
+          </div>
+          <div class="feature-row">
+            <h3>Przesiadki w tym samym przedziale i skan w tle</h3>
+            <p>
+              Optymalizator minimalizuje spacery między wagonami i uwzględnia nieprzechodnie człony EZT. Na telefonie możesz zminimalizować aplikację, a wynik przyjdzie w powiadomieniu.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 Steps + Android APK Installation -->
+    <section id="instalacja" class="section reveal">
+      <h2>Cztery kroki od wyszukania do fotela</h2>
+      <div class="install-grid">
+        <ol class="ordered-steps">
+          <li>
+            <div>
+              <h3>Wybierz trasę, datę i klasę</h3>
+              <p>Wpisz stację odjazdu i docelową. Słownik oficjalnych stacji PKP Intercity działa w aplikacji również offline.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Wskaż pociąg i uruchom skan</h3>
+              <p>Tryb szybki (Fast-Path) najpierw sprawdza całą trasę. Jeśli trzeba, skaner sprawdza kolejne odcinki w tle.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Porównaj warianty i siatkę miejsc</h3>
+              <p>Przełącz profil (Zbalansowany, Minimum przesiadek, Minimalne chodzenie) lub otwórz pełną siatkę wolnych foteli.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Kup bilety w oficjalnym e-IC</h3>
+              <p>Każdy krok ma gotowy przycisk otwierający stronę PKP Intercity z ustawionym odcinkiem i godziną odjazdu.</p>
+            </div>
+          </li>
+        </ol>
+
+        <aside class="install-panel">
+          <h3>Instalacja aplikacji na Androidzie (10+)</h3>
+          <p>Plik instalacyjny APK pobierasz bezpośrednio z oficjalnego repozytorium projektu:</p>
+          <ol>
+            <li>Pobierz plik <strong>.apk</strong> przyciskiem poniżej.</li>
+            <li>Otwórz go z powiadomienia lub folderu Pobrane i zezwól na instalację.</li>
+            <li>Gdy Google Play Protect wyświetli standardowe ostrzeżenie dla aplikacji spoza sklepu, kliknij <strong>Więcej szczegółów</strong>, a potem <strong>Zainstaluj mimo to</strong>.</li>
+          </ol>
+          <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link" style="width: 100%;">
+            <span>Pobierz najnowsze APK</span>
+          </a>
+          <a href="https://github.com/Anonpaweu/SiadaICie#dla-programist%C3%B3w-pc-web-architektura-budowanie-apk-i-testy" target="_blank" rel="noopener noreferrer" class="text-link">
+            Wolisz wersję na komputer? Zobacz instrukcję PC Web na GitHubie &rarr;
+          </a>
         </aside>
       </div>
     </section>
 
     <!-- FAQ -->
-    <section id="faq" class="reveal">
-      <span class="section-eyebrow">Pytania i odpowiedzi</span>
-      <h2 class="section-title">Najczęstsze pytania (FAQ)</h2>
-
+    <section id="faq" class="section reveal">
+      <h2>Najczęstsze pytania</h2>
       <div class="faq-list">
         <details class="faq-item" open>
           <summary>
             <span>Dlaczego PKP Intercity pokazuje brak miejsc siedzących, skoro po drodze są wolne fotele?</span>
             <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
           </summary>
-          <div class="faq-body">
-            System rezerwacyjny PKP Intercity (e-IC) przy zakupie jednego biletu na całą relację szuka pojedynczego fotela wolnego bez przerwy od stacji początkowej do końcowej. Gdy każdy fotel w pociągu jest zajęty choćby na jednym krótkim odcinku w środku trasy, e-IC oferuje wyłącznie bilet bez gwarancji miejsca — nawet jeśli po podzieleniu podróży na dwa bilety cząstkowe można przejechać całą trasę na siedząco z jedną przesiadką wewnątrz pociągu.
-          </div>
+          <p class="faq-answer">
+            System rezerwacyjny PKP Intercity (e-IC) przy zakupie jednego biletu na całą relację szuka pojedynczego fotela wolnego bez przerwy od stacji początkowej do końcowej. Gdy każdy fotel jest zajęty choćby na jednym krótkim odcinku w środku trasy, e-IC oferuje wyłącznie bilet bez gwarancji miejsca, mimo że po podziale na dwa bilety cząstkowe można przejechać całą trasę na siedząco.
+          </p>
         </details>
 
         <details class="faq-item">
           <summary>
-            <span>Czy SiadaICie jest darmowe i bezpieczne? Czy samo kupuje lub blokuje bilety?</span>
+            <span>Czy SiadaICie jest darmowe i czy samo blokuje lub kupuje bilety?</span>
             <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
           </summary>
-          <div class="faq-body">
-            SiadaICie jest w 100% darmowym projektem open-source (cały kod źródłowy jest jawny na GitHubie i automatycznie testowany przez GitHub Actions). Aplikacja działa wyłącznie w trybie odczytu — nie wymaga logowania do konta PKP, nie blokuje miejsc w koszyku i po znalezieniu połączenia odsyła prosto do oficjalnego serwisu e-IC.
-          </div>
+          <p class="faq-answer">
+            SiadaICie jest w pełni darmowym projektem open-source na licencji MIT, bez reklam i bez logowania do konta PKP. Aplikacja działa wyłącznie w trybie odczytu (read-only), nie blokuje miejsc w koszyku i odsyła prosto do oficjalnej strony e-IC.
+          </p>
         </details>
 
         <details class="faq-item">
           <summary>
-            <span>Czy aplikacja działa dla pociągów bez schematu wagonów (np. IC Orzeszkowa)?</span>
+            <span>Czy aplikacja działa na pociągach bez graficznego schematu wagonów (np. IC Orzeszkowa)?</span>
             <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
           </summary>
-          <div class="faq-body">
-            Tak — SiadaICie obsługuje również składy PKP Intercity bez graficznej mapki miejsc w e-IC. Aplikacja automatycznie wykrywa taki pociąg, sprawdza odcinki bez blokowania puli miejsc i wyznacza najdłuższe fragmenty trasy z gwarantowanym miejscem siedzącym przydzielanym automatycznie przez e-IC.
-          </div>
+          <p class="faq-answer">
+            Tak. Aplikacja automatycznie wykrywa brak graficznej mapki miejsc, przełącza się w tryb odcinkowy i bez blokowania puli wyznacza najdłuższe fragmenty z gwarantowanym miejscem siedzącym przydzielanym automatycznie przez e-IC.
+          </p>
         </details>
 
         <details class="faq-item">
           <summary>
-            <span>Co jeśli znalazło bezpośrednie miejsce (Fast-Path), ale chcę zobaczyć całą siatkę wagonów?</span>
+            <span>Co zrobić, gdy tryb szybki znalazł miejsce, ale chcę zobaczyć całą siatkę wagonów?</span>
             <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
           </summary>
-          <div class="faq-body">
-            Gdy na całej trasie jest wolny fotel, tryb szybki (Fast-Path) zwraca wynik w kilka sekund bez odpytywania każdego przystanku po kolei. Na ekranie wyników masz jednak przycisk „Wymuś pełne skanowanie (wszystkie odcinki)”, który dokładnie przeskanuje każdy odcinek i wypełni kompletną siatkę dostępności.
-          </div>
+          <p class="faq-answer">
+            Na ekranie wyników w aplikacji Android masz przycisk „Wymuś pełne skanowanie (wszystkie odcinki)”. Po jego kliknięciu skaner sprawdzi każdy przystanek po kolei i wypełni pełną siatkę wolnych foteli.
+          </p>
         </details>
       </div>
     </section>
 
-    <!-- Support Banner -->
-    <section class="reveal" style="padding-top: 24px;">
-      <div class="coffee-banner">
+    <!-- Support -->
+    <section class="section reveal">
+      <div class="support-band">
         <div>
-          <h3>Pomogłem Ci uniknąć stania na korytarzu?</h3>
-          <p>Projekt rozwijam po godzinach za darmo i bez reklam. Jeśli uratował Ci plecy w niedzielnym pociągu — możesz postawić wirtualną kawę.</p>
+          <h2>Pomogłem Ci uniknąć stania na korytarzu?</h2>
+          <p>Projekt rozwijam po godzinach za darmo i bez reklam. Jeśli uratował Ci plecy w niedzielnym pociągu, możesz postawić wirtualną kawę.</p>
         </div>
         <a href="https://buycoffee.to/anonpaweu" target="_blank" rel="noopener noreferrer" class="btn-primary">
-          <span>Buy me a coffee (BLIK / karta)</span>
+          <span>Postaw kawę (BLIK / karta)</span>
         </a>
       </div>
     </section>
@@ -1272,34 +1112,38 @@
 
   <footer>
     <div class="container footer-inner">
-      <p style="max-width: 680px;">
-        <strong>Zastrzeżenie prawne:</strong> SiadaICie to niezależny, hobbystyczny projekt open-source (licencja MIT). Aplikacja działa wyłącznie w trybie odczytu (read-only), nie sprzedaje biletów i nie jest w żaden sposób powiązana z PKP Intercity S.A.
+      <p class="footer-note">
+        <strong>Zastrzeżenie prawne:</strong> SiadaICie to niezależny, hobbystyczny projekt open-source (licencja MIT). Aplikacja działa wyłącznie w trybie odczytu, nie sprzedaje biletów i nie jest powiązana z PKP Intercity S.A.
       </p>
       <div class="footer-links">
-        <a href="https://github.com/Anonpaweu/SiadaICie" target="_blank" rel="noopener noreferrer">Kod źródłowy (GitHub)</a>
-        <a href="https://github.com/Anonpaweu/SiadaICie/releases" target="_blank" rel="noopener noreferrer">Wszystkie wydania APK</a>
+        <a href="https://github.com/Anonpaweu/SiadaICie" target="_blank" rel="noopener noreferrer">Kod źródłowy</a>
+        <a href="https://github.com/Anonpaweu/SiadaICie/releases" target="_blank" rel="noopener noreferrer">Wydania APK</a>
         <a href="https://buycoffee.to/anonpaweu" target="_blank" rel="noopener noreferrer">Wsparcie</a>
       </div>
     </div>
   </footer>
 
   <script>
-    // 1. Theme Toggle (persisted, defaults to dark rail theme)
-    (function initTheme() {
+    // 1. Theme toggle & scroll-aware borderless header
+    (function initChrome() {
       const html = document.documentElement;
       const saved = localStorage.getItem('siadaicie_theme');
       if (saved === 'light' || saved === 'dark') {
         html.setAttribute('data-theme', saved);
       }
-      const btn = document.getElementById('themeToggle');
-      btn.addEventListener('click', () => {
+      document.getElementById('themeToggle').addEventListener('click', () => {
         const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
         html.setAttribute('data-theme', next);
         localStorage.setItem('siadaicie_theme', next);
       });
+
+      const topbar = document.getElementById('topbar');
+      const syncHeader = () => topbar.classList.toggle('scrolled', window.scrollY > 24);
+      window.addEventListener('scroll', syncHeader, { passive: true });
+      syncHeader();
     })();
 
-    // 2. Auto-resolve direct .apk download URL & version tag from GitHub Releases API
+    // 2. Direct .apk URL & release tag from GitHub API
     (async function resolveLatestApk() {
       try {
         const resp = await fetch('https://api.github.com/repos/Anonpaweu/SiadaICie/releases/latest');
@@ -1307,15 +1151,13 @@
         const data = await resp.json();
         if (data.tag_name) {
           const badge = document.getElementById('apkVersionBadge');
-          if (badge) badge.textContent = data.tag_name;
+          if (badge) badge.textContent = '· ' + data.tag_name;
         }
-        const apkAsset = Array.isArray(data.assets)
+        const apk = Array.isArray(data.assets)
           ? data.assets.find(a => a && typeof a.browser_download_url === 'string' && a.browser_download_url.endsWith('.apk'))
           : null;
-        if (apkAsset) {
-          document.querySelectorAll('.js-apk-link').forEach(el => {
-            el.setAttribute('href', apkAsset.browser_download_url);
-          });
+        if (apk) {
+          document.querySelectorAll('.js-apk-link').forEach(el => el.setAttribute('href', apk.browser_download_url));
         }
       } catch (_) {}
     })();
@@ -1324,26 +1166,28 @@
     (function initSimulator() {
       const matrixEl = document.getElementById('simMatrix');
       const verdictEl = document.getElementById('simVerdict');
-      const tabs = document.querySelectorAll('.sim-tab');
+      const trackFill = document.getElementById('trackFill');
+      const tabs = document.querySelectorAll('.segmented button');
 
       const scenarios = {
         siadaicie: {
+          trackClass: 'track-fill',
           rows: [
-            { seat: 'Wagon 5 · m. 42', cells: [
+            { seat: 'Wagon 5, m. 42', cells: [
               { cls: 'cell-picked', txt: 'Bilet 1' },
               { cls: 'cell-picked', txt: 'Bilet 1' },
               { cls: 'cell-picked', txt: 'Bilet 1' },
               { cls: 'cell-busy', txt: 'Zajęte' },
               { cls: 'cell-busy', txt: 'Zajęte' }
             ]},
-            { seat: 'Wagon 5 · m. 48', cells: [
+            { seat: 'Wagon 5, m. 48', cells: [
               { cls: 'cell-busy', txt: 'Zajęte' },
               { cls: 'cell-busy', txt: 'Zajęte' },
               { cls: 'cell-free', txt: 'Wolne' },
               { cls: 'cell-picked', txt: 'Bilet 2' },
               { cls: 'cell-picked', txt: 'Bilet 2' }
             ]},
-            { seat: 'Wagon 6 · m. 21', cells: [
+            { seat: 'Wagon 6, m. 21', cells: [
               { cls: 'cell-free', txt: 'Wolne' },
               { cls: 'cell-busy', txt: 'Zajęte' },
               { cls: 'cell-busy', txt: 'Zajęte' },
@@ -1351,26 +1195,26 @@
               { cls: 'cell-free', txt: 'Wolne' }
             ]}
           ],
-          verdictClass: 'sim-verdict',
-          verdictHtml: '<strong>Wynik SiadaICie: 100% trasy na siedząco!</strong> Kupujesz Bilet 1 (Wrocław &rarr; Koluszki, m. 42) oraz Bilet 2 (Koluszki &rarr; Warszawa, m. 48 w tym samym przedziale). Jedna przesiadka obok i zero stania.'
+          verdictHtml: '<strong>100% trasy na siedząco.</strong> Bilet 1 (Wrocław &rarr; Koluszki, m. 42) i Bilet 2 (Koluszki &rarr; Warszawa, m. 48 w tym samym przedziale). Jedna przesiadka obok i zero stania.'
         },
         eic: {
+          trackClass: 'track-fill is-bad',
           rows: [
-            { seat: 'Wagon 5 · m. 42', cells: [
+            { seat: 'Wagon 5, m. 42', cells: [
               { cls: 'cell-free', txt: 'Wolne' },
               { cls: 'cell-free', txt: 'Wolne' },
               { cls: 'cell-free', txt: 'Wolne' },
               { cls: 'cell-blocked', txt: 'Zajęte' },
               { cls: 'cell-blocked', txt: 'Zajęte' }
             ]},
-            { seat: 'Wagon 5 · m. 48', cells: [
+            { seat: 'Wagon 5, m. 48', cells: [
               { cls: 'cell-blocked', txt: 'Zajęte' },
               { cls: 'cell-blocked', txt: 'Zajęte' },
               { cls: 'cell-free', txt: 'Wolne' },
               { cls: 'cell-free', txt: 'Wolne' },
               { cls: 'cell-free', txt: 'Wolne' }
             ]},
-            { seat: 'Wagon 6 · m. 21', cells: [
+            { seat: 'Wagon 6, m. 21', cells: [
               { cls: 'cell-free', txt: 'Wolne' },
               { cls: 'cell-blocked', txt: 'Zajęte' },
               { cls: 'cell-blocked', txt: 'Zajęte' },
@@ -1378,70 +1222,69 @@
               { cls: 'cell-free', txt: 'Wolne' }
             ]}
           ],
-          verdictClass: 'sim-verdict bad',
-          verdictHtml: '<strong>Wynik zwykłej wyszukiwarki e-IC: „Brak wolnych miejsc siedzących”.</strong> Ponieważ żaden pojedynczy fotel nie ma 5 zielonych kratek w jednym wierszu, system proponuje Ci wyłącznie stanie na korytarzu przez całą podróż.'
+          verdictHtml: '<strong>Zwykłe e-IC: brak wolnych miejsc siedzących.</strong> Żaden pojedynczy fotel nie jest wolny na wszystkich pięciu odcinkach naraz, więc system proponuje wyłącznie stanie na korytarzu.'
         },
         bottleneck: {
+          trackClass: 'track-fill is-mixed',
           rows: [
-            { seat: 'Wagon 5 · m. 42', cells: [
+            { seat: 'Wagon 5, m. 42', cells: [
               { cls: 'cell-picked', txt: 'Siedzisz' },
               { cls: 'cell-picked', txt: 'Siedzisz' },
-              { cls: 'cell-busy', txt: 'Ekipa G-H' },
+              { cls: 'cell-busy', txt: 'Grupa G-H' },
               { cls: 'cell-picked', txt: 'Siedzisz' },
               { cls: 'cell-picked', txt: 'Siedzisz' }
             ]},
-            { seat: 'Wagon 5 · m. 48', cells: [
+            { seat: 'Wagon 5, m. 48', cells: [
               { cls: 'cell-busy', txt: 'Zajęte' },
               { cls: 'cell-free', txt: 'Wolne' },
-              { cls: 'cell-busy', txt: 'Ekipa G-H' },
+              { cls: 'cell-busy', txt: 'Grupa G-H' },
               { cls: 'cell-busy', txt: 'Zajęte' },
               { cls: 'cell-free', txt: 'Wolne' }
             ]},
             { seat: 'Korytarz (20 min)', cells: [
-              { cls: 'cell-busy', txt: '—' },
-              { cls: 'cell-busy', txt: '—' },
-              { cls: 'cell-corridor', txt: '20 min stania' },
-              { cls: 'cell-busy', txt: '—' },
-              { cls: 'cell-busy', txt: '—' }
+              { cls: 'cell-busy', txt: ' ' },
+              { cls: 'cell-busy', txt: ' ' },
+              { cls: 'cell-corridor', txt: '20 min' },
+              { cls: 'cell-busy', txt: ' ' },
+              { cls: 'cell-busy', txt: ' ' }
             ]}
           ],
-          verdictClass: 'sim-verdict mixed',
-          verdictHtml: '<strong>Wąskie gardło 1 stacji (A &rarr; G &rarr; H &rarr; Z):</strong> Między Częstochową a Koluszkami wycieczka zajęła cały pociąg na 20 minut. Zamiast stać 3,5 godziny, SiadaICie ratuje Ci fotel przed i po tym odcinku.'
+          verdictHtml: '<strong>Wąskie gardło jednej stacji.</strong> Między Częstochową a Koluszkami wycieczka zajęła cały pociąg na 20 minut. Zamiast stać ponad 3 godziny, siedzisz przed i po tym odcinku.'
         }
       };
 
-      function renderMode(mode) {
+      function render(mode) {
         const sc = scenarios[mode];
         if (!sc) return;
+        trackFill.className = sc.trackClass;
         matrixEl.innerHTML = sc.rows.map(r => `
-          <div class="sim-row">
-            <div class="sim-seat-label">${r.seat}</div>
-            ${r.cells.map(c => `<div class="sim-cell ${c.cls}">${c.txt}</div>`).join('')}
+          <div class="matrix-row">
+            <div class="seat-name">${r.seat}</div>
+            ${r.cells.map(c => `<div class="seat-cell ${c.cls}">${c.txt}</div>`).join('')}
           </div>
         `).join('');
-        verdictEl.className = sc.verdictClass;
         verdictEl.innerHTML = sc.verdictHtml;
       }
 
-      tabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-          tabs.forEach(t => t.classList.remove('active'));
-          tab.classList.add('active');
-          renderMode(tab.getAttribute('data-mode'));
+      tabs.forEach(btn => {
+        btn.addEventListener('click', () => {
+          tabs.forEach(t => t.setAttribute('aria-selected', 'false'));
+          btn.setAttribute('aria-selected', 'true');
+          render(btn.getAttribute('data-mode'));
         });
       });
 
-      renderMode('siadaicie');
+      render('siadaicie');
     })();
 
-    // 4. Scroll Reveal Observer
+    // 4. Scroll Reveal
     (function initReveal() {
       const els = document.querySelectorAll('.reveal');
       if (!('IntersectionObserver' in window)) {
         els.forEach(el => el.classList.add('visible'));
         return;
       }
-      const io = new IntersectionObserver((entries) => {
+      const io = new IntersectionObserver(entries => {
         entries.forEach(e => {
           if (e.isIntersecting) {
             e.target.classList.add('visible');

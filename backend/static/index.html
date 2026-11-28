@@ -362,7 +362,7 @@
                 <span class="w-3 h-3 rounded-full shrink-0" style="border: 2.5px solid var(--navy);"></span>
                 <div class="flex-1 min-w-0">
                   <label for="fromStation" class="block text-[13px] font-medium leading-tight mb-0.5" style="color: var(--muted);">Stacja początkowa</label>
-                  <input type="text" id="fromStation" value="" autocomplete="off" placeholder="Skąd jedziesz? (np. Wrocław Główny)" oninput="handleStationSearch('fromStation', 'fromSuggestions'); toggleClearBtn('fromStation', 'clearFromBtn')" class="w-full bg-transparent text-[15px] font-semibold focus:outline-none placeholder:font-normal placeholder:opacity-50" style="color: var(--text);" />
+                  <input type="text" id="fromStation" value="" autocomplete="off" placeholder="Skąd jedziesz? (np. Wrocław Główny)" oninput="handleStationSearch('fromStation', 'fromSuggestions'); toggleClearBtn('fromStation', 'clearFromBtn')" onkeydown="if (event.key === 'Enter') { event.preventDefault(); loadAvailableTrains(); }" class="w-full bg-transparent text-[15px] font-semibold focus:outline-none placeholder:font-normal placeholder:opacity-50" style="color: var(--text);" />
                 </div>
                 <button id="clearFromBtn" type="button" onclick="clearStationField('fromStation', 'fromSuggestions', 'clearFromBtn')" class="hidden w-7 h-7 rounded-full items-center justify-center hover:opacity-75" style="color: var(--muted);" title="Wyczyść">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -386,7 +386,7 @@
                 <span class="w-3 h-3 rounded-full shrink-0" style="background-color: var(--accent);"></span>
                 <div class="flex-1 min-w-0">
                   <label for="toStation" class="block text-[13px] font-medium leading-tight mb-0.5" style="color: var(--muted);">Stacja docelowa</label>
-                  <input type="text" id="toStation" value="" autocomplete="off" placeholder="Dokąd jedziesz? (np. Warszawa Centralna)" oninput="handleStationSearch('toStation', 'toSuggestions'); toggleClearBtn('toStation', 'clearToBtn')" class="w-full bg-transparent text-[15px] font-semibold focus:outline-none placeholder:font-normal placeholder:opacity-50" style="color: var(--text);" />
+                  <input type="text" id="toStation" value="" autocomplete="off" placeholder="Dokąd jedziesz? (np. Warszawa Centralna)" oninput="handleStationSearch('toStation', 'toSuggestions'); toggleClearBtn('toStation', 'clearToBtn')" onkeydown="if (event.key === 'Enter') { event.preventDefault(); loadAvailableTrains(); }" class="w-full bg-transparent text-[15px] font-semibold focus:outline-none placeholder:font-normal placeholder:opacity-50" style="color: var(--text);" />
                 </div>
                 <button id="clearToBtn" type="button" onclick="clearStationField('toStation', 'toSuggestions', 'clearToBtn')" class="hidden w-7 h-7 rounded-full items-center justify-center hover:opacity-75" style="color: var(--muted);" title="Wyczyść">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -458,31 +458,23 @@
                 <option value="1">Klasa 1</option>
               </select>
             </div>
-
-            <!-- Action Buttons -->
-            <div class="grid grid-cols-1 sm:flex sm:items-center gap-2.5 w-full lg:w-auto">
-              <button type="button" onclick="loadAvailableTrains()" class="btn-secondary-ui sm:flex-1 lg:flex-initial h-11 px-4 rounded-xl text-[14px] font-semibold whitespace-nowrap flex items-center justify-center gap-2">
-                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7" />
-                </svg>
-                <span>Szukaj połączeń</span>
-              </button>
-              <button id="btnScanSeats" type="button" onclick="runLiveScan()" class="btn-primary-cta sm:flex-1 lg:flex-initial disabled:opacity-50 disabled:cursor-not-allowed h-11 px-5 rounded-xl font-bold text-[14px] whitespace-nowrap flex items-center justify-center gap-2">
-                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-                <span id="btnScanSeatsLabel">Skanuj wolne miejsca</span>
-              </button>
-            </div>
           </div>
 
           <!-- Train Select + Manual Number + Boarding-Pass Cards -->
           <div class="pt-4 border-t rail-hairline space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-[1fr_240px] gap-3 items-center">
+            <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 items-center">
               <select id="trainSelect" onchange="onTrainSelected()" class="rail-tonal rounded-xl px-3.5 h-11 text-[13px] font-medium focus:outline-none">
-                <option value="">Kliknij „Szukaj połączeń” lub wpisz numer pociągu po prawej</option>
+                <option value="">Wpisz trasę powyżej — połączenia załadują się automatycznie</option>
               </select>
-              <input type="text" id="trainNo" value="" oninput="window.selectedTrainDepTime = null; clearSelectedScanStartStop();" placeholder="Nr pociągu ręcznie (np. 1646)" class="rail-tonal rounded-xl px-3.5 h-11 text-[13px] font-semibold tabular-nums focus:outline-none placeholder:font-normal placeholder:opacity-60" style="color: var(--text);" />
+              <div class="flex items-center gap-2">
+                <input type="text" id="trainNo" value="" oninput="window.selectedTrainDepTime = null; clearSelectedScanStartStop();" onkeydown="if (event.key === 'Enter') { event.preventDefault(); runLiveScan(); }" placeholder="Nr pociągu ręcznie (np. 1646)" class="rail-tonal flex-1 md:w-52 rounded-xl px-3.5 h-11 text-[13px] font-semibold tabular-nums focus:outline-none placeholder:font-normal placeholder:opacity-60" style="color: var(--text);" />
+                <button id="btnScanSeats" type="button" onclick="runLiveScan()" class="btn-primary-cta shrink-0 disabled:opacity-50 disabled:cursor-not-allowed h-11 px-4 rounded-xl font-bold text-[13px] whitespace-nowrap flex items-center justify-center gap-1.5">
+                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                  <span id="btnScanSeatsLabel">Skanuj</span>
+                </button>
+              </div>
             </div>
 
             <!-- Visual Train Cards Grid (populated by loadAvailableTrains) -->
@@ -503,7 +495,8 @@
                 <button type="button" onclick="toggleRouteStartStopHelp()" title="Wyjaśnienie wyboru stacji startowej" class="w-5 h-5 rounded-full inline-flex items-center justify-center text-[12px] font-bold border rail-hairline hover:opacity-80" style="background-color: var(--card); color: var(--muted);">?</button>
                 <span id="routeStartStopHint" class="font-normal" style="color: var(--muted);">Kliknij przystanek, aby skanować od niego</span>
               </div>
-              <div class="flex items-center gap-3">
+              <div class="flex items-center gap-3 flex-wrap">
+                <button id="btnScanFromStop" type="button" onclick="runLiveScan()" class="hidden btn-primary-cta px-3.5 py-1.5 rounded-xl text-[13px] font-bold whitespace-nowrap">Skanuj od wybranej stacji</button>
                 <button id="clearStartStopBtn" type="button" onclick="clearSelectedScanStartStop()" class="hidden font-semibold hover:underline" style="color: var(--accent);">Cała trasa</button>
                 <span id="routePreviewCount" class="tabular-nums" style="color: var(--muted);"></span>
               </div>
@@ -538,6 +531,16 @@
               </div>
               <label class="inline-flex items-center cursor-pointer">
                 <input type="checkbox" id="directOnly" checked onchange="toggleDirectFilter()" class="w-4 h-4 rounded cursor-pointer accent-orange-500" />
+              </label>
+            </div>
+
+            <div class="flex items-center justify-between gap-4 pt-3 border-t rail-hairline">
+              <div>
+                <div class="text-[14px] font-semibold">Pomiń tryb szybki (zawsze pełny skan)</div>
+                <div class="text-[13px]" style="color: var(--muted);">Od razu sprawdza wszystkie odcinki pośrednie, nawet gdy istnieje wolny fotel na całą trasę</div>
+              </div>
+              <label class="inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="alwaysFullScan" class="w-4 h-4 rounded cursor-pointer accent-orange-500" />
               </label>
             </div>
 
@@ -1226,11 +1229,20 @@
 
     function updateScanButtonLabel() {
       const btnLabel = document.getElementById('btnScanSeatsLabel');
+      const scanFromStopBtn = document.getElementById('btnScanFromStop');
       const clearBtn = document.getElementById('clearStartStopBtn');
       const hint = document.getElementById('routeStartStopHint');
       const sel = window.selectedScanStartStop;
       if (btnLabel) {
-        btnLabel.innerText = sel ? `Skanuj od: ${sel.name}` : 'Skanuj wolne miejsca';
+        btnLabel.innerText = 'Skanuj';
+      }
+      if (scanFromStopBtn) {
+        if (sel) {
+          scanFromStopBtn.innerText = `Skanuj od: ${sel.name}`;
+          scanFromStopBtn.classList.remove('hidden');
+        } else {
+          scanFromStopBtn.classList.add('hidden');
+        }
       }
       if (clearBtn) {
         if (sel) clearBtn.classList.remove('hidden');
@@ -1577,7 +1589,7 @@
     }
 
     async function runLiveScan(options = {}) {
-      const forceFullScan = Boolean(options && options.forceFullScan);
+      const forceFullScan = Boolean((options && options.forceFullScan) || document.getElementById('alwaysFullScan')?.checked);
       const fromSt = document.getElementById('fromStation').value.trim();
       const toSt = document.getElementById('toStation').value.trim();
       const date = document.getElementById('travelDate').value;

@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SiadaICie</title>
+  <title>SiadaICie — Wyszukiwarka wolnych miejsc PKP Intercity</title>
   <link rel="icon" type="image/png" href="/static/brand-logo.png">
   <link rel="apple-touch-icon" href="/static/brand-logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -16,7 +16,8 @@
       theme: {
         extend: {
           fontFamily: {
-            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
+            sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
+            display: ['"Bricolage Grotesque"', '"Plus Jakarta Sans"', 'sans-serif'],
           }
         }
       }
@@ -35,52 +36,84 @@
   </script>
   <style>
     :root {
-      --canvas: #f6f7f9;
+      --canvas: #f6f4ef;
       --card: #ffffff;
-      --tonal: #eceff4;
-      --hairline: #dde2eb;
-      --text: #141821;
-      --muted: #5d6679;
+      --tonal: #edeae2;
+      --tonal-hover: #e4e0d6;
+      --hairline: rgba(17, 24, 39, 0.10);
+      --hairline-strong: rgba(17, 24, 39, 0.18);
+      --text: #111622;
+      --muted: #525d70;
       --navy: #1b3a6b;
-      --accent: #d95d24;
-      --accent-hover: #c24e1a;
-      --accent-bg: #fce8df;
-      --emerald: #0f8a5f;
-      --emerald-bg: #dff4eb;
-      --amber: #b45309;
-      --amber-bg: #fef3c7;
-      --error: #ba1a1a;
-      --error-bg: #ffdad6;
-      --card-shadow: 0 1px 3px rgba(20, 24, 33, 0.06), 0 8px 24px rgba(20, 24, 33, 0.04);
-      --popup-shadow: 0 16px 40px rgba(20, 24, 33, 0.14);
+      --accent: #c94e18;
+      --accent-solid: #d95d24;
+      --accent-hover: #b84814;
+      --accent-bg: rgba(217, 93, 36, 0.11);
+      --emerald: #138a5c;
+      --emerald-bg: rgba(19, 138, 92, 0.11);
+      --amber: #b46a05;
+      --amber-bg: rgba(196, 123, 10, 0.12);
+      --error: #c42b2b;
+      --error-bg: rgba(196, 43, 43, 0.11);
+      --card-shadow: 0 1px 2px rgba(17, 24, 39, 0.04), 0 14px 36px -14px rgba(17, 24, 39, 0.09);
+      --popup-shadow: 0 18px 44px -8px rgba(17, 24, 39, 0.18);
+      --cta-shadow: 0 10px 24px -6px rgba(217, 93, 36, 0.36);
+      --top-glow: radial-gradient(ellipse 75% 42% at 50% 0%, rgba(217, 93, 36, 0.07), transparent 72%);
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --text-heading: 1.25rem;
+      --text-body: 0.9375rem;
+      --text-sm: 0.8125rem;
     }
 
     html.dark {
-      --canvas: #111318;
-      --card: #1a1d24;
-      --tonal: #232730;
-      --hairline: #2e3340;
-      --text: #e7eaf0;
-      --muted: #9ba3b4;
-      --navy: #7bb0ff;
-      --accent: #f28b50;
-      --accent-hover: #e57a3d;
-      --accent-bg: #3a2419;
-      --emerald: #4ade80;
-      --emerald-bg: #143123;
-      --amber: #fbbf24;
-      --amber-bg: #332611;
-      --error: #ffb4ab;
-      --error-bg: #4a1d1b;
-      --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-      --popup-shadow: 0 20px 44px rgba(0, 0, 0, 0.55);
+      --canvas: #0b0e14;
+      --card: #131823;
+      --tonal: #1a2130;
+      --tonal-hover: #212a3d;
+      --hairline: rgba(255, 255, 255, 0.09);
+      --hairline-strong: rgba(255, 255, 255, 0.17);
+      --text: #f3f5f8;
+      --muted: #98a3b8;
+      --navy: #7db4ff;
+      --accent: #e86a2e;
+      --accent-solid: #d95d24;
+      --accent-hover: #c9521a;
+      --accent-bg: rgba(232, 106, 46, 0.15);
+      --emerald: #2cc58d;
+      --emerald-bg: rgba(44, 197, 141, 0.14);
+      --amber: #f5a623;
+      --amber-bg: rgba(245, 166, 35, 0.14);
+      --error: #f06565;
+      --error-bg: rgba(240, 101, 101, 0.14);
+      --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 18px 44px -18px rgba(0, 0, 0, 0.55);
+      --popup-shadow: 0 24px 52px rgba(0, 0, 0, 0.65);
+      --cta-shadow: 0 12px 28px -6px rgba(217, 93, 36, 0.42);
+      --top-glow: radial-gradient(ellipse 75% 42% at 50% 0%, rgba(232, 106, 46, 0.11), transparent 72%);
     }
 
     body {
       background-color: var(--canvas);
+      background-image: var(--top-glow);
+      background-repeat: no-repeat;
       color: var(--text);
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      transition: background-color 0.2s ease, color 0.2s ease;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: var(--text-body);
+      line-height: 1.5;
+      transition: background-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
+    }
+
+    .font-display {
+      font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
+      letter-spacing: -0.025em;
+    }
+
+    .section-title {
+      font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
+      font-size: var(--text-heading);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      color: var(--text);
     }
 
     .tabular-nums {
@@ -104,14 +137,100 @@
 
     .rail-popup {
       background-color: var(--card);
-      border: 1px solid var(--hairline);
+      border: 1px solid var(--hairline-strong);
       box-shadow: var(--popup-shadow);
     }
 
+    .station-field {
+      background-color: var(--tonal);
+      border: 1px solid var(--hairline);
+      transition: border-color 0.18s var(--ease-out), background-color 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
+    }
+
+    .station-field:focus-within {
+      border-color: var(--accent);
+      background-color: var(--card);
+      box-shadow: 0 0 0 3px var(--accent-bg);
+    }
+
+    .btn-primary-cta {
+      background-color: var(--accent-solid);
+      color: #ffffff;
+      box-shadow: var(--cta-shadow);
+      transition: background-color 0.18s var(--ease-out), transform 0.18s var(--ease-out), opacity 0.18s var(--ease-out);
+    }
+
+    .btn-primary-cta:hover:not(:disabled) {
+      background-color: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary-cta:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn-secondary-ui {
+      background-color: var(--tonal);
+      border: 1px solid var(--hairline-strong);
+      color: var(--text);
+      transition: background-color 0.18s var(--ease-out), border-color 0.18s var(--ease-out), color 0.18s var(--ease-out);
+    }
+
+    .btn-secondary-ui:hover {
+      background-color: var(--tonal-hover);
+      border-color: var(--accent);
+    }
+
+    .swap-btn {
+      background-color: var(--card);
+      border: 1px solid var(--hairline-strong);
+      color: var(--text);
+      transition: transform 0.22s var(--ease-out), border-color 0.18s var(--ease-out), color 0.18s var(--ease-out);
+    }
+
+    .swap-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: rotate(180deg);
+    }
+
+    .seg-control {
+      background-color: var(--tonal);
+      border: 1px solid var(--hairline);
+      padding: 4px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .seg-control button {
+      transition: background-color 0.18s var(--ease-out), color 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
+    }
+
+    .filter-chip-btn {
+      transition: background-color 0.16s var(--ease-out), border-color 0.16s var(--ease-out), color 0.16s var(--ease-out);
+    }
+
+    .train-card-ui {
+      transition: background-color 0.18s var(--ease-out), border-color 0.18s var(--ease-out), transform 0.18s var(--ease-out);
+    }
+
+    .train-card-ui:hover {
+      transform: translateY(-1px);
+    }
+
+    .strategy-card-ui {
+      transition: border-color 0.18s var(--ease-out), transform 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
+    }
+
+    .strategy-card-ui:hover {
+      transform: translateY(-1px);
+    }
+
     .cell-selected {
-      background-color: var(--accent-bg) !important;
-      color: var(--accent) !important;
-      box-shadow: inset 0 0 0 1.5px var(--accent);
+      background-color: var(--accent-solid) !important;
+      color: #ffffff !important;
       font-weight: 700;
     }
 
@@ -124,13 +243,29 @@
     .cell-occupied {
       background-color: transparent;
       color: var(--muted);
-      opacity: 0.65;
+      opacity: 0.45;
     }
 
     .cell-error {
       background-color: var(--amber-bg);
       color: var(--amber);
       font-weight: 600;
+    }
+
+    /* Timeline vertical rail for purchase plan steps */
+    .plan-step-row {
+      position: relative;
+    }
+
+    .plan-step-row:not(:last-child)::before {
+      content: '';
+      position: absolute;
+      left: 29px;
+      top: 44px;
+      bottom: -14px;
+      width: 2px;
+      background-color: var(--hairline-strong);
+      pointer-events: none;
     }
 
     .scrollbar-thin::-webkit-scrollbar {
@@ -141,39 +276,44 @@
       background: transparent;
     }
     .scrollbar-thin::-webkit-scrollbar-thumb {
-      background: var(--hairline);
+      background: var(--hairline-strong);
       border-radius: 999px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
     }
   </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
-  <!-- Top App Bar -->
-  <header class="sticky top-0 z-50 backdrop-blur-md border-b rail-hairline" style="background-color: color-mix(in srgb, var(--canvas) 88%, transparent);">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <img src="/static/brand-logo.png" alt="SiadaICie" class="w-11 h-11 rounded-xl object-cover shrink-0 border rail-hairline" />
-        <div class="min-w-0">
-          <h1 class="text-lg sm:text-xl font-extrabold tracking-wide leading-tight flex items-center">
-            <span>SIADA</span><span style="color: var(--accent);">IC</span><span>IE</span>
-          </h1>
-          <p class="text-[11px] truncate" style="color: var(--muted);">Wolne miejsca PKP Intercity</p>
-        </div>
-      </div>
+  <!-- Single-Line Architectural Topbar -->
+  <header class="sticky top-0 z-50 backdrop-blur-md border-b rail-hairline" style="background-color: color-mix(in srgb, var(--canvas) 86%, transparent);">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <a href="/" class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <img src="/static/brand-logo.png" alt="SiadaICie" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover shrink-0 border rail-hairline" />
+        <span class="font-display text-lg sm:text-2xl font-extrabold tracking-tight leading-none flex items-center">
+          <span>SIADA</span><span style="color: var(--accent);">IC</span><span>IE</span>
+        </span>
+      </a>
 
-      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
-        <!-- Segmented Mode Switcher -->
-        <div class="rail-tonal p-1 rounded-xl flex items-center text-xs">
-          <button id="tabLiveBtn" type="button" onclick="switchTab('live')" class="px-3 py-1.5 rounded-lg font-semibold transition-all">
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <!-- Connected Mode Switcher -->
+        <div class="seg-control text-[12px] sm:text-[13px]" role="tablist" aria-label="Tryb aplikacji">
+          <button id="tabLiveBtn" type="button" onclick="switchTab('live')" class="px-2.5 sm:px-3.5 py-1.5 rounded-lg font-semibold whitespace-nowrap">
             Skaner
           </button>
-          <button id="tabTextBtn" type="button" onclick="switchTab('text')" class="px-3 py-1.5 rounded-lg font-medium transition-all">
-            Edytor offline
+          <button id="tabTextBtn" type="button" onclick="switchTab('text')" class="px-2.5 sm:px-3.5 py-1.5 rounded-lg font-medium whitespace-nowrap">
+            <span class="sm:hidden">Offline</span><span class="hidden sm:inline">Edytor offline</span>
           </button>
         </div>
 
         <!-- Theme Switch -->
-        <button id="themeToggleBtn" type="button" onclick="toggleThemeMode()" title="Przełącz motyw jasny / ciemny" class="rail-tonal w-9 h-9 rounded-xl flex items-center justify-center transition-colors hover:opacity-85">
+        <button id="themeToggleBtn" type="button" onclick="toggleThemeMode()" title="Przełącz motyw jasny / ciemny" class="rail-tonal w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 transition-opacity hover:opacity-85">
           <svg id="themeIconSun" class="w-4 h-4 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
           </svg>
@@ -182,235 +322,237 @@
           </svg>
         </button>
 
-        <!-- Buy me a coffee -->
-        <a href="https://buycoffee.to/anonpaweu" target="_blank" rel="noopener noreferrer" title="Buy me a coffee" class="h-9 px-3 rounded-xl flex items-center gap-1.5 text-xs font-semibold transition-opacity hover:opacity-85" style="background-color: var(--accent-bg); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <!-- Subtle Coffee Link -->
+        <a href="https://buycoffee.to/anonpaweu" target="_blank" rel="noopener noreferrer" title="Postaw kawę autorowi" class="hidden md:inline-flex items-center gap-1.5 text-[13px] font-semibold px-2 py-1.5 transition-opacity hover:opacity-80" style="color: var(--muted);">
+          <svg class="w-4 h-4 shrink-0" style="color: var(--accent);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8zm4-4h2m4 0h2m4 0h2" />
           </svg>
-          <span class="hidden sm:inline">Buy me a coffee</span>
+          <span>Postaw kawę</span>
         </a>
       </div>
     </div>
   </header>
 
   <!-- Main Workspace -->
-  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-4">
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-7 space-y-5">
 
     <!-- Nocna przerwa serwisowa -->
-    <div id="maintenanceAlert" class="hidden rounded-2xl p-4 text-xs flex items-start gap-3" style="background-color: var(--amber-bg); border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent); color: var(--amber);">
+    <div id="maintenanceAlert" class="hidden rounded-2xl p-4 text-[13px] flex items-start gap-3" style="background-color: var(--amber-bg); border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent); color: var(--amber);">
       <svg class="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
       </svg>
       <div class="flex-1 leading-relaxed">
-        <strong id="maintenanceTitle" class="font-bold block mb-0.5">Nocna przerwa serwisowa (23:45 – 00:30):</strong>
+        <strong id="maintenanceTitle" class="font-bold block mb-0.5">Nocna przerwa serwisowa (23:45 - 00:30):</strong>
         <span id="maintenanceText" style="color: var(--text);">W tych godzinach systemy kolejowe przeprowadzają przerwę techniczną (do 01:00 na przełomie miesięcy). Skanowanie może być chwilowo niedostępne.</span>
       </div>
     </div>
 
     <!-- PANEL TRYBU 1: Skanowanie na żywo -->
-    <section id="panelModeLive" class="space-y-3">
+    <section id="panelModeLive" class="space-y-4">
 
-      <!-- Unified Route Card -->
-      <div class="rail-card rounded-3xl p-4 sm:p-6 space-y-4">
+      <!-- Unified Route Workbench -->
+      <div class="rail-card rounded-[24px] overflow-hidden">
+        <div class="p-5 sm:p-7 space-y-5">
 
-        <!-- Station Pair + Swap Button -->
-        <div class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-2.5 items-center">
-          <!-- Origin -->
-          <div class="relative">
-            <div class="rail-tonal rounded-2xl px-3.5 py-2.5 flex items-center gap-3 focus-within:ring-1" style="--tw-ring-color: var(--accent);">
-              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="border: 2px solid var(--navy);"></span>
-              <div class="flex-1 min-w-0">
-                <label for="fromStation" class="block text-[10px] font-semibold tracking-wider uppercase" style="color: var(--muted);">Stacja początkowa</label>
-                <input type="text" id="fromStation" value="" autocomplete="off" placeholder="Skąd jedziesz? (np. Warszawa Centralna)" oninput="handleStationSearch('fromStation', 'fromSuggestions'); toggleClearBtn('fromStation', 'clearFromBtn')" class="w-full bg-transparent text-sm font-medium focus:outline-none placeholder:opacity-50" style="color: var(--text);" />
-              </div>
-              <button id="clearFromBtn" type="button" onclick="clearStationField('fromStation', 'fromSuggestions', 'clearFromBtn')" class="hidden w-6 h-6 rounded-full items-center justify-center hover:opacity-75" style="color: var(--muted);" title="Wyczyść">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
-            </div>
-            <div id="fromSuggestions" class="hidden absolute left-0 right-0 top-full mt-1.5 rail-popup rounded-2xl z-50 max-h-60 overflow-y-auto divide-y rail-hairline text-xs"></div>
-          </div>
-
-          <!-- Swap Button -->
-          <div class="flex justify-center">
-            <button type="button" onclick="swapStations()" title="Zamień stacje" class="rail-tonal w-10 h-10 rounded-full flex items-center justify-center transition-transform active:scale-95 hover:opacity-85" style="color: var(--navy);">
-              <svg class="w-4 h-4 md:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
-              </svg>
-            </button>
-          </div>
-
-          <!-- Destination -->
-          <div class="relative">
-            <div class="rail-tonal rounded-2xl px-3.5 py-2.5 flex items-center gap-3 focus-within:ring-1" style="--tw-ring-color: var(--accent);">
-              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: var(--accent);"></span>
-              <div class="flex-1 min-w-0">
-                <label for="toStation" class="block text-[10px] font-semibold tracking-wider uppercase" style="color: var(--muted);">Stacja docelowa</label>
-                <input type="text" id="toStation" value="" autocomplete="off" placeholder="Dokąd jedziesz? (np. Kraków Główny)" oninput="handleStationSearch('toStation', 'toSuggestions'); toggleClearBtn('toStation', 'clearToBtn')" class="w-full bg-transparent text-sm font-medium focus:outline-none placeholder:opacity-50" style="color: var(--text);" />
-              </div>
-              <button id="clearToBtn" type="button" onclick="clearStationField('toStation', 'toSuggestions', 'clearToBtn')" class="hidden w-6 h-6 rounded-full items-center justify-center hover:opacity-75" style="color: var(--muted);" title="Wyczyść">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
-            </div>
-            <div id="toSuggestions" class="hidden absolute left-0 right-0 top-full mt-1.5 rail-popup rounded-2xl z-50 max-h-60 overflow-y-auto divide-y rail-hairline text-xs"></div>
-          </div>
-        </div>
-
-        <!-- Date / Time / Class / Actions -->
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div class="flex flex-wrap items-center gap-2.5">
-            <!-- Date Picker Chip -->
+          <!-- Station Pair + Swap -->
+          <div class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-3 items-center">
+            <!-- Origin -->
             <div class="relative">
-              <div class="rail-tonal rounded-xl px-3 py-2 flex items-center gap-2">
-                <svg class="w-4 h-4 shrink-0" style="color: var(--navy);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-                <input type="text" id="travelDateDisplay" autocomplete="off" placeholder="DD.MM.YYYY" class="w-24 bg-transparent text-xs font-semibold tabular-nums focus:outline-none cursor-pointer" style="color: var(--text);" />
-                <button type="button" id="btnToggleCalendar" title="Otwórz kalendarz" class="text-xs opacity-70 hover:opacity-100" style="color: var(--muted);">
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+              <div class="station-field rounded-2xl px-4 py-3 flex items-center gap-3.5">
+                <span class="w-3 h-3 rounded-full shrink-0" style="border: 2.5px solid var(--navy);"></span>
+                <div class="flex-1 min-w-0">
+                  <label for="fromStation" class="block text-[13px] font-medium leading-tight mb-0.5" style="color: var(--muted);">Stacja początkowa</label>
+                  <input type="text" id="fromStation" value="" autocomplete="off" placeholder="Skąd jedziesz? (np. Wrocław Główny)" oninput="handleStationSearch('fromStation', 'fromSuggestions'); toggleClearBtn('fromStation', 'clearFromBtn')" class="w-full bg-transparent text-[15px] font-semibold focus:outline-none placeholder:font-normal placeholder:opacity-50" style="color: var(--text);" />
+                </div>
+                <button id="clearFromBtn" type="button" onclick="clearStationField('fromStation', 'fromSuggestions', 'clearFromBtn')" class="hidden w-7 h-7 rounded-full items-center justify-center hover:opacity-75" style="color: var(--muted);" title="Wyczyść">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
-                <input type="hidden" id="travelDate" value="" />
               </div>
-
-              <!-- Calendar Popup -->
-              <div id="calendarPopup" class="hidden absolute left-0 top-full mt-2 rail-popup rounded-2xl z-50 p-4 w-72 text-xs select-none">
-                <div class="flex items-center justify-between mb-3 pb-2 border-b rail-hairline">
-                  <button type="button" id="calPrevMonth" class="w-7 h-7 rounded-lg rail-tonal font-bold hover:opacity-80">&lt;</button>
-                  <span id="calMonthYearTitle" class="font-bold text-xs tracking-wide"></span>
-                  <button type="button" id="calNextMonth" class="w-7 h-7 rounded-lg rail-tonal font-bold hover:opacity-80">&gt;</button>
-                </div>
-                <div class="grid grid-cols-7 gap-1 text-center font-semibold text-[10px] mb-2" style="color: var(--muted);">
-                  <span>Pn</span><span>Wt</span><span>Śr</span><span>Czw</span><span>Pt</span><span>Sob</span><span style="color: var(--accent);">Ndz</span>
-                </div>
-                <div id="calDaysGrid" class="grid grid-cols-7 gap-1 text-center text-xs tabular-nums"></div>
-                <div class="mt-3 pt-2 border-t rail-hairline flex justify-between items-center text-[11px]">
-                  <button type="button" id="calTodayBtn" class="font-bold hover:underline" style="color: var(--accent);">Dzisiaj</button>
-                  <span style="color: var(--muted);">Format: DD.MM.YYYY</span>
-                </div>
-              </div>
+              <div id="fromSuggestions" class="hidden absolute left-0 right-0 top-full mt-2 rail-popup rounded-2xl z-50 max-h-64 overflow-y-auto divide-y rail-hairline text-[14px]"></div>
             </div>
 
-            <!-- Time Chip (IC-style 30-min intervals, live train sync) -->
-            <div class="relative">
-              <button type="button" id="timePickerTrigger" class="rail-tonal rounded-xl px-3 py-2 flex items-center gap-2 hover:opacity-85 transition-opacity cursor-pointer" title="Wybierz godzinę odjazdu (co 30 min)">
-                <svg class="w-4 h-4 shrink-0" style="color: var(--navy);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <span class="text-[11px] font-medium" style="color: var(--muted);">Od</span>
-                <span id="travelTimeDisplay" class="text-xs font-semibold tabular-nums" style="color: var(--text);">00:00</span>
-                <svg class="w-3.5 h-3.5 opacity-70" style="color: var(--muted);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            <!-- Swap Button -->
+            <div class="flex justify-center">
+              <button type="button" onclick="swapStations()" title="Zamień stacje" class="swap-btn w-11 h-11 rounded-full flex items-center justify-center">
+                <svg class="w-4 h-4 md:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
                 </svg>
               </button>
-              <input type="hidden" id="travelTime" value="" />
-              <div id="timePickerPopup" class="hidden absolute left-0 top-full mt-2 rail-popup rounded-2xl z-50 p-1.5 w-40 max-h-64 overflow-y-auto scrollbar-thin text-xs select-none" style="scroll-behavior: smooth;">
-                <div id="timePickerSlots" class="grid grid-cols-1 gap-1 tabular-nums"></div>
+            </div>
+
+            <!-- Destination -->
+            <div class="relative">
+              <div class="station-field rounded-2xl px-4 py-3 flex items-center gap-3.5">
+                <span class="w-3 h-3 rounded-full shrink-0" style="background-color: var(--accent);"></span>
+                <div class="flex-1 min-w-0">
+                  <label for="toStation" class="block text-[13px] font-medium leading-tight mb-0.5" style="color: var(--muted);">Stacja docelowa</label>
+                  <input type="text" id="toStation" value="" autocomplete="off" placeholder="Dokąd jedziesz? (np. Warszawa Centralna)" oninput="handleStationSearch('toStation', 'toSuggestions'); toggleClearBtn('toStation', 'clearToBtn')" class="w-full bg-transparent text-[15px] font-semibold focus:outline-none placeholder:font-normal placeholder:opacity-50" style="color: var(--text);" />
+                </div>
+                <button id="clearToBtn" type="button" onclick="clearStationField('toStation', 'toSuggestions', 'clearToBtn')" class="hidden w-7 h-7 rounded-full items-center justify-center hover:opacity-75" style="color: var(--muted);" title="Wyczyść">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+              </div>
+              <div id="toSuggestions" class="hidden absolute left-0 right-0 top-full mt-2 rail-popup rounded-2xl z-50 max-h-64 overflow-y-auto divide-y rail-hairline text-[14px]"></div>
+            </div>
+          </div>
+
+          <!-- Date / Time / Class / Actions -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <!-- Date Picker -->
+              <div class="relative">
+                <div class="rail-tonal rounded-xl px-3.5 h-11 flex items-center gap-2.5">
+                  <svg class="w-4 h-4 shrink-0" style="color: var(--navy);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                  <input type="text" id="travelDateDisplay" autocomplete="off" placeholder="DD.MM.YYYY" class="w-24 bg-transparent text-[13px] font-semibold tabular-nums focus:outline-none cursor-pointer" style="color: var(--text);" />
+                  <button type="button" id="btnToggleCalendar" title="Otwórz kalendarz" class="opacity-70 hover:opacity-100" style="color: var(--muted);">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                  </button>
+                  <input type="hidden" id="travelDate" value="" />
+                </div>
+
+                <!-- Calendar Popup -->
+                <div id="calendarPopup" class="hidden absolute left-0 top-full mt-2 rail-popup rounded-2xl z-50 p-4 w-72 text-[13px] select-none">
+                  <div class="flex items-center justify-between mb-3 pb-2.5 border-b rail-hairline">
+                    <button type="button" id="calPrevMonth" class="w-8 h-8 rounded-lg rail-tonal font-bold hover:opacity-80">&lt;</button>
+                    <span id="calMonthYearTitle" class="font-bold text-[13px]"></span>
+                    <button type="button" id="calNextMonth" class="w-8 h-8 rounded-lg rail-tonal font-bold hover:opacity-80">&gt;</button>
+                  </div>
+                  <div class="grid grid-cols-7 gap-1 text-center font-semibold text-[12px] mb-2" style="color: var(--muted);">
+                    <span>Pn</span><span>Wt</span><span>Śr</span><span>Czw</span><span>Pt</span><span>Sob</span><span style="color: var(--accent);">Ndz</span>
+                  </div>
+                  <div id="calDaysGrid" class="grid grid-cols-7 gap-1 text-center text-[13px] tabular-nums"></div>
+                  <div class="mt-3 pt-2.5 border-t rail-hairline flex justify-between items-center text-[12px]">
+                    <button type="button" id="calTodayBtn" class="font-bold hover:underline" style="color: var(--accent);">Dzisiaj</button>
+                    <span style="color: var(--muted);">DD.MM.YYYY</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Time Picker (30-min intervals) -->
+              <div class="relative">
+                <button type="button" id="timePickerTrigger" class="rail-tonal rounded-xl px-3.5 h-11 flex items-center gap-2 hover:opacity-85 transition-opacity cursor-pointer" title="Wybierz godzinę odjazdu (co 30 min)">
+                  <svg class="w-4 h-4 shrink-0" style="color: var(--navy);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span class="text-[13px]" style="color: var(--muted);">Od</span>
+                  <span id="travelTimeDisplay" class="text-[13px] font-semibold tabular-nums" style="color: var(--text);">00:00</span>
+                  <svg class="w-4 h-4 opacity-70" style="color: var(--muted);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+                <input type="hidden" id="travelTime" value="" />
+                <div id="timePickerPopup" class="hidden absolute left-0 top-full mt-2 rail-popup rounded-2xl z-50 p-1.5 w-44 max-h-64 overflow-y-auto scrollbar-thin text-[13px] select-none" style="scroll-behavior: smooth;">
+                  <div id="timePickerSlots" class="grid grid-cols-1 gap-1 tabular-nums"></div>
+                </div>
+              </div>
+
+              <!-- Segmented Class Switch -->
+              <div class="seg-control h-11 text-[13px]">
+                <button type="button" data-class-btn="2" onclick="selectTicketClass(2)" class="px-3.5 h-full rounded-lg font-semibold">Klasa 2</button>
+                <button type="button" data-class-btn="1" onclick="selectTicketClass(1)" class="px-3.5 h-full rounded-lg font-medium">Klasa 1</button>
+              </div>
+              <select id="ticketClass" class="hidden">
+                <option value="2" selected>Klasa 2</option>
+                <option value="1">Klasa 1</option>
+              </select>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="grid grid-cols-1 sm:flex sm:items-center gap-2.5 w-full lg:w-auto">
+              <button type="button" onclick="loadAvailableTrains()" class="btn-secondary-ui sm:flex-1 lg:flex-initial h-11 px-4 rounded-xl text-[14px] font-semibold whitespace-nowrap flex items-center justify-center gap-2">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7" />
+                </svg>
+                <span>Szukaj połączeń</span>
+              </button>
+              <button id="btnScanSeats" type="button" onclick="runLiveScan()" class="btn-primary-cta sm:flex-1 lg:flex-initial disabled:opacity-50 disabled:cursor-not-allowed h-11 px-5 rounded-xl font-bold text-[14px] whitespace-nowrap flex items-center justify-center gap-2">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <span id="btnScanSeatsLabel">Skanuj wolne miejsca</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Train Select + Manual Number + Boarding-Pass Cards -->
+          <div class="pt-4 border-t rail-hairline space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-[1fr_240px] gap-3 items-center">
+              <select id="trainSelect" onchange="onTrainSelected()" class="rail-tonal rounded-xl px-3.5 h-11 text-[13px] font-medium focus:outline-none">
+                <option value="">Kliknij „Szukaj połączeń” lub wpisz numer pociągu po prawej</option>
+              </select>
+              <input type="text" id="trainNo" value="" oninput="window.selectedTrainDepTime = null; clearSelectedScanStartStop();" placeholder="Nr pociągu ręcznie (np. 1646)" class="rail-tonal rounded-xl px-3.5 h-11 text-[13px] font-semibold tabular-nums focus:outline-none placeholder:font-normal placeholder:opacity-60" style="color: var(--text);" />
+            </div>
+
+            <!-- Visual Train Cards Grid (populated by loadAvailableTrains) -->
+            <div id="trainCardsContainer" class="hidden space-y-2.5">
+              <div class="flex items-center justify-between text-[13px] px-0.5">
+                <span id="trainCardsHeader" class="font-bold">Połączenia</span>
+                <span style="color: var(--muted);">Wybierz pociąg albo kliknij „Skanuj”</span>
+              </div>
+              <div id="trainCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-80 overflow-y-auto pr-1 scrollbar-thin"></div>
+            </div>
+          </div>
+
+          <!-- Detected Route Preview Bar -->
+          <div id="routePreviewCard" class="hidden rail-tonal rounded-2xl p-4 text-[13px] space-y-2.5">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="routePreviewTitle" class="font-bold">Wykryta trasa pociągu</span>
+                <button type="button" onclick="toggleRouteStartStopHelp()" title="Wyjaśnienie wyboru stacji startowej" class="w-5 h-5 rounded-full inline-flex items-center justify-center text-[12px] font-bold border rail-hairline hover:opacity-80" style="background-color: var(--card); color: var(--muted);">?</button>
+                <span id="routeStartStopHint" class="font-normal" style="color: var(--muted);">Kliknij przystanek, aby skanować od niego</span>
+              </div>
+              <div class="flex items-center gap-3">
+                <button id="clearStartStopBtn" type="button" onclick="clearSelectedScanStartStop()" class="hidden font-semibold hover:underline" style="color: var(--accent);">Cała trasa</button>
+                <span id="routePreviewCount" class="tabular-nums" style="color: var(--muted);"></span>
               </div>
             </div>
-
-            <!-- Segmented Class Switch -->
-            <div class="rail-tonal p-1 rounded-xl flex items-center text-xs">
-              <button type="button" data-class-btn="2" onclick="selectTicketClass(2)" class="px-3 py-1.5 rounded-lg font-semibold transition-all">Kl. 2</button>
-              <button type="button" data-class-btn="1" onclick="selectTicketClass(1)" class="px-3 py-1.5 rounded-lg font-medium transition-all">Kl. 1</button>
+            <div id="routeStartStopHelp" class="hidden rail-card rounded-xl px-3.5 py-2.5 text-[13px] leading-relaxed" style="color: var(--muted);">
+              Jedziesz już tym pociągiem bez gwarancji miejsca? Kliknij najbliższy przystanek przed sobą, a skaner sprawdzi wolne fotele od tej stacji do celu. Bez zaznaczenia skan obejmuje całą trasę.
             </div>
-            <select id="ticketClass" class="hidden">
-              <option value="2" selected>Klasa 2</option>
-              <option value="1">Klasa 1</option>
-            </select>
+            <div id="routeStopsList" class="flex flex-wrap gap-2 text-[13px] tabular-nums"></div>
           </div>
+        </div>
 
-          <!-- Action Buttons -->
-          <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
-            <button type="button" onclick="loadAvailableTrains()" class="rail-tonal flex-1 sm:flex-initial px-4 py-2.5 rounded-2xl text-xs font-semibold transition-opacity hover:opacity-85 flex items-center justify-center gap-2" style="color: var(--navy);">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7" />
+        <!-- Integrated Collapsible Filters Strip -->
+        <div class="border-t rail-hairline" style="background-color: color-mix(in srgb, var(--tonal) 52%, transparent);">
+          <button type="button" onclick="toggleFiltersPanel()" class="w-full px-5 sm:px-7 py-3.5 flex items-center justify-between text-left transition-opacity hover:opacity-85">
+            <div class="flex items-center gap-2.5 text-[13px]">
+              <svg class="w-4 h-4 shrink-0" style="color: var(--navy);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
               </svg>
-              <span>Szukaj pociągów</span>
-            </button>
-            <button id="btnScanSeats" type="button" onclick="runLiveScan()" class="flex-1 sm:flex-initial disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs px-5 py-2.5 rounded-2xl transition-all flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99]" style="background-color: var(--accent);">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              <span id="btnScanSeatsLabel">Wyszukaj i optymalizuj miejsca</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Train Select + Manual Number + Boarding-Pass Cards -->
-        <div class="pt-3 border-t rail-hairline space-y-3">
-          <div class="grid grid-cols-1 md:grid-cols-[1fr_220px] gap-2.5 items-center">
-            <select id="trainSelect" onchange="onTrainSelected()" class="rail-tonal rounded-xl px-3 py-2 text-xs font-medium focus:outline-none">
-              <option value="">-- Kliknij „Szukaj pociągów” lub wpisz numer po prawej --</option>
-            </select>
-            <input type="text" id="trainNo" value="" oninput="window.selectedTrainDepTime = null; clearSelectedScanStartStop();" placeholder="Nr pociągu ręcznie (np. 1646)" class="rail-tonal rounded-xl px-3 py-2 text-xs font-semibold tabular-nums focus:outline-none placeholder:font-normal placeholder:opacity-60" style="color: var(--text);" />
-          </div>
-
-          <!-- Visual Train Cards Grid (populated by loadAvailableTrains) -->
-          <div id="trainCardsContainer" class="hidden space-y-2">
-            <div class="flex items-center justify-between text-xs px-0.5">
-              <span id="trainCardsHeader" class="font-bold">Połączenia</span>
-              <span class="text-[11px]" style="color: var(--muted);">Kliknij pociąg, aby wybrać lub skanować</span>
+              <span class="font-bold">Filtry połączeń i miejsc</span>
+              <span id="seatFiltersSummary" class="tabular-nums" style="color: var(--muted);">Bezpośrednie · 1/6 aktywne</span>
             </div>
-            <div id="trainCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-72 overflow-y-auto pr-1 scrollbar-thin"></div>
-          </div>
-        </div>
-
-        <!-- Detected Route Preview Card -->
-        <div id="routePreviewCard" class="hidden rail-tonal rounded-2xl p-3.5 text-xs space-y-2">
-          <div class="flex flex-wrap justify-between items-center gap-2 font-bold">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <span id="routePreviewTitle">Wykryta trasa pociągu</span>
-              <button type="button" onclick="toggleRouteStartStopHelp()" title="Wyjaśnienie wyboru stacji startowej" class="w-4 h-4 rounded-full inline-flex items-center justify-center text-[10px] font-extrabold border rail-hairline hover:opacity-80" style="background-color: var(--card); color: var(--muted);">i</button>
-              <span id="routeStartStopHint" class="text-[11px] font-normal" style="color: var(--muted);">Kliknij przystanek, aby skanować od niego</span>
-            </div>
-            <div class="flex items-center gap-2">
-              <button id="clearStartStopBtn" type="button" onclick="clearSelectedScanStartStop()" class="hidden text-[11px] font-semibold hover:underline" style="color: var(--accent);">Cała trasa</button>
-              <span id="routePreviewCount" class="font-normal text-[11px]" style="color: var(--muted);"></span>
-            </div>
-          </div>
-          <div id="routeStartStopHelp" class="hidden rail-card rounded-xl px-3 py-2 text-[11px] leading-relaxed" style="color: var(--muted);">
-            Jedziesz już tym pociągiem bez gwarancji miejsca? Kliknij najbliższy przystanek przed sobą — przeskanujemy wolne miejsca od tej stacji do celu. Bez zaznaczenia skan obejmie całą trasę.
-          </div>
-          <div id="routeStopsList" class="flex flex-wrap gap-1.5 text-[11px] tabular-nums"></div>
-        </div>
-      </div>
-
-      <!-- Collapsible Filters Card (matching Android SearchScreen) -->
-      <div class="rail-card rounded-2xl overflow-hidden">
-        <button type="button" onclick="toggleFiltersPanel()" class="w-full px-4 py-3 flex items-center justify-between text-left transition-opacity hover:opacity-85">
-          <div class="flex items-center gap-2.5 text-xs sm:text-sm">
-            <svg class="w-4 h-4 shrink-0" style="color: var(--navy);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+            <svg id="filtersChevron" class="w-4 h-4 transition-transform duration-200" style="color: var(--muted);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
             </svg>
-            <span class="font-bold">Filtry</span>
-            <span id="seatFiltersSummary" class="text-xs tabular-nums" style="color: var(--muted);">Bezpośrednie • 1/6 aktywne</span>
-          </div>
-          <svg id="filtersChevron" class="w-4 h-4 transition-transform duration-200" style="color: var(--muted);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-          </svg>
-        </button>
+          </button>
 
-        <div id="seatFiltersBar" class="hidden px-4 pb-4 pt-1 space-y-3 border-t rail-hairline">
-          <div class="flex items-center justify-between gap-4 pt-2">
-            <div>
-              <div class="text-xs font-semibold">Tylko pociągi bezpośrednie</div>
-              <div class="text-[11px]" style="color: var(--muted);">Ukrywa z listy rozkładu połączenia z przesiadkami między pociągami</div>
+          <div id="seatFiltersBar" class="hidden px-5 sm:px-7 pb-5 pt-1 space-y-4 border-t rail-hairline">
+            <div class="flex items-center justify-between gap-4 pt-3">
+              <div>
+                <div class="text-[14px] font-semibold">Tylko pociągi bezpośrednie</div>
+                <div class="text-[13px]" style="color: var(--muted);">Ukrywa z listy rozkładu połączenia wymagające przesiadki między pociągami</div>
+              </div>
+              <label class="inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="directOnly" checked onchange="toggleDirectFilter()" class="w-4 h-4 rounded cursor-pointer accent-orange-500" />
+              </label>
             </div>
-            <label class="inline-flex items-center cursor-pointer">
-              <input type="checkbox" id="directOnly" checked onchange="toggleDirectFilter()" class="w-4 h-4 rounded cursor-pointer accent-orange-500" />
-            </label>
-          </div>
 
-          <div class="border-t rail-hairline pt-3 space-y-2">
-            <div class="text-[11px]" style="color: var(--muted);">
-              Zwykłe miejsca i Strefa ciszy są zawsze włączone jako najwyższy priorytet.
-            </div>
-            <div id="seatFilterButtons" class="flex flex-wrap gap-2 text-xs">
-              <button type="button" data-seat-filter="allow_bike" onclick="toggleSeatFilter('allow_bike')" class="px-3 py-1.5 rounded-xl font-semibold border transition-colors">Miejsce z rowerem</button>
-              <button type="button" data-seat-filter="allow_pregnant" onclick="toggleSeatFilter('allow_pregnant')" class="px-3 py-1.5 rounded-xl font-medium border transition-colors">Kobieta w ciąży</button>
-              <button type="button" data-seat-filter="allow_child" onclick="toggleSeatFilter('allow_child')" class="px-3 py-1.5 rounded-xl font-medium border transition-colors">Osoba z dzieckiem</button>
-              <button type="button" data-seat-filter="allow_elderly" onclick="toggleSeatFilter('allow_elderly')" class="px-3 py-1.5 rounded-xl font-medium border transition-colors">Senior</button>
-              <button type="button" data-seat-filter="allow_prm_assist" onclick="toggleSeatFilter('allow_prm_assist')" class="px-3 py-1.5 rounded-xl font-medium border transition-colors">Niepełnosprawność (bez wózka)</button>
-              <button type="button" data-seat-filter="allow_wheelchair" onclick="toggleSeatFilter('allow_wheelchair')" class="px-3 py-1.5 rounded-xl font-medium border transition-colors">Osoba na wózku</button>
+            <div class="border-t rail-hairline pt-3.5 space-y-2.5">
+              <div class="text-[13px]" style="color: var(--muted);">
+                Zwykłe fotele i Strefa ciszy są zawsze włączone jako najwyższy priorytet.
+              </div>
+              <div id="seatFilterButtons" class="flex flex-wrap gap-2 text-[13px]">
+                <button type="button" data-seat-filter="allow_bike" onclick="toggleSeatFilter('allow_bike')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-semibold border">Miejsce z rowerem</button>
+                <button type="button" data-seat-filter="allow_pregnant" onclick="toggleSeatFilter('allow_pregnant')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Kobieta w ciąży</button>
+                <button type="button" data-seat-filter="allow_child" onclick="toggleSeatFilter('allow_child')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Osoba z dzieckiem</button>
+                <button type="button" data-seat-filter="allow_elderly" onclick="toggleSeatFilter('allow_elderly')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Senior</button>
+                <button type="button" data-seat-filter="allow_prm_assist" onclick="toggleSeatFilter('allow_prm_assist')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Niepełnosprawność (bez wózka)</button>
+                <button type="button" data-seat-filter="allow_wheelchair" onclick="toggleSeatFilter('allow_wheelchair')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Osoba na wózku</button>
+              </div>
             </div>
           </div>
         </div>
@@ -418,76 +560,76 @@
     </section>
 
     <!-- PANEL TRYBU 2: Edytor offline -->
-    <section id="panelModeText" class="hidden rail-card rounded-3xl p-4 sm:p-6 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b rail-hairline">
+    <section id="panelModeText" class="hidden rail-card rounded-[24px] p-5 sm:p-7 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b rail-hairline">
         <div>
-          <h2 class="text-sm font-bold">Własne zestawienie wolnych miejsc</h2>
-          <p class="text-xs" style="color: var(--muted);">Wklej raport wolnych foteli dla kolejnych odcinków w formacie Wx mY/mZ</p>
+          <h2 class="section-title">Własne zestawienie wolnych miejsc</h2>
+          <p class="text-[13px] mt-1" style="color: var(--muted);">Wklej raport wolnych foteli dla kolejnych odcinków w formacie Wx mY/mZ</p>
         </div>
-        <button type="button" onclick="loadFixtureKoluszkiOpole()" class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-opacity hover:opacity-85" style="background-color: var(--accent-bg); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);">
+        <button type="button" onclick="loadFixtureKoluszkiOpole()" class="btn-secondary-ui px-4 py-2 rounded-xl text-[13px] font-semibold">
           Załaduj przykład: Koluszki &rarr; Opole
         </button>
       </div>
 
-      <textarea id="rawMapInput" rows="9" class="rail-tonal w-full rounded-2xl p-4 text-xs font-mono focus:outline-none leading-relaxed scrollbar-thin placeholder:opacity-50" style="color: var(--text);" placeholder="Wklej zestawienie w formacie:&#10;Koluszki - Piotrków 14:45&#10;W5 m82&#10;W3 m84/m87/m91&#10;&#10;Piotrków - Radomsko 15:12&#10;W3 m91&#10;W5 m82/m88"></textarea>
+      <textarea id="rawMapInput" rows="9" class="rail-tonal w-full rounded-2xl p-4 text-[13px] font-mono focus:outline-none leading-relaxed scrollbar-thin placeholder:opacity-50" style="color: var(--text);" placeholder="Wklej zestawienie w formacie:&#10;Koluszki - Piotrków 14:45&#10;W5 m82&#10;W3 m84/m87/m91&#10;&#10;Piotrków - Radomsko 15:12&#10;W3 m91&#10;W5 m82/m88"></textarea>
 
       <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <div class="flex items-center gap-2 text-xs">
+        <div class="flex items-center gap-2.5 text-[13px]">
           <label for="optProfileText" style="color: var(--muted);">Strategia:</label>
-          <select id="optProfileText" class="rail-tonal rounded-xl px-3 py-2 text-xs font-medium focus:outline-none">
+          <select id="optProfileText" class="rail-tonal rounded-xl px-3.5 h-10 text-[13px] font-medium focus:outline-none">
             <option value="BALANCED" selected>Zrównoważona</option>
             <option value="MINIMAL_TRANSFERS">Najmniej przesiadek</option>
             <option value="MINIMAL_WALKING">Najkrótsze spacery</option>
           </select>
         </div>
-        <button type="button" onclick="runTextOptimization()" class="text-white font-bold text-xs px-5 py-2.5 rounded-2xl transition-opacity hover:opacity-90" style="background-color: var(--accent);">
+        <button type="button" onclick="runTextOptimization()" class="btn-primary-cta h-11 px-5 rounded-xl font-bold text-[14px]">
           Oblicz najlepszą trasę
         </button>
       </div>
     </section>
 
     <!-- Karta Postępu Skanowania -->
-    <div id="progressSection" class="hidden scroll-mt-20 rail-card rounded-3xl p-5 space-y-3.5">
+    <div id="progressSection" class="hidden scroll-mt-20 rail-card rounded-[24px] p-5 sm:p-6 space-y-4">
       <div class="flex items-end justify-between gap-4">
         <div>
-          <div class="text-[11px] font-medium" style="color: var(--muted);">Sprawdzanie wolnych miejsc</div>
-          <div id="progressMessage" class="text-sm font-bold mt-0.5">Pobieranie rozkładu jazdy...</div>
+          <div class="text-[13px] font-medium" style="color: var(--muted);">Sprawdzanie wolnych miejsc</div>
+          <div id="progressMessage" class="text-[15px] font-bold mt-0.5">Pobieranie rozkładu jazdy...</div>
         </div>
-        <div id="progressPercent" class="text-2xl font-extrabold tabular-nums" style="color: var(--accent);">0%</div>
+        <div id="progressPercent" class="font-display text-3xl font-extrabold tabular-nums leading-none" style="color: var(--accent);">0%</div>
       </div>
 
-      <div class="w-full h-2 rounded-full overflow-hidden" style="background-color: var(--tonal);">
-        <div id="progressBar" class="h-full w-0 rounded-full transition-all duration-300" style="background-color: var(--accent);"></div>
+      <div class="w-full h-2.5 rounded-full overflow-hidden" style="background-color: var(--tonal);">
+        <div id="progressBar" class="h-full w-0 rounded-full" style="background-color: var(--accent-solid); transition: width 0.3s var(--ease-out);"></div>
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-3 pt-0.5">
-        <button id="toggleConsoleBtn" type="button" onclick="toggleConsoleDetails()" class="text-xs flex items-center gap-1.5 transition-opacity hover:opacity-80" style="color: var(--muted);">
-          <svg id="consoleChevron" class="w-3.5 h-3.5 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <button id="toggleConsoleBtn" type="button" onclick="toggleConsoleDetails()" class="text-[13px] flex items-center gap-1.5 transition-opacity hover:opacity-80" style="color: var(--muted);">
+          <svg id="consoleChevron" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
           </svg>
           <span id="consoleToggleLabel">Pokaż szczegóły operacji (konsola)</span>
         </button>
 
-        <button id="btnCancelScan" type="button" onclick="cancelLiveScan()" class="hidden text-xs font-semibold px-3.5 py-1.5 rounded-xl transition-opacity hover:opacity-85" style="color: var(--error); background-color: var(--error-bg); border: 1px solid color-mix(in srgb, var(--error) 35%, transparent);">
+        <button id="btnCancelScan" type="button" onclick="cancelLiveScan()" class="hidden text-[13px] font-semibold px-3.5 py-1.5 rounded-xl transition-opacity hover:opacity-85" style="color: var(--error); background-color: var(--error-bg); border: 1px solid color-mix(in srgb, var(--error) 35%, transparent);">
           Anuluj skanowanie
         </button>
       </div>
 
-      <div id="liveScraperConsole" class="hidden rail-tonal rounded-2xl p-3 text-[11px] font-mono max-h-40 overflow-y-auto space-y-1 scrollbar-thin" style="color: var(--muted);">
+      <div id="liveScraperConsole" class="hidden rail-tonal rounded-2xl p-3.5 text-[12px] font-mono max-h-44 overflow-y-auto space-y-1 scrollbar-thin" style="color: var(--muted);">
         <div class="italic">[Konsola oczekuje na uruchomienie zadania...]</div>
       </div>
     </div>
 
     <!-- Alert błędu -->
-    <div id="errorAlert" class="hidden scroll-mt-20 rounded-2xl p-4 text-xs flex items-start gap-3" style="background-color: var(--error-bg); color: var(--error); border: 1px solid color-mix(in srgb, var(--error) 35%, transparent);">
+    <div id="errorAlert" class="hidden scroll-mt-20 rounded-2xl p-4 text-[13px] flex items-start gap-3" style="background-color: var(--error-bg); color: var(--error); border: 1px solid color-mix(in srgb, var(--error) 35%, transparent);">
       <svg class="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
       </svg>
-      <div id="errorMessage" class="flex-1 leading-relaxed">Wystąpił błąd podczas analizy.</div>
+      <div id="errorMessage" class="flex-1 leading-relaxed font-medium">Wystąpił błąd podczas analizy.</div>
     </div>
 
     <!-- Ostrzeżenie o błędach odczytu odcinków -->
-    <div id="scrapeErrorWarningBanner" class="hidden rounded-2xl p-4 text-xs flex items-start gap-3" style="background-color: var(--amber-bg); color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent);">
+    <div id="scrapeErrorWarningBanner" class="hidden rounded-2xl p-4 text-[13px] flex items-start gap-3" style="background-color: var(--amber-bg); color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent);">
       <svg class="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
       </svg>
@@ -498,12 +640,12 @@
         <div style="color: var(--text);">
           Odcinki oznaczone w tabeli jako <strong>BŁĄD ODCZYTU</strong> nie zostały pomyślnie pobrane z systemu rezerwacyjnego i <strong>nie muszą być wyprzedane</strong>. Sprawdź je bezpośrednio w systemie e-IC lub ponów skanowanie.
         </div>
-        <ul id="scrapeErrorSegmentsList" class="list-disc list-inside space-y-1 font-mono text-[11px] pt-1"></ul>
+        <ul id="scrapeErrorSegmentsList" class="list-disc list-inside space-y-1 text-[12px] pt-1"></ul>
       </div>
     </div>
 
     <!-- Informacja o trybie bez graficznego schematu miejsc (Non-GRM) -->
-    <div id="noSeatmapBanner" class="hidden scroll-mt-20 rounded-2xl p-4 text-xs flex items-start gap-3" style="background-color: var(--tonal); color: var(--text); border: 1px solid color-mix(in srgb, var(--navy) 35%, transparent);">
+    <div id="noSeatmapBanner" class="hidden scroll-mt-20 rounded-2xl p-4 text-[13px] flex items-start gap-3" style="background-color: var(--tonal); color: var(--text); border: 1px solid color-mix(in srgb, var(--navy) 35%, transparent);">
       <svg class="w-5 h-5 shrink-0 mt-0.5" style="color: var(--navy);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
       </svg>
@@ -512,104 +654,104 @@
           Pociąg bez graficznego schematu miejsc (tryb odcinkowy e-IC)
         </div>
         <div style="color: var(--muted);">
-          PKP Intercity nie udostępnia mapy wagonów dla tego pociągu. Wyznaczono najdłuższe dostępne odcinki z gwarantowanym miejscem siedzącym bez blokowania foteli — konkretny numer wagonu i miejsca przydzieli system e-IC przy zakupie.
+          PKP Intercity nie udostępnia mapy wagonów dla tego pociągu. Wyznaczono najdłuższe dostępne odcinki z gwarantowanym miejscem siedzącym bez blokowania foteli; konkretny numer wagonu i miejsca przydzieli system e-IC przy zakupie.
         </div>
       </div>
     </div>
 
     <!-- Informacja o szybkim skanowaniu (Fast-Path) -->
-    <div id="fastPathBanner" class="hidden scroll-mt-20 rounded-2xl p-4 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="background-color: var(--emerald-bg); color: var(--emerald); border: 1px solid color-mix(in srgb, var(--emerald) 35%, transparent);">
+    <div id="fastPathBanner" class="hidden scroll-mt-20 rounded-2xl p-4 text-[13px] flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="background-color: var(--emerald-bg); color: var(--emerald); border: 1px solid color-mix(in srgb, var(--emerald) 35%, transparent);">
       <div class="flex items-start gap-3">
         <svg class="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
         </svg>
         <div class="space-y-0.5 leading-relaxed">
           <div class="font-bold">
-            Tryb Fast-Path: znaleziono bezpośrednie miejsca bez przesiadek na całą trasę
+            Tryb szybki: znaleziono bezpośrednie miejsca bez przesiadek na całą trasę
           </div>
           <div id="fastPathDesc" style="color: var(--text);">
             Ponieważ na całej trasie są wolne fotele bez konieczności przesiadek, pominięto szczegółowe skanowanie odcinków pośrednich, aby przyspieszyć wynik.
           </div>
         </div>
       </div>
-      <button type="button" onclick="runLiveScan({ forceFullScan: true })" class="shrink-0 px-3.5 py-2 rounded-xl font-semibold text-xs transition-opacity hover:opacity-85 rail-card" style="color: var(--emerald);">
-        Przeskanuj wszystkie odcinki szczegółowo
+      <button type="button" onclick="runLiveScan({ forceFullScan: true })" class="shrink-0 px-4 py-2 rounded-xl font-semibold text-[13px] transition-opacity hover:opacity-85 rail-card" style="color: var(--emerald);">
+        Wymuś pełne skanowanie
       </button>
     </div>
 
-    <!-- Filtry miejsc na żywo (po zakończeniu skanu — jak w aplikacji Android) -->
-    <section id="resultSeatFiltersSection" class="hidden scroll-mt-20 rail-card rounded-2xl px-4 py-3.5 space-y-2.5">
+    <!-- Filtry miejsc na żywo (po zakończeniu skanu) -->
+    <section id="resultSeatFiltersSection" class="hidden scroll-mt-20 rail-card rounded-2xl px-5 py-4 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2.5 text-[13px]">
           <svg class="w-4 h-4" style="color: var(--navy);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
           </svg>
-          <span class="text-xs font-bold">Filtry miejsc na żywo</span>
-          <span id="resultSeatFiltersCount" class="text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums rail-tonal" style="color: var(--muted);">1/6 aktywne</span>
+          <span class="font-bold">Filtry miejsc na żywo</span>
+          <span id="resultSeatFiltersCount" class="font-semibold tabular-nums" style="color: var(--muted);">1/6 aktywne</span>
         </div>
-        <span id="resultFiltersStatus" class="text-[11px] font-medium" style="color: var(--muted);">Przełączaj kategorie, aby od razu przeliczyć warianty</span>
+        <span id="resultFiltersStatus" class="text-[13px]" style="color: var(--muted);">Przełączaj kategorie, aby od razu przeliczyć warianty</span>
       </div>
-      <div class="flex flex-wrap gap-2 text-xs">
-        <button type="button" data-seat-filter="allow_bike" onclick="toggleSeatFilter('allow_bike')" class="px-3 py-1.5 rounded-xl font-semibold border transition-colors">Miejsce z rowerem</button>
-        <button type="button" data-seat-filter="allow_pregnant" onclick="toggleSeatFilter('allow_pregnant')" class="px-3 py-1.5 rounded-xl font-medium border transition-colors">Kobieta w ciąży</button>
-        <button type="button" data-seat-filter="allow_child" onclick="toggleSeatFilter('allow_child')" class="px-3 py-1.5 rounded-xl font-medium border transition-colors">Osoba z dzieckiem</button>
-        <button type="button" data-seat-filter="allow_elderly" onclick="toggleSeatFilter('allow_elderly')" class="px-3 py-1.5 rounded-xl font-medium border transition-colors">Senior</button>
-        <button type="button" data-seat-filter="allow_prm_assist" onclick="toggleSeatFilter('allow_prm_assist')" class="px-3 py-1.5 rounded-xl font-medium border transition-colors">Niepełnosprawność (bez wózka)</button>
-        <button type="button" data-seat-filter="allow_wheelchair" onclick="toggleSeatFilter('allow_wheelchair')" class="px-3 py-1.5 rounded-xl font-medium border transition-colors">Osoba na wózku</button>
+      <div class="flex flex-wrap gap-2 text-[13px]">
+        <button type="button" data-seat-filter="allow_bike" onclick="toggleSeatFilter('allow_bike')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-semibold border">Miejsce z rowerem</button>
+        <button type="button" data-seat-filter="allow_pregnant" onclick="toggleSeatFilter('allow_pregnant')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Kobieta w ciąży</button>
+        <button type="button" data-seat-filter="allow_child" onclick="toggleSeatFilter('allow_child')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Osoba z dzieckiem</button>
+        <button type="button" data-seat-filter="allow_elderly" onclick="toggleSeatFilter('allow_elderly')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Senior</button>
+        <button type="button" data-seat-filter="allow_prm_assist" onclick="toggleSeatFilter('allow_prm_assist')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Niepełnosprawność (bez wózka)</button>
+        <button type="button" data-seat-filter="allow_wheelchair" onclick="toggleSeatFilter('allow_wheelchair')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Osoba na wózku</button>
       </div>
     </section>
 
-    <!-- Plan Zakupu Biletów (Hero Timeline + Buy me a coffee) -->
-    <section id="purchasePlanSection" class="hidden scroll-mt-20 rail-card rounded-3xl p-5 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b rail-hairline">
+    <!-- Plan Zakupu Biletów (Timeline + e-IC links) -->
+    <section id="purchasePlanSection" class="hidden scroll-mt-20 rail-card rounded-[24px] p-5 sm:p-7 space-y-5">
+      <div class="flex flex-wrap items-baseline justify-between gap-3 pb-4 border-b rail-hairline">
         <div>
-          <h2 class="text-base font-bold">Plan podróży i zakupu biletów</h2>
-          <p id="purchasePlanSubtitle" class="text-xs" style="color: var(--muted);">Kolejne kroki gwarantujące miejsce siedzące na całej trasie</p>
+          <h2 class="section-title">Plan podróży i zakupu biletów</h2>
+          <p id="purchasePlanSubtitle" class="text-[13px] mt-1" style="color: var(--muted);">Kolejne kroki gwarantujące miejsce siedzące na całej trasie</p>
         </div>
-        <span id="ticketsCountBadge" class="text-xs font-bold px-3 py-1 rounded-full tabular-nums" style="background-color: var(--accent-bg); color: var(--accent);">
+        <span id="ticketsCountBadge" class="text-[13px] font-bold tabular-nums" style="color: var(--accent);">
           Liczba biletów: 0
         </span>
       </div>
 
-      <div id="purchaseInstructionsList" class="space-y-2.5"></div>
+      <div id="purchaseInstructionsList" class="space-y-3"></div>
 
-      <!-- Buy me a coffee bar -->
-      <div class="pt-2 border-t rail-hairline flex items-center justify-between gap-3 flex-wrap">
-        <span class="text-xs" style="color: var(--muted);">Aplikacja nie kupuje biletów automatycznie — użyj przycisków „Otwórz odcinek w e-IC”.</span>
-        <a href="https://buycoffee.to/anonpaweu" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-opacity hover:opacity-85" style="background-color: var(--accent-bg); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <!-- Subtle bottom bar -->
+      <div class="pt-3 border-t rail-hairline flex items-center justify-between gap-3 flex-wrap text-[13px]">
+        <span style="color: var(--muted);">Aplikacja działa w trybie odczytu i nie blokuje biletów. Zakup otwierasz bezpośrednio w oficjalnym e-IC.</span>
+        <a href="https://buycoffee.to/anonpaweu" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 font-semibold transition-opacity hover:opacity-80" style="color: var(--accent);">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8zm4-4h2m4 0h2m4 0h2" />
           </svg>
-          <span>Pomogłem? Buy me a coffee :D</span>
+          <span>Pomogłem? Postaw kawę</span>
         </a>
       </div>
     </section>
 
-    <!-- Smart podpowiedź o miejscu z rowerem (tylko gdy Rower wyłączony i daje wyraźną poprawę) -->
-    <div id="bikeSuggestionBanner" class="hidden rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3" style="background-color: var(--emerald-bg); border: 1px solid color-mix(in srgb, var(--emerald) 35%, transparent);">
+    <!-- Smart podpowiedź o miejscu z rowerem -->
+    <div id="bikeSuggestionBanner" class="hidden rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" style="background-color: var(--emerald-bg); border: 1px solid color-mix(in srgb, var(--emerald) 35%, transparent);">
       <div class="flex-1 min-w-[200px]">
-        <div class="text-xs font-bold" style="color: var(--text);">Podpowiedź: włącz filtr Rower</div>
-        <div id="bikeSuggestionText" class="text-xs mt-0.5" style="color: var(--muted);"></div>
+        <div class="text-[14px] font-bold" style="color: var(--text);">Podpowiedź: włącz filtr Rower</div>
+        <div id="bikeSuggestionText" class="text-[13px] mt-0.5" style="color: var(--muted);"></div>
       </div>
-      <button type="button" onclick="enableBikeFilterFromHint()" class="shrink-0 px-3.5 py-1.5 rounded-xl text-white text-xs font-semibold transition-opacity hover:opacity-90" style="background-color: var(--emerald);">
+      <button type="button" onclick="enableBikeFilterFromHint()" class="shrink-0 px-4 py-2 rounded-xl text-white text-[13px] font-semibold transition-opacity hover:opacity-90" style="background-color: var(--emerald);">
         Włącz filtr Rower
       </button>
     </div>
 
     <!-- Sekcja Wariantów + Przełącznik Profilu Optymalizacji -->
-    <section id="strategiesSection" class="hidden scroll-mt-20 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+    <section id="strategiesSection" class="hidden scroll-mt-20 space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 class="text-sm font-bold">Rekomendowane warianty podróży</h2>
-          <p class="text-xs" style="color: var(--muted);">Kliknij kartę, aby zaktualizować plan zakupu i podświetlić fotele w tabeli</p>
+          <h2 class="section-title">Rekomendowane warianty podróży</h2>
+          <p class="text-[13px] mt-1" style="color: var(--muted);">Wybierz kartę, aby zaktualizować plan zakupu i podświetlić fotele w tabeli</p>
         </div>
 
-        <!-- Segmented Profile Switcher (matching Android ResultScreen) -->
+        <!-- Segmented Profile Switcher -->
         <div class="flex items-center gap-2">
-          <div id="profileSegmentedRow" class="rail-tonal p-1 rounded-xl flex items-center text-xs">
-            <button type="button" data-profile-btn="BALANCED" onclick="selectOptProfile('BALANCED')" class="px-3 py-1.5 rounded-lg font-semibold transition-all">Zrównoważona</button>
-            <button type="button" data-profile-btn="MINIMAL_TRANSFERS" onclick="selectOptProfile('MINIMAL_TRANSFERS')" class="px-3 py-1.5 rounded-lg font-medium transition-all">Najmniej przesiadek</button>
-            <button type="button" data-profile-btn="MINIMAL_WALKING" onclick="selectOptProfile('MINIMAL_WALKING')" class="px-3 py-1.5 rounded-lg font-medium transition-all">Najkrótsze spacery</button>
+          <div id="profileSegmentedRow" class="seg-control text-[13px]">
+            <button type="button" data-profile-btn="BALANCED" onclick="selectOptProfile('BALANCED')" class="px-3.5 py-1.5 rounded-lg font-semibold">Zrównoważona</button>
+            <button type="button" data-profile-btn="MINIMAL_TRANSFERS" onclick="selectOptProfile('MINIMAL_TRANSFERS')" class="px-3.5 py-1.5 rounded-lg font-medium">Najmniej przesiadek</button>
+            <button type="button" data-profile-btn="MINIMAL_WALKING" onclick="selectOptProfile('MINIMAL_WALKING')" class="px-3.5 py-1.5 rounded-lg font-medium">Najkrótsze spacery</button>
           </div>
           <select id="optProfile" onchange="recomputeCurrentWithFilters()" class="hidden">
             <option value="BALANCED" selected>Zrównoważona</option>
@@ -619,59 +761,59 @@
         </div>
       </div>
 
-      <div id="strategiesContainer" class="grid grid-cols-1 md:grid-cols-3 gap-3.5"></div>
+      <div id="strategiesContainer" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
     </section>
 
     <!-- Tablica Dostępności Miejsc (Wykres Gantta) -->
-    <section id="matrixSection" class="hidden rail-card rounded-3xl p-5 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-4 pb-3 border-b rail-hairline">
+    <section id="matrixSection" class="hidden rail-card rounded-[24px] p-5 sm:p-7 space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b rail-hairline">
         <div>
-          <h2 class="text-sm font-bold">Mapa dostępności miejsc w wagonach</h2>
-          <p class="text-xs" style="color: var(--muted);">Siatka foteli z podziałem na przedziały i kolejne odcinki trasy</p>
+          <h2 class="section-title">Mapa dostępności miejsc w wagonach</h2>
+          <p class="text-[13px] mt-1" style="color: var(--muted);">Siatka foteli z podziałem na przedziały i kolejne odcinki trasy</p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5 text-xs">
-          <select id="carriageFilter" onchange="renderMatrix()" class="rail-tonal rounded-xl px-3 py-1.5 font-medium focus:outline-none">
+        <div class="flex flex-wrap items-center gap-2.5 text-[13px]">
+          <select id="carriageFilter" onchange="renderMatrix()" class="rail-tonal rounded-xl px-3.5 h-10 font-medium focus:outline-none">
             <option value="ALL">Wszystkie wagony</option>
           </select>
-          <button id="toggleFilterSelectedBtn" type="button" onclick="toggleFilterSelected()" class="px-3.5 py-1.5 rounded-xl text-white font-semibold transition-opacity hover:opacity-90" style="background-color: var(--accent);">
+          <button id="toggleFilterSelectedBtn" type="button" onclick="toggleFilterSelected()" class="btn-primary-cta h-10 px-4 rounded-xl font-semibold">
             Pokaż wszystkie wolne miejsca w pociągu
           </button>
         </div>
       </div>
 
       <!-- Legenda -->
-      <div class="flex flex-wrap items-center gap-4 text-xs" style="color: var(--muted);">
+      <div class="flex flex-wrap items-center gap-5 text-[13px]" style="color: var(--muted);">
         <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded inline-block" style="background-color: var(--emerald-bg); border: 1px solid var(--emerald);"></span>
+          <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--accent-solid);"></span>
+          <span>Wybrany wariant</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--emerald-bg); border: 1px solid var(--emerald);"></span>
           <span>Wolne miejsce</span>
         </div>
         <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded inline-block rail-tonal"></span>
+          <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--amber-bg); border: 1px solid var(--amber);"></span>
+          <span>Specjalne / Błąd odczytu odcinka</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-3.5 h-3.5 rounded inline-block rail-tonal"></span>
           <span>Zajęte</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded inline-block" style="background-color: var(--amber-bg); border: 1px solid var(--amber);"></span>
-          <span>Błąd odczytu odcinka</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded inline-block" style="background-color: var(--accent-bg); border: 1.5px solid var(--accent);"></span>
-          <span>Wybrany wariant</span>
         </div>
       </div>
 
       <!-- Tabela miejsc -->
       <div id="ganttScrollWrap" class="overflow-x-auto scrollbar-thin rounded-2xl border rail-hairline" style="background-color: var(--canvas);">
-        <table id="ganttTable" class="w-full text-center border-collapse text-xs tabular-nums"></table>
+        <table id="ganttTable" class="w-full text-center border-collapse text-[13px] tabular-nums"></table>
       </div>
 
-      <!-- Lewitujący pasek przewijania stacji (widoczny przy długiej liście miejsc) -->
-      <div id="ganttFloatingScrollDock" class="hidden sticky bottom-3 z-20 mt-2 mx-auto max-w-2xl rail-popup rounded-2xl px-3 py-2 flex items-center gap-2.5">
-        <button type="button" onclick="scrollGanttHorizontally(-260)" title="Przewiń w lewo" class="rail-tonal w-8 h-7 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 hover:opacity-80">&larr;</button>
+      <!-- Lewitujący pasek przewijania stacji -->
+      <div id="ganttFloatingScrollDock" class="hidden sticky bottom-3 z-20 mt-2 mx-auto max-w-2xl rail-popup rounded-2xl px-3.5 py-2.5 flex items-center gap-3">
+        <button type="button" onclick="scrollGanttHorizontally(-260)" title="Przewiń w lewo" class="rail-tonal w-8 h-8 rounded-lg flex items-center justify-center text-[13px] font-bold shrink-0 hover:opacity-80">&larr;</button>
         <div id="ganttFakeScrollTrack" class="flex-1 overflow-x-auto scrollbar-thin">
           <div id="ganttFakeScrollSpacer" class="h-2.5"></div>
         </div>
-        <button type="button" onclick="scrollGanttHorizontally(260)" title="Przewiń w prawo" class="rail-tonal w-8 h-7 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 hover:opacity-80">&rarr;</button>
+        <button type="button" onclick="scrollGanttHorizontally(260)" title="Przewiń w prawo" class="rail-tonal w-8 h-8 rounded-lg flex items-center justify-center text-[13px] font-bold shrink-0 hover:opacity-80">&rarr;</button>
       </div>
     </section>
 
@@ -679,14 +821,14 @@
 
   <!-- Okno potwierdzenia filtra Osoba na wózku -->
   <div id="wheelchairConfirmModal" class="hidden fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8">
-    <div class="w-full max-w-lg rail-card rounded-3xl p-6 text-center space-y-5">
+    <div class="w-full max-w-lg rail-card rounded-[24px] p-6 text-center space-y-5">
       <img src="/static/the-rock-rock.gif" alt="Potwierdzenie" class="w-full max-h-[52vh] object-contain rounded-2xl border rail-hairline mx-auto" />
-      <p class="text-xl font-extrabold">Na pewno jesteś niepełnosprawny?</p>
+      <p class="font-display text-xl font-extrabold">Na pewno jesteś niepełnosprawny?</p>
       <div class="grid grid-cols-2 gap-3">
-        <button type="button" onclick="confirmWheelchairModal(false)" class="rail-tonal px-4 py-3 rounded-2xl font-semibold text-sm transition-opacity hover:opacity-85">
+        <button type="button" onclick="confirmWheelchairModal(false)" class="btn-secondary-ui px-4 py-3 rounded-xl font-semibold text-[14px]">
           Nie
         </button>
-        <button type="button" onclick="confirmWheelchairModal(true)" class="px-4 py-3 rounded-2xl text-white font-bold text-sm transition-opacity hover:opacity-90" style="background-color: var(--accent);">
+        <button type="button" onclick="confirmWheelchairModal(true)" class="btn-primary-cta px-4 py-3 rounded-xl font-bold text-[14px]">
           Tak
         </button>
       </div>
@@ -694,10 +836,13 @@
   </div>
 
   <!-- Stopka -->
-  <footer class="border-t rail-hairline text-center py-4 text-xs mt-8" style="color: var(--muted);">
-    <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between px-6 gap-2">
-      <span>SiadaICie</span>
-      <span>Optymalizator miejsc kolejowych (DAG)</span>
+  <footer class="border-t rail-hairline py-5 text-[13px] mt-10" style="color: var(--muted);">
+    <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between px-4 sm:px-6 gap-2">
+      <span>SiadaICie (PC Web)</span>
+      <div class="flex items-center gap-4">
+        <a href="https://anonpaweu.github.io/SiadaICie/" target="_blank" rel="noopener noreferrer" class="hover:underline">Strona projektu</a>
+        <a href="https://github.com/Anonpaweu/SiadaICie" target="_blank" rel="noopener noreferrer" class="hover:underline">GitHub</a>
+      </div>
     </div>
   </footer>
 
@@ -799,13 +944,15 @@
       document.querySelectorAll('[data-class-btn]').forEach(btn => {
         const active = Number(btn.dataset.classBtn) === Number(cls);
         if (active) {
-          btn.style.backgroundColor = 'var(--navy)';
-          btn.style.color = 'var(--canvas)';
-          btn.classList.add('font-bold');
+          btn.style.backgroundColor = 'var(--card)';
+          btn.style.color = 'var(--text)';
+          btn.style.boxShadow = '0 1px 4px rgba(0,0,0,0.18)';
+          btn.classList.add('font-semibold');
         } else {
           btn.style.backgroundColor = 'transparent';
           btn.style.color = 'var(--muted)';
-          btn.classList.remove('font-bold');
+          btn.style.boxShadow = 'none';
+          btn.classList.remove('font-semibold');
         }
       });
     }
@@ -843,7 +990,7 @@
         const styleAttr = isRestricted
           ? 'background-color: var(--amber-bg); color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);'
           : 'background-color: var(--tonal); color: var(--muted); border: 1px solid var(--hairline);';
-        return `<span class="inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold" style="${styleAttr}">${escapeHtml(label)}</span>`;
+        return `<span class="inline-block px-2 py-0.5 rounded-md text-[12px] font-semibold" style="${styleAttr}">${escapeHtml(label)}</span>`;
       }).join(' ');
     }
 
@@ -1042,7 +1189,7 @@
             const item = document.createElement('div');
             item.className = 'px-3.5 py-2.5 cursor-pointer flex justify-between items-center transition-opacity hover:opacity-80';
             item.style.color = 'var(--text)';
-            item.innerHTML = `<span class="font-medium">${escapeHtml(s.name)}</span><span class="text-[10px] font-mono" style="color: var(--muted);">EVA: ${escapeHtml(s.eva_code)}</span>`;
+            item.innerHTML = `<span class="font-medium">${escapeHtml(s.name)}</span><span class="text-[12px] tabular-nums" style="color: var(--muted);">EVA ${escapeHtml(s.eva_code)}</span>`;
             item.onclick = () => {
               document.getElementById(inputId).value = s.name;
               box.classList.add('hidden');
@@ -1083,7 +1230,7 @@
       const hint = document.getElementById('routeStartStopHint');
       const sel = window.selectedScanStartStop;
       if (btnLabel) {
-        btnLabel.innerText = sel ? `Skanuj od: ${sel.name}` : 'Wyszukaj i optymalizuj miejsca';
+        btnLabel.innerText = sel ? `Skanuj od: ${sel.name}` : 'Skanuj wolne miejsca';
       }
       if (clearBtn) {
         if (sel) clearBtn.classList.remove('hidden');
@@ -1109,19 +1256,19 @@
         const time = st.departure_time || st.arrival_time || '--:--';
         if (isLast) {
           const endBadge = document.createElement('div');
-          endBadge.className = 'rail-card px-2.5 py-1 rounded-xl flex items-center gap-1.5 opacity-80';
-          endBadge.innerHTML = `<span class="font-bold" style="color: var(--muted);">Cel:</span> <strong class="font-semibold">${escapeHtml(st.name)}</strong> <span style="color: var(--muted);">${escapeHtml(time)}</span>`;
+          endBadge.className = 'rail-card px-3 py-1.5 rounded-xl flex items-center gap-1.5 opacity-80';
+          endBadge.innerHTML = `<span class="font-semibold" style="color: var(--muted);">Cel:</span> <strong class="font-semibold">${escapeHtml(st.name)}</strong> <span style="color: var(--muted);">${escapeHtml(time)}</span>`;
           list.appendChild(endBadge);
           return;
         }
         const isSelected = Boolean(sel && sel.seq === idx && sel.name === st.name);
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'rail-card px-2.5 py-1 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all hover:opacity-85';
+        btn.className = 'rail-card filter-chip-btn px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer hover:opacity-85';
         if (isSelected) {
-          btn.style.backgroundColor = 'var(--accent)';
+          btn.style.backgroundColor = 'var(--accent-solid)';
           btn.style.color = '#ffffff';
-          btn.style.borderColor = 'var(--accent)';
+          btn.style.borderColor = 'var(--accent-solid)';
           btn.innerHTML = `<span class="font-bold">${idx + 1}.</span> <strong class="font-semibold">${escapeHtml(st.name)}</strong> <span class="opacity-90">${escapeHtml(time)}</span>`;
         } else {
           btn.innerHTML = `<span class="font-bold" style="color: var(--accent);">${idx + 1}.</span> <strong class="font-semibold">${escapeHtml(st.name)}</strong> <span style="color: var(--muted);">${escapeHtml(time)}</span>`;
@@ -1207,35 +1354,47 @@
         if (trains.length > 0) {
           cardsWrap.classList.remove('hidden');
           if (cardsHeader) cardsHeader.innerText = `Połączenia (${trains.length})`;
+
+          const now = new Date();
+          const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+          const selectedIso = (document.getElementById('travelDate')?.value || '').trim();
+          const isToday = selectedIso === todayIso;
+          const nowMin = now.getHours() * 60 + now.getMinutes();
+
           trains.forEach((t, i) => {
             const isSelected = (bestOptionIdx !== -1 ? i === bestOptionIdx - 1 : i === 0);
+            const isDeparted = isToday && timeToMinutesJS(t.departure) < nowMin;
             const card = document.createElement('div');
-            card.className = 'rounded-2xl p-3 cursor-pointer transition-all flex flex-col gap-2';
+            card.className = 'train-card-ui rounded-2xl p-4 cursor-pointer flex flex-col gap-3';
             card.style.backgroundColor = isSelected ? 'var(--accent-bg)' : 'var(--tonal)';
             card.style.border = isSelected
               ? '1.5px solid var(--accent)'
               : '1px solid var(--hairline)';
+            if (isDeparted) {
+              card.style.opacity = '0.58';
+            }
 
-            const catCode = (String(t.train_number || 'IC').trim().split(/\s+/)[0]) || 'IC';
-            const changesBadge = t.changes === 0
-              ? `<span class="text-[11px] font-semibold" style="color: var(--emerald);">Bezpośredni</span>`
-              : `<span class="text-[11px] font-semibold" style="color: var(--amber);">Przesiadki: ${escapeHtml(t.changes)}</span>`;
+            const changesLabel = t.changes === 0
+              ? `<span class="text-[13px] font-semibold" style="color: var(--emerald);">Bezpośredni</span>`
+              : `<span class="text-[13px] font-semibold" style="color: var(--amber);">Przesiadki: ${escapeHtml(t.changes)}</span>`;
+
+            const depClass = isDeparted ? 'line-through' : '';
 
             card.innerHTML = `
               <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0" style="${getCategoryPillStyle(t.train_number)}">${escapeHtml(catCode)}</span>
-                  <span class="font-bold text-xs truncate">${escapeHtml(t.train_number)}</span>
-                </div>
-                ${changesBadge}
+                <span class="font-bold text-[14px] truncate tabular-nums" style="color: var(--text);">${escapeHtml(t.train_number)}</span>
+                ${changesLabel}
               </div>
-              <div class="flex items-center justify-between gap-2 pt-0.5">
-                <div class="flex items-center gap-2 tabular-nums">
-                  <span class="text-base font-extrabold">${escapeHtml(t.departure)}</span>
-                  <span class="text-[11px]" style="color: var(--muted);">&rarr; ${escapeHtml(t.duration)} &rarr;</span>
-                  <span class="text-base font-extrabold">${escapeHtml(t.arrival)}</span>
+              <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 flex-1 min-w-0 tabular-nums">
+                  <span class="text-[18px] font-extrabold leading-none ${depClass}">${escapeHtml(t.departure)}</span>
+                  <div class="flex-1 flex flex-col items-center min-w-[44px]">
+                    <span class="text-[12px] leading-none mb-1" style="color: var(--muted);">${escapeHtml(t.duration)}</span>
+                    <span class="w-full h-[1.5px] rounded-full" style="background-color: var(--hairline-strong);"></span>
+                  </div>
+                  <span class="text-[18px] font-extrabold leading-none">${escapeHtml(t.arrival)}</span>
                 </div>
-                <button type="button" class="scan-card-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition-opacity hover:opacity-85" style="background-color: var(--card); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);">
+                <button type="button" class="scan-card-btn shrink-0 px-3 py-1.5 rounded-xl text-[13px] font-bold transition-opacity hover:opacity-85" style="background-color: var(--card); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);">
                   Skanuj
                 </button>
               </div>
@@ -1898,32 +2057,32 @@
         const btnBg = isStanding ? standingInfo.bg : 'var(--accent-bg)';
 
         const linkHtml = (bookingUrl && (!isStanding || standingInfo.showLink))
-          ? `<a href="${escapeHtml(bookingUrl)}" target="_blank" rel="noopener noreferrer" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs transition-opacity hover:opacity-85" style="background-color: ${btnBg}; color: ${btnColor}; border: 1px solid color-mix(in srgb, ${btnColor} 35%, transparent);">
+          ? `<a href="${escapeHtml(bookingUrl)}" target="_blank" rel="noopener noreferrer" class="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-semibold text-[13px] transition-opacity hover:opacity-85" style="background-color: ${btnBg}; color: ${btnColor}; border: 1px solid color-mix(in srgb, ${btnColor} 35%, transparent);">
               <span>${escapeHtml(btnText)}</span>
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
               </svg>
             </a>`
           : '';
 
         const item = document.createElement('div');
-        item.className = 'rail-tonal rounded-2xl p-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+        item.className = 'plan-step-row rail-tonal rounded-2xl p-4 text-[14px] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5';
         const tagsBadgesHtml = (step && !step.is_standing && step.seat_tags && step.seat_tags.length)
-          ? `<div class="mt-1.5 flex flex-wrap gap-1">${renderSeatTagsBadges(step.seat_tags)}</div>`
+          ? `<div class="mt-2 flex flex-wrap gap-1.5">${renderSeatTagsBadges(step.seat_tags)}</div>`
           : '';
         const standingBadgeHtml = isStanding
-          ? `<div class="mt-1.5"><span class="inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold" style="background-color: ${standingInfo.bg}; color: ${standingInfo.color}; border: 1px solid color-mix(in srgb, ${standingInfo.color} 35%, transparent);">${escapeHtml(standingInfo.label)}</span></div>`
+          ? `<div class="mt-1.5 text-[13px] font-semibold" style="color: ${standingInfo.color};">${escapeHtml(standingInfo.label)}</div>`
           : '';
 
         const dotStyle = isOverbookedStep
-          ? 'background-color: var(--error-bg); color: var(--error);'
+          ? 'background-color: var(--error-bg); color: var(--error); border: 1.5px solid var(--error);'
           : (isStanding
-            ? 'background-color: var(--amber-bg); color: var(--amber);'
-            : 'background-color: var(--emerald-bg); color: var(--emerald);');
+            ? 'background-color: var(--amber-bg); color: var(--amber); border: 1.5px solid var(--amber);'
+            : 'background-color: var(--emerald-bg); color: var(--emerald); border: 1.5px solid var(--emerald);');
 
         item.innerHTML = `
-          <div class="flex items-start gap-3 flex-1">
-            <div class="w-6 h-6 rounded-full font-bold flex items-center justify-center text-xs shrink-0 mt-0.5 tabular-nums" style="${dotStyle}">
+          <div class="flex items-start gap-3.5 flex-1">
+            <div class="relative z-10 w-7 h-7 rounded-full font-bold flex items-center justify-center text-[13px] shrink-0 mt-0.5 tabular-nums" style="${dotStyle}">
               ${idx + 1}
             </div>
             <div class="flex-1 leading-relaxed">
@@ -1962,7 +2121,7 @@
               Zamiast kupować osobno bilet stojący i siedzący, możesz spróbować kupić 1 bilet bez gwarancji miejsca na całą relację.
             </div>
             <div>
-              <span class="inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold" style="background-color: ${fullInfo.bg}; color: ${fullInfo.color}; border: 1px solid color-mix(in srgb, ${fullInfo.color} 35%, transparent);">${escapeHtml(fullInfo.label)}</span>
+              <span class="inline-block px-2 py-0.5 rounded-md text-[12px] font-semibold" style="background-color: ${fullInfo.bg}; color: ${fullInfo.color}; border: 1px solid color-mix(in srgb, ${fullInfo.color} 35%, transparent);">${escapeHtml(fullInfo.label)}</span>
             </div>
           </div>
           <a href="${escapeHtml(fullRouteUrl)}" target="_blank" rel="noopener noreferrer" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs transition-opacity hover:opacity-85" style="background-color: ${fullInfo.bg}; color: ${fullInfo.color}; border: 1px solid color-mix(in srgb, ${fullInfo.color} 35%, transparent);">
@@ -2073,7 +2232,7 @@
         });
 
         const card = document.createElement('div');
-        card.className = 'rail-card rounded-2xl p-4 cursor-pointer transition-all';
+        card.className = 'strategy-card-ui rail-card rounded-2xl p-5 cursor-pointer';
         if (isSelected) {
           card.style.border = '1.5px solid var(--accent)';
         }
@@ -2085,23 +2244,21 @@
         };
 
         const rankLabel = idx === 0 ? 'Optymalny' : (idx === 1 ? 'Alternatywny' : 'Rezerwowy');
-        const rankStyle = isSelected
-          ? 'background-color: var(--accent); color: #ffffff;'
-          : 'background-color: var(--tonal); color: var(--muted);';
+        const rankColor = isSelected ? 'var(--accent)' : 'var(--muted)';
 
         card.innerHTML = `
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full" style="${rankStyle}">
-              #${escapeHtml(strat.rank)} ${rankLabel}
+          <div class="flex items-baseline justify-between mb-2 text-[13px]">
+            <span class="font-bold" style="color: ${rankColor};">
+              Wariant ${escapeHtml(strat.rank)} · ${rankLabel}
             </span>
-            <span class="text-[11px] font-mono tabular-nums" style="color: var(--muted);">${escapeHtml(strat.total_score)} pkt</span>
+            <span class="tabular-nums" style="color: var(--muted);">${escapeHtml(strat.total_score)} pkt</span>
           </div>
-          <h3 class="text-sm font-bold mb-1.5">${escapeHtml(strat.title)}</h3>
-          <div class="text-xs flex items-center gap-3 mb-3 tabular-nums" style="color: var(--muted);">
+          <h3 class="font-display text-[16px] font-bold mb-1.5 leading-snug">${escapeHtml(strat.title)}</h3>
+          <div class="text-[13px] flex items-center gap-4 mb-3.5 tabular-nums" style="color: var(--muted);">
             <span>Przesiadki: <strong style="color: var(--text);">${escapeHtml(strat.transfers_count)}</strong></span>
             <span>Stanie: <strong style="color: var(--text);">${escapeHtml(strat.total_standing_min)} min</strong></span>
           </div>
-          <div class="space-y-1">
+          <div class="space-y-2">
             ${stepsHtml}
           </div>
         `;
@@ -2174,7 +2331,7 @@
       });
 
       let headerHtml = '<thead><tr style="background-color: var(--tonal); border-bottom: 1px solid var(--hairline);">';
-      headerHtml += '<th class="sticky left-0 z-10 p-3 min-w-[175px] whitespace-nowrap text-left font-bold text-xs border-r rail-hairline" style="background-color: var(--tonal);">Miejsce / Wagon</th>';
+      headerHtml += '<th class="sticky left-0 z-10 p-3.5 min-w-[190px] whitespace-nowrap text-left font-bold text-[13px] border-r rail-hairline" style="background-color: var(--tonal);">Miejsce / Wagon</th>';
       segments.forEach(seg => {
         const metaParts = [];
         if (seg.departure_time) metaParts.push(escapeHtml(seg.departure_time));
@@ -2184,16 +2341,16 @@
           ? ` title="${escapeHtml(seg.error_reason || 'Błąd odczytu dostępności odcinka')}"`
           : '';
         const errorBadgeHtml = isScrapeError
-          ? `<div class="mt-1 inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background-color: var(--amber-bg); color: var(--amber);">Błąd odczytu</div>`
+          ? `<div class="mt-1 text-[11px] font-semibold" style="color: var(--amber);">Błąd odczytu</div>`
           : '';
         const thStyle = isScrapeError ? 'background-color: var(--amber-bg);' : '';
-        headerHtml += `<th class="p-3 border-r rail-hairline font-semibold text-xs"${errorTooltip} style="${thStyle}">${escapeHtml(seg.from_station)} &rarr; ${escapeHtml(seg.to_station)}<div class="text-[10px] font-mono mt-0.5" style="color: var(--accent);">${metaParts.join(' &bull; ')}</div>${errorBadgeHtml}</th>`;
+        headerHtml += `<th class="p-3.5 border-r rail-hairline font-semibold text-[13px]"${errorTooltip} style="${thStyle}">${escapeHtml(seg.from_station)} &rarr; ${escapeHtml(seg.to_station)}<div class="text-[12px] font-medium mt-0.5 tabular-nums" style="color: var(--muted);">${metaParts.join(' · ')}</div>${errorBadgeHtml}</th>`;
       });
       headerHtml += '</tr></thead>';
 
       let bodyHtml = '<tbody>';
       if (filteredSeats.length === 0) {
-        bodyHtml += `<tr><td colspan="${segments.length + 1}" class="px-4 py-6 text-center text-xs" style="color: var(--muted);">Brak wolnych miejsc spełniających aktywne filtry. Spróbuj włączyć dodatkowe kategorie w pasku filtrów powyżej.</td></tr>`;
+        bodyHtml += `<tr><td colspan="${segments.length + 1}" class="px-4 py-7 text-center text-[13px]" style="color: var(--muted);">Brak wolnych miejsc spełniających aktywne filtry. Spróbuj włączyć dodatkowe kategorie w pasku filtrów powyżej.</td></tr>`;
       }
       let lastCarriage = null;
 
@@ -2201,8 +2358,8 @@
         if (seat.carriage_no !== lastCarriage) {
           lastCarriage = seat.carriage_no;
           bodyHtml += `<tr style="background-color: var(--tonal); border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline);">
-            <td colspan="${segments.length + 1}" class="px-3 py-1.5 text-xs font-bold text-left tracking-wide" style="color: var(--navy);">
-              Wagon ${escapeHtml(seat.carriage_no)} &bull; Klasa ${escapeHtml(currentTicketClass)}
+            <td colspan="${segments.length + 1}" class="px-3.5 py-2 text-[13px] font-bold text-left" style="color: var(--navy);">
+              Wagon ${escapeHtml(seat.carriage_no)} · Klasa ${escapeHtml(currentTicketClass)}
             </td>
           </tr>`;
         }
@@ -2214,10 +2371,10 @@
         const rowTagsHtml = (seat.seat_tags && seat.seat_tags.length)
           ? `<div class="mt-1 flex flex-wrap gap-1">${renderSeatTagsBadges(seat.seat_tags)}</div>`
           : '';
-        bodyHtml += `<td class="sticky left-0 z-10 p-2.5 min-w-[175px] whitespace-nowrap border-r rail-hairline text-left" style="background-color: var(--card);">
-          <div class="flex items-center justify-between gap-3">
-            <span>W${escapeHtml(seat.carriage_no)} / <strong>m. ${escapeHtml(seat.seat_no)}</strong></span>
-            <span class="text-[10px] font-mono" style="color: var(--muted);">Przedział ${compartment}</span>
+        bodyHtml += `<td class="sticky left-0 z-10 p-3 min-w-[190px] whitespace-nowrap border-r rail-hairline text-left" style="background-color: var(--card);">
+          <div class="flex items-center justify-between gap-3 text-[13px]">
+            <span>W${escapeHtml(seat.carriage_no)} · <strong>m. ${escapeHtml(seat.seat_no)}</strong></span>
+            <span class="text-[12px] tabular-nums" style="color: var(--muted);">Przedział ${compartment}</span>
           </div>
           ${rowTagsHtml}
         </td>`;
@@ -2240,23 +2397,23 @@
           } else if (isAlgorithmSelected) {
             cellClass = 'cell-selected';
             cellText = specialIconSvg
-              ? `<span class="inline-flex items-center justify-center gap-1">${specialIconSvg}<span>WYBRANE</span></span>`
-              : 'WYBRANE';
+              ? `<span class="inline-flex items-center justify-center gap-1">${specialIconSvg}<span>Wybrane</span></span>`
+              : 'Wybrane';
           } else if (isFree === 1 && isSpecialSeat) {
             cellStyle = 'background-color: var(--amber-bg); color: var(--amber); font-weight: 700;';
             cellText = specialIconSvg
-              ? `<span class="inline-flex items-center justify-center gap-1">${specialIconSvg}<span>SPECJALNE</span></span>`
-              : 'SPECJALNE';
+              ? `<span class="inline-flex items-center justify-center gap-1">${specialIconSvg}<span>Specjalne</span></span>`
+              : 'Specjalne';
           } else if (isFree === 1) {
             cellClass = 'cell-free';
-            cellText = 'WOLNE';
+            cellText = 'Wolne';
           } else {
             cellClass = 'cell-occupied';
-            cellText = 'ZAJĘTE';
+            cellText = '–';
           }
 
           const styleAttr = cellStyle ? ` style="${cellStyle}"` : '';
-          bodyHtml += `<td class="p-2.5 border-r rail-hairline ${cellClass} transition-colors text-[11px]"${styleAttr}${cellTitleAttr}>${cellText}</td>`;
+          bodyHtml += `<td class="p-3 border-r rail-hairline ${cellClass} transition-colors text-[12px]"${styleAttr}${cellTitleAttr}>${cellText}</td>`;
         });
         bodyHtml += '</tr>';
       });

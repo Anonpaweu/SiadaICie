@@ -735,7 +735,50 @@
       border-radius: 22px;
       border: 1px solid var(--line);
       background: var(--surface);
+      cursor: zoom-in;
       transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(8, 10, 14, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      cursor: zoom-out;
+    }
+
+    .lightbox.open {
+      display: flex;
+    }
+
+    .lightbox img {
+      max-height: 90dvh;
+      max-width: 92vw;
+      border-radius: 20px;
+      border: 1px solid var(--line);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.7);
+      cursor: default;
+    }
+
+    .lightbox-close {
+      position: fixed;
+      top: 18px;
+      right: 20px;
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 1.25rem;
+      line-height: 1;
+      cursor: pointer;
     }
 
     .screen-figure:hover .screen-shot {
@@ -1021,7 +1064,7 @@
               <video src="demo.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
             </div>
           </div>
-          <p class="phone-note tnum">Prawdziwy skan IC 6520 (Wrocław &rarr; Warszawa): e-IC bez miejsc w 2. klasie, SiadaICie znalazło 2 bilety siedzące w ok. 90 s</p>
+          <p class="phone-note tnum">Prawdziwy skan IC 6520 (Wrocław &rarr; Warszawa, 29.11.2026): e-IC bez miejsc w 2. klasie, SiadaICie znalazło 2 bilety siedzące w ok. 90 s</p>
         </div>
       </div>
     </div>
@@ -1222,6 +1265,11 @@
     </div>
   </footer>
 
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Powiększony zrzut ekranu">
+    <button class="lightbox-close" id="lightboxClose" type="button" aria-label="Zamknij podgląd">&times;</button>
+    <img id="lightboxImg" src="" alt="" />
+  </div>
+
   <script>
     // 1. Theme toggle & scroll-aware borderless header
     (function initChrome() {
@@ -1406,6 +1454,36 @@
         });
       }, { threshold: 0.12 });
       els.forEach(el => io.observe(el));
+    })();
+    // 5. Screenshot click-to-zoom lightbox
+    (function initLightbox() {
+      const box = document.getElementById('lightbox');
+      const img = document.getElementById('lightboxImg');
+      const closeBtn = document.getElementById('lightboxClose');
+      if (!box || !img) return;
+
+      const close = () => {
+        box.classList.remove('open');
+        img.src = '';
+        document.body.style.overflow = '';
+      };
+
+      document.querySelectorAll('.screen-shot').forEach(el => {
+        el.addEventListener('click', () => {
+          img.src = el.getAttribute('src') || '';
+          img.alt = el.getAttribute('alt') || '';
+          box.classList.add('open');
+          document.body.style.overflow = 'hidden';
+        });
+      });
+
+      box.addEventListener('click', (e) => {
+        if (e.target === box) close();
+      });
+      if (closeBtn) closeBtn.addEventListener('click', close);
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && box.classList.contains('open')) close();
+      });
     })();
   </script>
 </body>

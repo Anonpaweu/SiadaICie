@@ -280,6 +280,47 @@
       border-radius: 999px;
     }
 
+    /* Prominent horizontal scrollbar & drag-to-pan for Gantt Seat Matrix */
+    .gantt-scroll {
+      cursor: grab;
+      scrollbar-width: auto;
+      scrollbar-color: color-mix(in srgb, var(--muted) 70%, transparent) var(--tonal);
+    }
+
+    .gantt-scroll.is-dragging {
+      cursor: grabbing;
+      user-select: none;
+    }
+
+    .gantt-scroll::-webkit-scrollbar {
+      height: 11px;
+      width: 11px;
+    }
+
+    .gantt-scroll::-webkit-scrollbar-track {
+      background: var(--tonal);
+      border-radius: 999px;
+    }
+
+    .gantt-scroll::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--muted) 68%, transparent);
+      border-radius: 999px;
+      border: 2px solid var(--tonal);
+    }
+
+    .gantt-scroll::-webkit-scrollbar-thumb:hover {
+      background: var(--accent-solid);
+    }
+
+    .recent-scan-card {
+      transition: border-color 0.18s var(--ease-out), background-color 0.18s var(--ease-out), transform 0.18s var(--ease-out);
+    }
+
+    .recent-scan-card:hover {
+      transform: translateY(-1px);
+      border-color: var(--hairline-strong);
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         transition-duration: 0.01ms !important;
@@ -562,6 +603,20 @@
       </div>
     </section>
 
+    <!-- Historia: Ostatnie 3 skanowania (ważne 1 godz.) -->
+    <section id="recentScansSection" class="hidden space-y-2.5">
+      <div class="flex items-center justify-between gap-3 px-0.5 text-[13px]">
+        <div class="flex items-baseline gap-2 flex-wrap">
+          <h2 class="font-bold" style="color: var(--text);">Ostatnie skanowania</h2>
+          <span style="color: var(--muted);">zapisane lokalnie na 1 godz. (maks. 3)</span>
+        </div>
+        <button type="button" onclick="clearRecentScans()" class="font-semibold transition-opacity hover:opacity-80" style="color: var(--muted);">
+          Wyczyść
+        </button>
+      </div>
+      <div id="recentScansGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+    </section>
+
     <!-- PANEL TRYBU 2: Edytor offline -->
     <section id="panelModeText" class="hidden rail-card rounded-[24px] p-5 sm:p-7 space-y-5">
       <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b rail-hairline">
@@ -785,38 +840,34 @@
         </div>
       </div>
 
-      <!-- Legenda -->
-      <div class="flex flex-wrap items-center gap-5 text-[13px]" style="color: var(--muted);">
-        <div class="flex items-center gap-2">
-          <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--accent-solid);"></span>
-          <span>Wybrany wariant</span>
+      <!-- Legenda + wskazówka przeciągania -->
+      <div class="flex flex-wrap items-center justify-between gap-4 text-[13px]" style="color: var(--muted);">
+        <div class="flex flex-wrap items-center gap-5">
+          <div class="flex items-center gap-2">
+            <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--accent-solid);"></span>
+            <span>Wybrany wariant</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--emerald-bg); border: 1px solid var(--emerald);"></span>
+            <span>Wolne miejsce</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--amber-bg); border: 1px solid var(--amber);"></span>
+            <span>Specjalne / Błąd odczytu odcinka</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-3.5 h-3.5 rounded inline-block rail-tonal"></span>
+            <span>Zajęte</span>
+          </div>
         </div>
-        <div class="flex items-center gap-2">
-          <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--emerald-bg); border: 1px solid var(--emerald);"></span>
-          <span>Wolne miejsce</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--amber-bg); border: 1px solid var(--amber);"></span>
-          <span>Specjalne / Błąd odczytu odcinka</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="w-3.5 h-3.5 rounded inline-block rail-tonal"></span>
-          <span>Zajęte</span>
-        </div>
+        <span id="ganttDragHint" class="hidden text-[12px] font-medium" style="color: var(--muted);">
+          Przeciągnij tabelę myszką w bok lub użyj suwaka
+        </span>
       </div>
 
       <!-- Tabela miejsc -->
-      <div id="ganttScrollWrap" class="overflow-x-auto scrollbar-thin rounded-2xl border rail-hairline" style="background-color: var(--canvas);">
+      <div id="ganttScrollWrap" class="gantt-scroll overflow-x-auto rounded-2xl border rail-hairline" style="background-color: var(--canvas);">
         <table id="ganttTable" class="w-full text-center border-collapse text-[13px] tabular-nums"></table>
-      </div>
-
-      <!-- Lewitujący pasek przewijania stacji -->
-      <div id="ganttFloatingScrollDock" class="hidden sticky bottom-3 z-20 mt-2 mx-auto max-w-2xl rail-popup rounded-2xl px-3.5 py-2.5 flex items-center gap-3">
-        <button type="button" onclick="scrollGanttHorizontally(-260)" title="Przewiń w lewo" class="rail-tonal w-8 h-8 rounded-lg flex items-center justify-center text-[13px] font-bold shrink-0 hover:opacity-80">&larr;</button>
-        <div id="ganttFakeScrollTrack" class="flex-1 overflow-x-auto scrollbar-thin">
-          <div id="ganttFakeScrollSpacer" class="h-2.5"></div>
-        </div>
-        <button type="button" onclick="scrollGanttHorizontally(260)" title="Przewiń w prawo" class="rail-tonal w-8 h-8 rounded-lg flex items-center justify-center text-[13px] font-bold shrink-0 hover:opacity-80">&rarr;</button>
       </div>
     </section>
 
@@ -1639,12 +1690,7 @@
       }
 
       errorAlert.classList.add('hidden');
-      const scrapeWarnBanner = document.getElementById('scrapeErrorWarningBanner');
-      if (scrapeWarnBanner) scrapeWarnBanner.classList.add('hidden');
-      const fastPathBanner = document.getElementById('fastPathBanner');
-      if (fastPathBanner) fastPathBanner.classList.add('hidden');
-      const resultFiltersSec = document.getElementById('resultSeatFiltersSection');
-      if (resultFiltersSec) resultFiltersSec.classList.add('hidden');
+      hidePreviousResults();
       progressSection.classList.remove('hidden');
       scrollToElementSmooth(progressSection, 'center');
       progressBar.style.width = '5%';
@@ -1724,7 +1770,17 @@
         }
 
         const data = await res.json();
-        handleOptimizationSuccess(data);
+        handleOptimizationSuccess(data, {
+          saveToHistory: true,
+          meta: {
+            fromStation: effectiveFrom,
+            toStation: toSt,
+            trainNumber: trainNo || data.train_number || 'Pociąg',
+            date: effectiveDate,
+            depTime: effectiveDepTime,
+            ticketClass: ticketClass,
+          },
+        });
 
         if (data.raw_availability_report) {
           document.getElementById('rawMapInput').value = data.raw_availability_report;
@@ -1774,12 +1830,7 @@
 
       currentTicketClass = 2;
       errorAlert.classList.add('hidden');
-      const scrapeWarnBanner = document.getElementById('scrapeErrorWarningBanner');
-      if (scrapeWarnBanner) scrapeWarnBanner.classList.add('hidden');
-      const fastPathBanner = document.getElementById('fastPathBanner');
-      if (fastPathBanner) fastPathBanner.classList.add('hidden');
-      const resultFiltersSec = document.getElementById('resultSeatFiltersSection');
-      if (resultFiltersSec) resultFiltersSec.classList.add('hidden');
+      hidePreviousResults();
 
       progressSection.classList.remove('hidden');
       scrollToElementSmooth(progressSection, 'center');
@@ -1804,7 +1855,18 @@
         }
 
         const data = await res.json();
-        handleOptimizationSuccess(data);
+        const stList = Array.isArray(data.stations) ? data.stations : [];
+        handleOptimizationSuccess(data, {
+          saveToHistory: true,
+          meta: {
+            fromStation: stList[0] || 'Edytor offline',
+            toStation: stList.length > 1 ? stList[stList.length - 1] : '',
+            trainNumber: 'Edytor offline',
+            date: '',
+            depTime: (data.segments && data.segments[0] && data.segments[0].departure_time) || '',
+            ticketClass: 2,
+          },
+        });
       } catch (err) {
         progressSection.classList.add('hidden');
         errorAlert.classList.remove('hidden');
@@ -1813,7 +1875,24 @@
       }
     }
 
-    function handleOptimizationSuccess(data) {
+    function hidePreviousResults() {
+      const ids = [
+        'scrapeErrorWarningBanner',
+        'noSeatmapBanner',
+        'fastPathBanner',
+        'resultSeatFiltersSection',
+        'purchasePlanSection',
+        'bikeSuggestionBanner',
+        'strategiesSection',
+        'matrixSection',
+      ];
+      ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+    }
+
+    function handleOptimizationSuccess(data, options = {}) {
       currentAnalysisData = data;
       selectedStrategyIndex = 0;
 
@@ -1822,13 +1901,25 @@
       const progressMessage = document.getElementById('progressMessage');
       const progressPercent = document.getElementById('progressPercent');
 
-      progressBar.style.width = '100%';
-      progressPercent.innerText = '100%';
-      progressMessage.innerText = 'Gotowe!';
+      if (!options.instantRestore) {
+        progressBar.style.width = '100%';
+        progressPercent.innerText = '100%';
+        progressMessage.innerText = 'Gotowe!';
 
-      setTimeout(() => {
+        setTimeout(() => {
+          progressSection.classList.add('hidden');
+        }, 1600);
+      } else {
         progressSection.classList.add('hidden');
-      }, 1600);
+      }
+
+      if (options.saveToHistory !== false) {
+        const savedId = saveRecentScan(data, options.meta || null);
+        activeRecentScanId = savedId || null;
+      } else if (options.activeRecentId) {
+        activeRecentScanId = options.activeRecentId;
+      }
+      renderRecentScans();
 
       renderScrapeErrorWarning(data.segments);
       const noSeatmapBanner = document.getElementById('noSeatmapBanner');
@@ -2432,49 +2523,242 @@
       bodyHtml += '</tbody>';
 
       table.innerHTML = headerHtml + bodyHtml;
-      requestAnimationFrame(syncFloatingGanttScroll);
+      requestAnimationFrame(updateGanttDragHint);
     }
 
-    let ganttScrollSyncBound = false;
-    let isSyncingGanttScroll = false;
+    let ganttDragBound = false;
 
-    function scrollGanttHorizontally(deltaPx) {
+    function updateGanttDragHint() {
+      const wrap = document.getElementById('ganttScrollWrap');
+      const hint = document.getElementById('ganttDragHint');
+      if (!wrap || !hint) return;
+      const hasOverflow = (wrap.scrollWidth - wrap.clientWidth) > 4;
+      hint.classList.toggle('hidden', !hasOverflow);
+    }
+
+    function initGanttDragScroll() {
+      if (ganttDragBound) return;
       const wrap = document.getElementById('ganttScrollWrap');
       if (!wrap) return;
-      wrap.scrollBy({ left: deltaPx, behavior: 'smooth' });
+      ganttDragBound = true;
+
+      let isDown = false;
+      let startX = 0;
+      let startScrollLeft = 0;
+
+      wrap.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target.closest('button, a, input, select')) return;
+        if (wrap.scrollWidth <= wrap.clientWidth + 4) return;
+        isDown = true;
+        startX = e.clientX;
+        startScrollLeft = wrap.scrollLeft;
+        wrap.classList.add('is-dragging');
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDown) return;
+        e.preventDefault();
+        const walk = e.clientX - startX;
+        wrap.scrollLeft = startScrollLeft - walk;
+      });
+
+      const stopDrag = () => {
+        if (!isDown) return;
+        isDown = false;
+        wrap.classList.remove('is-dragging');
+      };
+
+      window.addEventListener('mouseup', stopDrag);
+      window.addEventListener('blur', stopDrag);
+
+      wrap.addEventListener('wheel', (e) => {
+        if (e.shiftKey && Math.abs(e.deltaY) > 0 && wrap.scrollWidth > wrap.clientWidth + 4) {
+          e.preventDefault();
+          wrap.scrollLeft += e.deltaY;
+        }
+      }, { passive: false });
     }
 
-    function syncFloatingGanttScroll() {
-      const wrap = document.getElementById('ganttScrollWrap');
-      const dock = document.getElementById('ganttFloatingScrollDock');
-      const track = document.getElementById('ganttFakeScrollTrack');
-      const spacer = document.getElementById('ganttFakeScrollSpacer');
-      if (!wrap || !dock || !track || !spacer) return;
+    // Historia ostatnich 3 skanowań (localStorage, TTL 1 godz., FIFO)
+    const RECENT_SCANS_KEY = 'siadaicie_recent_scans_v1';
+    const RECENT_SCANS_MAX = 3;
+    const RECENT_SCANS_TTL_MS = 60 * 60 * 1000;
+    let activeRecentScanId = null;
 
-      if (!ganttScrollSyncBound) {
-        ganttScrollSyncBound = true;
-        wrap.addEventListener('scroll', () => {
-          if (isSyncingGanttScroll) return;
-          isSyncingGanttScroll = true;
-          track.scrollLeft = wrap.scrollLeft;
-          isSyncingGanttScroll = false;
-        });
-        track.addEventListener('scroll', () => {
-          if (isSyncingGanttScroll) return;
-          isSyncingGanttScroll = true;
-          wrap.scrollLeft = track.scrollLeft;
-          isSyncingGanttScroll = false;
-        });
+    function loadRecentScans() {
+      try {
+        const raw = localStorage.getItem(RECENT_SCANS_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        const now = Date.now();
+        const valid = parsed.filter(item => item && item.savedAt && (now - Number(item.savedAt)) < RECENT_SCANS_TTL_MS && item.data);
+        if (valid.length !== parsed.length) {
+          localStorage.setItem(RECENT_SCANS_KEY, JSON.stringify(valid));
+        }
+        return valid.slice(0, RECENT_SCANS_MAX);
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function persistRecentScans(items) {
+      try {
+        localStorage.setItem(RECENT_SCANS_KEY, JSON.stringify(items.slice(0, RECENT_SCANS_MAX)));
+      } catch (e) {
+        // W razie przepełnienia localStorage spróbuj zapisać tylko najnowszy wynik
+        try {
+          localStorage.setItem(RECENT_SCANS_KEY, JSON.stringify(items.slice(0, 1)));
+        } catch (err) {}
+      }
+    }
+
+    function buildScanSummaryLabel(data) {
+      if (!data) return 'Wynik skanu';
+      if (data.no_seatmap_mode) return 'Tryb odcinkowy';
+      const firstStrat = Array.isArray(data.strategies) && data.strategies[0] ? data.strategies[0] : null;
+      if (!firstStrat) return 'Brak miejsc siedzących';
+      const tickets = Array.isArray(firstStrat.tickets_to_buy) ? firstStrat.tickets_to_buy.length : 0;
+      const standing = Number(firstStrat.total_standing_min || 0);
+      if (tickets === 1 && standing === 0) return '1 bilet · bez przesiadek';
+      if (tickets > 0 && standing === 0) return `${tickets} bilety · 100% siedzące`;
+      if (tickets > 0 && standing > 0) return `${tickets} bilety + ${standing} min stania`;
+      return 'Brak miejsc siedzących';
+    }
+
+    function saveRecentScan(data, meta) {
+      if (!data) return null;
+      const stList = Array.isArray(data.stations) ? data.stations : [];
+      const fromStation = (meta && meta.fromStation) || stList[0] || 'Stacja A';
+      const toStation = (meta && meta.toStation) || (stList.length > 1 ? stList[stList.length - 1] : '');
+      const trainNumber = (meta && meta.trainNumber) || data.train_number || 'Pociąg';
+      const date = (meta && meta.date) || '';
+      const depTime = (meta && meta.depTime) || '';
+      const ticketClass = Number((meta && meta.ticketClass) || currentTicketClass || 2);
+
+      const entry = {
+        id: 'rc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        savedAt: Date.now(),
+        fromStation,
+        toStation,
+        trainNumber,
+        date,
+        depTime,
+        ticketClass,
+        summary: buildScanSummaryLabel(data),
+        data,
+      };
+
+      const existing = loadRecentScans().filter(it => !(
+        it.fromStation === entry.fromStation
+        && it.toStation === entry.toStation
+        && it.trainNumber === entry.trainNumber
+        && it.date === entry.date
+        && it.depTime === entry.depTime
+        && it.ticketClass === entry.ticketClass
+      ));
+      const updated = [entry, ...existing].slice(0, RECENT_SCANS_MAX);
+      persistRecentScans(updated);
+      return entry.id;
+    }
+
+    function formatRelativeAgePl(savedAt) {
+      const diffMin = Math.max(0, Math.floor((Date.now() - Number(savedAt || 0)) / 60000));
+      if (diffMin < 1) return 'przed chwilą';
+      if (diffMin === 1) return '1 min temu';
+      return `${diffMin} min temu`;
+    }
+
+    function renderRecentScans() {
+      const section = document.getElementById('recentScansSection');
+      const grid = document.getElementById('recentScansGrid');
+      if (!section || !grid) return;
+
+      const items = loadRecentScans();
+      if (!items.length) {
+        section.classList.add('hidden');
+        grid.innerHTML = '';
+        return;
       }
 
-      const overflow = wrap.scrollWidth - wrap.clientWidth;
-      if (overflow > 4) {
-        spacer.style.width = wrap.scrollWidth + 'px';
-        dock.classList.remove('hidden');
-        track.scrollLeft = wrap.scrollLeft;
-      } else {
-        dock.classList.add('hidden');
+      section.classList.remove('hidden');
+      grid.innerHTML = '';
+
+      items.forEach(item => {
+        const isActive = item.id === activeRecentScanId;
+        const card = document.createElement('div');
+        card.className = 'recent-scan-card rail-card rounded-2xl p-3.5 cursor-pointer flex flex-col justify-between gap-2';
+        if (isActive) {
+          card.style.border = '1.5px solid var(--accent)';
+        }
+
+        const routeTitle = item.toStation
+          ? `${escapeHtml(item.fromStation)} &rarr; ${escapeHtml(item.toStation)}`
+          : escapeHtml(item.fromStation);
+
+        const metaParts = [escapeHtml(item.trainNumber)];
+        if (item.date) {
+          const p = item.date.split('-');
+          metaParts.push(p.length === 3 ? `${p[2]}.${p[1]}` : escapeHtml(item.date));
+        }
+        if (item.depTime) metaParts.push(escapeHtml(item.depTime));
+        metaParts.push(`Kl. ${escapeHtml(item.ticketClass)}`);
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="text-[13px] font-bold leading-snug line-clamp-1" style="color: var(--text);">${routeTitle}</div>
+            <button type="button" title="Usuń z historii" class="recent-del-btn w-6 h-6 -mr-1 -mt-0.5 rounded-lg flex items-center justify-center shrink-0 opacity-60 hover:opacity-100" style="color: var(--muted);">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+          </div>
+          <div class="text-[12px] tabular-nums" style="color: var(--muted);">${metaParts.join(' · ')}</div>
+          <div class="flex items-center justify-between gap-2 pt-1 border-t rail-hairline text-[12px] tabular-nums">
+            <span class="font-semibold truncate" style="color: var(--emerald);">${escapeHtml(item.summary || '')}</span>
+            <span class="shrink-0" style="color: var(--muted);">${escapeHtml(formatRelativeAgePl(item.savedAt))}</span>
+          </div>
+        `;
+
+        card.addEventListener('click', () => restoreRecentScan(item.id));
+        card.querySelector('.recent-del-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteRecentScan(item.id);
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    function restoreRecentScan(id) {
+      const items = loadRecentScans();
+      const found = items.find(it => it.id === id);
+      if (!found) {
+        renderRecentScans();
+        return;
       }
+      currentTicketClass = Number(found.ticketClass || 2);
+      selectTicketClass(currentTicketClass);
+      const errEl = document.getElementById('errorAlert');
+      if (errEl) errEl.classList.add('hidden');
+      handleOptimizationSuccess(found.data, {
+        saveToHistory: false,
+        instantRestore: true,
+        activeRecentId: found.id,
+      });
+    }
+
+    function deleteRecentScan(id) {
+      const updated = loadRecentScans().filter(it => it.id !== id);
+      if (activeRecentScanId === id) activeRecentScanId = null;
+      persistRecentScans(updated);
+      renderRecentScans();
+    }
+
+    function clearRecentScans() {
+      activeRecentScanId = null;
+      try {
+        localStorage.removeItem(RECENT_SCANS_KEY);
+      } catch (e) {}
+      renderRecentScans();
     }
 
     function loadFixtureKoluszkiOpole() {
@@ -2898,9 +3182,14 @@ W6 m14/m16`;
       updateProfileButtonsUi('BALANCED');
       initCalendar();
       updateSeatFiltersUi();
+      initGanttDragScroll();
+      renderRecentScans();
       checkMaintenanceWindow();
-      setInterval(checkMaintenanceWindow, 30000);
-      window.addEventListener('resize', () => requestAnimationFrame(syncFloatingGanttScroll));
+      setInterval(() => {
+        checkMaintenanceWindow();
+        renderRecentScans();
+      }, 30000);
+      window.addEventListener('resize', () => requestAnimationFrame(updateGanttDragHint));
     });
   </script>
 </body>

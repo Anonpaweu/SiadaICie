@@ -1031,7 +1031,7 @@
           <div class="segmented" role="tablist" aria-label="Tryb symulatora trasy">
             <button type="button" role="tab" aria-selected="true" data-mode="siadaicie">Plan SiadaICie</button>
             <button type="button" role="tab" aria-selected="false" data-mode="eic">Zwykłe e-IC</button>
-            <button type="button" role="tab" aria-selected="false" data-mode="bottleneck">Wąskie gardło G-H</button>
+            <button type="button" role="tab" aria-selected="false" data-mode="bottleneck">Tłok na 1 odcinku</button>
           </div>
 
           <div class="track-wrap" aria-hidden="true">
@@ -1391,14 +1391,14 @@
             { seat: 'Wagon 5, m. 42', cells: [
               { cls: 'cell-picked', txt: 'Siedzisz' },
               { cls: 'cell-picked', txt: 'Siedzisz' },
-              { cls: 'cell-busy', txt: 'Grupa G-H' },
+              { cls: 'cell-busy', txt: 'Zajęte' },
               { cls: 'cell-picked', txt: 'Siedzisz' },
               { cls: 'cell-picked', txt: 'Siedzisz' }
             ]},
             { seat: 'Wagon 5, m. 48', cells: [
               { cls: 'cell-busy', txt: 'Zajęte' },
               { cls: 'cell-free', txt: 'Wolne' },
-              { cls: 'cell-busy', txt: 'Grupa G-H' },
+              { cls: 'cell-busy', txt: 'Zajęte' },
               { cls: 'cell-busy', txt: 'Zajęte' },
               { cls: 'cell-free', txt: 'Wolne' }
             ]},
@@ -1410,7 +1410,7 @@
               { cls: 'cell-busy', txt: ' ' }
             ]}
           ],
-          verdictHtml: '<strong>Wąskie gardło jednej stacji.</strong> Między Częstochową a Koluszkami wycieczka zajęła cały pociąg na 20 minut. Zamiast stać ponad 3 godziny, siedzisz przed i po tym odcinku.'
+          verdictHtml: '<strong>Tłok na jednym odcinku.</strong> Między Częstochową a Koluszkami cały pociąg jest pełny przez 20 minut. Zamiast stać ponad 3 godziny, SiadaICie znajduje fotele przed i po tym fragmencie.'
         }
       };
 

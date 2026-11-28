@@ -36,8 +36,8 @@
 
 Najprościej zainstalować gotową aplikację na telefonie (Android 10+ / API 29+):
 
-1. Pobierz najnowszy plik `.apk` ze strony **[GitHub Releases](https://github.com/Anonpaweu/SiadaICie/releases)** bezpośrednio na telefon.
-2. Otwórz pobrany plik i zezwól na instalację z nieznanych źródeł (jeśli Google Play Protect poprosi o potwierdzenie dla aplikacji spoza Sklepu Play, wybierz *„Zainstaluj mimo to”*).
+1. Pobierz najnowszy plik `.apk` wyłącznie z oficjalnej strony **[GitHub Releases](https://github.com/Anonpaweu/SiadaICie/releases)** tego repozytorium.
+2. Otwórz pobrany plik z powiadomienia lub folderu Pobrane. Ponieważ aplikacja pochodzi spoza Google Play, Android i Play Protect wyświetlą standardowe ostrzeżenie — przed potwierdzeniem instalacji upewnij się, że plik pochodzi z adresu `github.com/Anonpaweu/SiadaICie` (kod źródłowy projektu jest w pełni jawny).
 
 ### Demo działania (e-IC pokazuje brak miejsc -> SiadaICie znajduje fotele i siatkę miejsc)
 

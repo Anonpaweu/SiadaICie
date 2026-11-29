@@ -1,16 +1,25 @@
 """Database initialization and access for PKP Seat Optimizer."""
 import json
 import logging
+import os
 import sqlite3
+import sys
 import time
 from pathlib import Path
 from typing import Any, Optional, Set
 
 logger = logging.getLogger(__name__)
 
-DB_DIR = Path(__file__).resolve().parent
-SCHEMA_PATH = DB_DIR / "schema.sql"
-DEFAULT_DB_PATH = DB_DIR / "pkp_optimizer.db"
+if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+    DB_DIR = Path(sys._MEIPASS) / "backend" / "app" / "db"
+    SCHEMA_PATH = DB_DIR / "schema.sql"
+    _user_data_dir = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "SiadaICie"
+    _user_data_dir.mkdir(parents=True, exist_ok=True)
+    DEFAULT_DB_PATH = _user_data_dir / "pkp_optimizer.db"
+else:
+    DB_DIR = Path(__file__).resolve().parent
+    SCHEMA_PATH = DB_DIR / "schema.sql"
+    DEFAULT_DB_PATH = DB_DIR / "pkp_optimizer.db"
 
 _INITIALIZED_DBS: Set[str] = set()
 

@@ -184,9 +184,15 @@ async def get_browser_instance(p, headless: bool = True) -> Tuple[Any, bool]:
     try:
         browser = await p.chromium.launch(channel="chrome", **launch_kwargs)
         logger.info(f"[BROWSER] Uruchomiono Google Chrome (headless={headless})")
-    except Exception as e:
-        logger.warning(f"[BROWSER] Google Chrome niedostępny ({e}), uruchamiam domyślne Chromium")
-        browser = await p.chromium.launch(**launch_kwargs)
+    except Exception as e_chrome:
+        try:
+            browser = await p.chromium.launch(channel="msedge", **launch_kwargs)
+            logger.info(f"[BROWSER] Uruchomiono Microsoft Edge (headless={headless})")
+        except Exception as e_edge:
+            logger.warning(
+                f"[BROWSER] Chrome/Edge niedostępne ({e_chrome}; {e_edge}), uruchamiam domyślne Chromium"
+            )
+            browser = await p.chromium.launch(**launch_kwargs)
     return browser, False
 
 

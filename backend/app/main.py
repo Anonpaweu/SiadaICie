@@ -14,6 +14,7 @@ Endpoints:
 import asyncio
 import logging
 import re
+import sys
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -82,13 +83,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Restrict CORS to local development origins
+# Restrict CORS to local development / desktop app origins
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://127.0.0.1:8000",
         "http://localhost:8000",
     ],
+    allow_origin_regex=r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$",
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -920,7 +922,10 @@ def list_trains(
         return []
 
 
-STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+    STATIC_DIR = Path(sys._MEIPASS) / "backend" / "static"
+else:
+    STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

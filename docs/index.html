@@ -330,6 +330,20 @@
       margin: 0 auto 30px;
     }
 
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .hero-platforms {
+      margin-top: 14px;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
     .btn-primary {
       display: inline-flex;
       align-items: center;
@@ -348,6 +362,31 @@
     .btn-primary:hover {
       transform: translateY(-2px);
       box-shadow: 0 16px 38px rgba(217, 93, 36, 0.44);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 15px 26px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      color: var(--text);
+      font-size: var(--text-body);
+      font-weight: 700;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .btn-secondary:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .install-tab-panel[hidden] {
+      display: none;
     }
 
     .apk-version {
@@ -1119,13 +1158,22 @@
         <p class="hero-copy">
           SiadaICie to darmowa aplikacja na Androida i komputer, która znajduje wolne miejsca siedzące w przepełnionych pociągach PKP Intercity odcinek po odcinku.
         </p>
-        <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" />
-          </svg>
-          <span>Pobierz na Androida (APK)</span>
-          <span class="apk-version tnum" id="apkVersionBadge"></span>
-        </a>
+        <div class="hero-actions">
+          <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" />
+            </svg>
+            <span>Pobierz na Androida (APK)</span>
+            <span class="apk-version tnum" id="apkVersionBadge"></span>
+          </a>
+          <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-secondary js-win-link">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5l7-1v7H4v-6zm9-1.3l7-1v8.3h-7V4.2zM4 13.5h7v6.8l-7-1v-5.8zm9 0h7v8l-7-1v-7z" />
+            </svg>
+            <span>Pobierz na Windows (ZIP)</span>
+          </a>
+        </div>
+        <p class="hero-platforms">Android 10+ (APK) &middot; Windows 10/11 (ZIP, aplikacja .exe bez instalowania Pythona)</p>
       </div>
 
       <div class="stage">
@@ -1135,7 +1183,7 @@
             Przełącz tryb, aby porównać zwykłą wyszukiwarkę e-IC z podziałem odcinkowym w SiadaICie.
           </p>
 
-          <div class="segmented" role="tablist" aria-label="Tryb symulatora trasy">
+          <div class="segmented" id="simTabs" role="tablist" aria-label="Tryb symulatora trasy">
             <button type="button" role="tab" aria-selected="true" data-mode="siadaicie">Plan SiadaICie</button>
             <button type="button" role="tab" aria-selected="false" data-mode="eic">Zwykłe e-IC</button>
             <button type="button" role="tab" aria-selected="false" data-mode="bottleneck">Tłok na 1 odcinku</button>
@@ -1277,19 +1325,39 @@
         </ol>
 
         <aside class="install-panel">
-          <h3>Instalacja na Androidzie (10+)</h3>
-          <p>Plik instalacyjny APK pobierasz bezpośrednio z oficjalnego repozytorium GitHub:</p>
-          <ol>
-            <li>Pobierz plik <strong>.apk</strong> przyciskiem poniżej.</li>
-            <li>Otwórz go z powiadomienia lub folderu Pobrane.</li>
-            <li>Aplikacja pochodzi spoza Google Play, więc Android wyświetli standardowe ostrzeżenie. Przed instalacją upewnij się, że pobierasz plik z oficjalnego repozytorium projektu (kod źródłowy jest w pełni jawny).</li>
-          </ol>
-          <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link" style="width: 100%;">
-            <span>Pobierz najnowsze APK</span>
-          </a>
+          <h3>Pobierz i uruchom SiadaICie</h3>
+          <div class="segmented" id="installTabs" role="tablist" aria-label="Wybierz platformę">
+            <button type="button" role="tab" aria-selected="true" data-platform="android">Android (APK)</button>
+            <button type="button" role="tab" aria-selected="false" data-platform="windows">Windows (ZIP)</button>
+          </div>
+
+          <div class="install-tab-panel" id="installPanelAndroid">
+            <p>Aplikacja na telefon (Android 10+) pobierana bezpośrednio z oficjalnego repozytorium GitHub:</p>
+            <ol>
+              <li>Pobierz plik <strong>.apk</strong> przyciskiem poniżej.</li>
+              <li>Otwórz go z powiadomienia lub folderu Pobrane.</li>
+              <li>Aplikacja pochodzi spoza Google Play, więc Android wyświetli standardowe ostrzeżenie. Przed instalacją upewnij się, że pobierasz plik z oficjalnego repozytorium projektu (kod źródłowy jest w pełni jawny).</li>
+            </ol>
+            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link" style="width: 100%;">
+              <span>Pobierz na Androida (APK)</span>
+            </a>
+          </div>
+
+          <div class="install-tab-panel" id="installPanelWindows" hidden>
+            <p>Przenośna wersja na komputer (Windows 10/11, bez instalowania Pythona — korzysta z wbudowanego Microsoft Edge):</p>
+            <ol>
+              <li>Pobierz paczkę <strong>SiadaICie-Windows.zip</strong> przyciskiem poniżej.</li>
+              <li>Rozpakuj <strong>cały folder</strong> i uruchom <strong>SiadaICie.exe</strong>. Nie przenoś samego pliku .exe bez sąsiedniego folderu <strong>_internal</strong> (jeśli chcesz ikonę na pulpicie, utwórz skrót).</li>
+              <li>Przy pierwszym uruchomieniu Windows SmartScreen może wyświetlić standardowe ostrzeżenie dla niepodpisanej aplikacji open-source — przed potwierdzeniem sprawdź, czy paczka pochodzi z oficjalnego GitHuba projektu.</li>
+            </ol>
+            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-win-link" style="width: 100%;">
+              <span>Pobierz na Windows (ZIP)</span>
+            </a>
+          </div>
+
           <p class="release-meta tnum" id="releaseMeta">Sprawdzanie najnowszej wersji z GitHub Releases...</p>
-          <a href="https://github.com/Anonpaweu/SiadaICie/releases" target="_blank" rel="noopener noreferrer" class="text-link">
-            Wolisz wersję na Windowsa (.exe / ZIP) lub PC Web? Zobacz na GitHubie &rarr;
+          <a href="https://github.com/Anonpaweu/SiadaICie#dla-programist%C3%B3w-uruchomienie-z-kodu-architektura-i-testy" target="_blank" rel="noopener noreferrer" class="text-link">
+            Jesteś programistą? Zobacz uruchamianie z kodu na GitHubie &rarr;
           </a>
         </aside>
       </div>
@@ -1369,7 +1437,7 @@
       </p>
       <div class="footer-links">
         <a href="https://github.com/Anonpaweu/SiadaICie" target="_blank" rel="noopener noreferrer">Kod źródłowy</a>
-        <a href="https://github.com/Anonpaweu/SiadaICie/releases" target="_blank" rel="noopener noreferrer">Wydania APK</a>
+        <a href="https://github.com/Anonpaweu/SiadaICie/releases" target="_blank" rel="noopener noreferrer">Wydania (APK / ZIP)</a>
         <a href="https://buycoffee.to/anonpaweu" target="_blank" rel="noopener noreferrer">Wsparcie</a>
       </div>
     </div>
@@ -1428,9 +1496,36 @@
         if (apk) {
           document.querySelectorAll('.js-apk-link').forEach(el => el.setAttribute('href', apk.browser_download_url));
         }
+        const winZip = Array.isArray(data.assets)
+          ? data.assets.find(a => a && typeof a.browser_download_url === 'string' && a.browser_download_url.toLowerCase().endsWith('.zip'))
+          : null;
+        if (winZip) {
+          document.querySelectorAll('.js-win-link').forEach(el => el.setAttribute('href', winZip.browser_download_url));
+        }
       } catch (_) {
         if (metaEl) metaEl.textContent = 'Zawsze kieruje do najnowszego wydania na GitHub Releases.';
       }
+    })();
+
+    // 2b. Install platform switcher (auto-defaults to Windows on Windows desktops)
+    (function initInstallTabs() {
+      const tabBtns = document.querySelectorAll('#installTabs button');
+      const panelAndroid = document.getElementById('installPanelAndroid');
+      const panelWindows = document.getElementById('installPanelWindows');
+      if (!tabBtns.length || !panelAndroid || !panelWindows) return;
+
+      function setPlatform(plat) {
+        tabBtns.forEach(b => b.setAttribute('aria-selected', b.getAttribute('data-platform') === plat ? 'true' : 'false'));
+        panelAndroid.hidden = plat !== 'android';
+        panelWindows.hidden = plat !== 'windows';
+      }
+
+      tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => setPlatform(btn.getAttribute('data-platform')));
+      });
+
+      const isWin = /Windows/i.test(navigator.userAgent || '') && !/Android/i.test(navigator.userAgent || '');
+      setPlatform(isWin ? 'windows' : 'android');
     })();
 
     // 3. Interactive Route Matrix Simulator
@@ -1438,7 +1533,7 @@
       const matrixEl = document.getElementById('simMatrix');
       const verdictEl = document.getElementById('simVerdict');
       const trackFill = document.getElementById('trackFill');
-      const tabs = document.querySelectorAll('.segmented button');
+      const tabs = document.querySelectorAll('#simTabs button');
 
       const scenarios = {
         siadaicie: {

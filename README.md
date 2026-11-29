@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://anonpaweu.github.io/SiadaICie/"><img src="https://img.shields.io/badge/Strona%20projektu-SiadaICie-1B3A6B?style=for-the-badge" alt="Oficjalna strona projektu SiadaICie" /></a>
   <a href="https://github.com/Anonpaweu/SiadaICie/releases"><img src="https://img.shields.io/badge/Pobierz%20APK-Android%2010%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Pobierz aplikację SiadaICie na Androida" /></a>
+  <a href="https://github.com/Anonpaweu/SiadaICie/releases"><img src="https://img.shields.io/badge/Pobierz%20ZIP-Windows%2010%2F11-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Pobierz aplikację SiadaICie na Windows" /></a>
   <a href="https://buycoffee.to/anonpaweu"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-buycoffee.to-f36f21?style=for-the-badge" alt="Pomogłem? Buy me a coffee" /></a>
 </p>
 
@@ -32,14 +33,16 @@
 
 ---
 
-## Pobierz na Androida i zobacz, jak działa
+## Pobierz gotową aplikację (Android i Windows)
 
-Najprościej zainstalować gotową aplikację na telefonie (Android 10+ / API 29+):
-
+### Android (10+ / API 29+)
 1. Pobierz najnowszy plik `.apk` wyłącznie z oficjalnej strony **[GitHub Releases](https://github.com/Anonpaweu/SiadaICie/releases)** tego repozytorium.
 2. Otwórz pobrany plik z powiadomienia lub folderu Pobrane. Ponieważ aplikacja pochodzi spoza Google Play, Android i Play Protect wyświetlą standardowe ostrzeżenie — przed potwierdzeniem instalacji upewnij się, że plik pochodzi z adresu `github.com/Anonpaweu/SiadaICie` (kod źródłowy projektu jest w pełni jawny).
 
-**Wersja na komputer (Windows `.exe`):** w sekcji **[GitHub Releases](https://github.com/Anonpaweu/SiadaICie/releases)** znajdziesz także przenośną paczkę `SiadaICie-Windows.zip` (nie wymaga instalacji Pythona — korzysta z wbudowanego w Windows Microsoft Edge). Rozpakuj **cały folder** i uruchom `SiadaICie.exe` (nie usuwaj ani nie przenoś samego `.exe` bez sąsiedniego folderu `_internal`; jeśli chcesz ikonę na pulpicie, utwórz skrót). Przy pierwszym uruchomieniu niepodpisanej aplikacji open-source Windows SmartScreen może wyświetlić standardowe ostrzeżenie — przed potwierdzeniem upewnij się, że paczka pochodzi z oficjalnego repozytorium powyżej.
+### Windows (10/11 — przenośna paczka ZIP, bez instalowania Pythona)
+1. Pobierz `SiadaICie-Windows.zip` z **[GitHub Releases](https://github.com/Anonpaweu/SiadaICie/releases)** (aplikacja korzysta z wbudowanego w Windows Microsoft Edge).
+2. Rozpakuj **cały folder** i uruchom `SiadaICie.exe`. Nie usuwaj ani nie przenoś samego pliku `.exe` bez sąsiedniego folderu `_internal` (jeśli chcesz ikonę na pulpicie, utwórz skrót).
+3. Przy pierwszym uruchomieniu niepodpisanej aplikacji open-source Windows SmartScreen może wyświetlić standardowe ostrzeżenie — przed potwierdzeniem upewnij się, że paczka pochodzi z oficjalnego repozytorium powyżej.
 
 ### Demo działania (e-IC pokazuje brak miejsc -> SiadaICie znajduje fotele i siatkę miejsc)
 
@@ -107,10 +110,10 @@ PKP Intercity w systemie e-IC nie prowadzi sprzedaży biletów na krótkie przej
 
 ---
 
-## Dla programistów (PC Web, architektura, budowanie APK i testy)
+## Dla programistów (uruchomienie z kodu, architektura i testy)
 
 <details>
-<summary><strong>Uruchomienie wersji PC Web (FastAPI + Playwright)</strong></summary>
+<summary><strong>Uruchomienie wersji PC Web z kodu źródłowego (FastAPI + Playwright)</strong></summary>
 
 ### Wymagania
 - **Python 3.10+** (zalecany Python 3.12)
@@ -139,15 +142,22 @@ Przy pierwszym uruchomieniu serwer automatycznie utworzy bazę SQLite i przygotu
 </details>
 
 <details>
-<summary><strong>Budowanie aplikacji Android z kodu (gałąź android-dev)</strong></summary>
+<summary><strong>Budowanie aplikacji Android (APK) i Windows (.exe) z kodu</strong></summary>
 
+### Android (APK)
 ```bash
-git checkout android-dev
 cd android
 ./gradlew testDebugUnitTest assembleRelease
 ```
 
 Wymagany JDK 17 oraz Android SDK. Na Windowsie do szybkiego wgrania zbudowanej aktualizacji na telefon przez ADB służy skrypt `android/install_on_android.bat` (zachowuje historię i ustawienia bez odinstalowywania poprzedniej wersji).
+
+### Windows (`SiadaICie.exe` + `SiadaICie-Windows.zip`)
+```powershell
+powershell -ExecutionPolicy Bypass -File desktop\build_windows.ps1
+```
+
+Skrypt generuje ikonę, buduje przenośną paczkę PyInstallerem (`--onedir --noconsole` z natywnym oknem WebView2 przez `pywebview`) i pakuje `desktop/dist/SiadaICie-Windows.zip`.
 
 </details>
 
@@ -155,8 +165,8 @@ Wymagany JDK 17 oraz Android SDK. Na Windowsie do szybkiego wgrania zbudowanej a
 <summary><strong>Architektura projektu i uruchamianie testów</strong></summary>
 
 ```text
-SiadaICie/
-├── backend/                     # Aplikacja PC Web (FastAPI + Playwright)
+SiadaICie/ (monorepo na gałęzi main)
+├── backend/                     # Silnik PC Web + aplikacja desktopowa (FastAPI + Playwright)
 │   ├── app/
 │   │   ├── engine/              # Parsowanie dostępności, profile wag i topologia pociągu
 │   │   ├── optimizer/           # Solwer grafowy DAG + Programowanie Dynamiczne
@@ -168,7 +178,11 @@ SiadaICie/
 │   │   └── index.html           # Interfejs Web (Tailwind CSS, Vanilla JS)
 │   ├── tests/                   # Zestaw testów jednostkowych i integracyjnych (pytest)
 │   └── requirements.txt         # Zależności Pythona
-├── android/                     # Natywna aplikacja Android (Kotlin + Jetpack Compose, gałąź android-dev)
+├── desktop/                     # Przenośna aplikacja Windows (.exe / ZIP)
+│   ├── siadaicie_desktop.py     # Launcher (lokalny serwer + natywne okno WebView2)
+│   ├── build_windows.ps1        # Skrypt budowania PyInstallerem i pakowania ZIP
+│   └── siadaicie.ico            # Ikona aplikacji Windows
+├── android/                     # Natywna aplikacja Android (Kotlin + Jetpack Compose)
 │   ├── app/src/main/java/pl/siadaicie/app/
 │   │   ├── data/                # Baza stacji offline (stations.db) + historia 3 skanów (1h TTL)
 │   │   ├── optimizer/           # Solwer DAG w Kotlinie z hierarchią priorytetów miejsc
@@ -176,8 +190,13 @@ SiadaICie/
 │   │   ├── service/             # ScanForegroundService (skanowanie w tle)
 │   │   └── ui/                  # Ekrany Compose (Wyszukiwanie, Filtry, Wyniki, Ustawienia)
 │   └── install_on_android.bat   # Skrypt aktualizacji APK przez ADB
-├── docs/
+├── docs/                        # Strona projektu (GitHub Pages)
+│   ├── index.html               # Landing page z interaktywnym symulatorem i podglądem
+│   ├── demo.mp4                 # Nagranie prawdziwego skanu z aplikacji
+│   ├── screen-*.jpg             # Zrzuty ekranu aplikacji Android
+│   ├── sitemap.xml / robots.txt # Konfiguracja indeksowania SEO/AIO
 │   └── logo.jpg                 # Logo projektu
+├── .github/workflows/           # GitHub Actions (Web CI + Android CI na main)
 ├── start_server.bat             # Launcher serwera PC Web dla systemu Windows
 └── README.md
 ```

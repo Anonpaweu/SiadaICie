@@ -2,21 +2,19 @@
 Desktop entrypoint for SiadaICie (Windows .exe).
 
 Starts the local FastAPI backend on 127.0.0.1:<free_port>, waits for /api/health,
-opens the UI in a dedicated Microsoft Edge or Google Chrome app window (no address bar),
-and shuts down the local server cleanly when the user closes the window.
+opens the UI in a native Windows WebView2 window via pywebview (owned directly by
+SiadaICie.exe so closing the window always cleanly stops the local server), with a
+safe browser fallback if WebView2 is unavailable.
 """
 import logging
 import os
-import shutil
 import socket
-import subprocess
 import sys
 import threading
 import time
 import urllib.request
 import webbrowser
 from pathlib import Path
-from typing import Optional
 
 import uvicorn
 
@@ -62,22 +60,6 @@ def _wait_for_server(url: str, timeout_s: float = 20.0) -> bool:
     return False
 
 
-def _find_chromium_browser() -> Optional[str]:
-    candidates = [
-        os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
-        os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
-        os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
-        os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
-        os.path.expandvars(r"%LocalAppData%\Google\Chrome\Application\chrome.exe"),
-        shutil.which("msedge"),
-        shutil.which("chrome"),
-    ]
-    for path in candidates:
-        if path and os.path.isfile(path):
-            return path
-    return None
-
-
 def main() -> None:
     _setup_logging()
     logger = logging.getLogger("siadaicie.desktop")
@@ -102,29 +84,28 @@ def main() -> None:
         logger.error("Local server failed to start within timeout.")
         sys.exit(1)
 
-    browser_exe = _find_chromium_browser()
-    profile_dir = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "SiadaICie" / "app-window"
-    profile_dir.mkdir(parents=True, exist_ok=True)
+    storage_dir = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "SiadaICie" / "webview"
+    storage_dir.mkdir(parents=True, exist_ok=True)
 
-    if browser_exe:
-        cmd = [
-            browser_exe,
-            f"--app={url}",
-            f"--user-data-dir={profile_dir}",
-            "--window-size=1280,860",
-            "--no-first-run",
-            "--no-default-browser-check",
-        ]
-        logger.info("Launching desktop app window via %s", browser_exe)
-        try:
-            proc = subprocess.Popen(cmd)
-            proc.wait()
-        except Exception as exc:
-            logger.warning("Dedicated app window failed (%s), falling back to default browser", exc)
-            webbrowser.open(url)
-            server_thread.join()
-    else:
-        logger.info("No Edge/Chrome found, opening default system browser")
+    try:
+        import webview
+
+        logger.info("Opening native WebView2 window for %s", url)
+        webview.create_window(
+            title="SiadaICie",
+            url=url,
+            width=1280,
+            height=860,
+            min_size=(420, 640),
+            background_color="#0b0e14",
+        )
+        webview.start(
+            gui="edgechromium",
+            private_mode=False,
+            storage_path=str(storage_dir),
+        )
+    except Exception as exc:
+        logger.warning("Native WebView2 failed (%s), falling back to system browser", exc)
         webbrowser.open(url)
         try:
             server_thread.join()

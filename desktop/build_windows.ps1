@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 
 $RootDir = Split-Path -Parent $PSScriptRoot
 $PythonExe = Join-Path $RootDir "venv\Scripts\python.exe"
@@ -6,8 +6,8 @@ if (-not (Test-Path $PythonExe)) {
     throw "Brak venv w $PythonExe. Uruchom najpierw konfigurację środowiska Python."
 }
 
-Write-Host "[1/4] Sprawdzanie PyInstaller i Pillow..."
-& $PythonExe -m pip install --quiet pyinstaller pillow
+Write-Host "[1/4] Sprawdzanie PyInstaller, pywebview i Pillow..."
+& $PythonExe -m pip install --quiet pyinstaller pywebview pillow
 
 Write-Host "[2/4] Generowanie ikony desktop/siadaicie.ico..."
 $IconPath = Join-Path $PSScriptRoot "siadaicie.ico"
@@ -36,6 +36,7 @@ try {
         --add-data "$RootDir\backend\app\db\schema.sql;backend\app\db" `
         --collect-data playwright `
         --collect-submodules backend.app `
+        --collect-all webview `
         --exclude-module pytest `
         --exclude-module _pytest `
         --exclude-module PIL `

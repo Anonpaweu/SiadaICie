@@ -232,6 +232,50 @@
       color: var(--text);
     }
 
+    .topbar-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .coffee-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--text);
+      font-size: var(--text-sm);
+      font-weight: 600;
+      transition: border-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .coffee-btn svg {
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .coffee-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    @media (max-width: 640px) {
+      .coffee-btn {
+        width: 38px;
+        padding: 0;
+      }
+      .coffee-btn-label {
+        display: none;
+      }
+    }
+
     .theme-btn {
       display: inline-flex;
       align-items: center;
@@ -1050,11 +1094,19 @@
         <a href="#faq">Pytania</a>
       </nav>
 
-      <button class="theme-btn" id="themeToggle" type="button" aria-label="Przełącz motyw jasny i ciemny" title="Przełącz motyw">
-        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636M12 8a4 4 0 100 8 4 4 0 000-8z" />
-        </svg>
-      </button>
+      <div class="topbar-actions">
+        <a href="https://buycoffee.to/anonpaweu" target="_blank" rel="noopener noreferrer" class="coffee-btn" aria-label="Postaw kawę autorowi" title="Postaw kawę (BLIK / karta)">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8zm4-4h2m4 0h2m4 0h2" />
+          </svg>
+          <span class="coffee-btn-label">Postaw kawę</span>
+        </a>
+        <button class="theme-btn" id="themeToggle" type="button" aria-label="Przełącz motyw jasny i ciemny" title="Przełącz motyw">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636M12 8a4 4 0 100 8 4 4 0 000-8z" />
+          </svg>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -1300,6 +1352,9 @@
           <p>Projekt rozwijam po godzinach za darmo i bez reklam. Jeśli uratował Ci plecy w niedzielnym pociągu, możesz postawić wirtualną kawę.</p>
         </div>
         <a href="https://buycoffee.to/anonpaweu" target="_blank" rel="noopener noreferrer" class="btn-primary">
+          <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8zm4-4h2m4 0h2m4 0h2" />
+          </svg>
           <span>Postaw kawę (BLIK / karta)</span>
         </a>
       </div>

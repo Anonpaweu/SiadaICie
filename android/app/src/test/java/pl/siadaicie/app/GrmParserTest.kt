@@ -141,9 +141,9 @@ class GrmParserTest {
         assertEquals(listOf(GrmParser.TAG_PRM_ASSIST), tagsMap["36"])
         assertEquals(listOf(GrmParser.TAG_WHEELCHAIR), tagsMap["37"])
 
-        // Default filters allow bike + normal/quiet, disallow pregnant/child/elderly/prm_assist/wheelchair
+        // Default filters allow only normal/quiet, disallow bike/pregnant/child/elderly/prm_assist/wheelchair
         val defaultPrefs = SeatFilterPrefs()
-        assertTrue(GrmParser.isSeatAllowed(tagsMap["31"].orEmpty(), defaultPrefs))
+        assertFalse(GrmParser.isSeatAllowed(tagsMap["31"].orEmpty(), defaultPrefs))
         assertTrue(GrmParser.isSeatAllowed(tagsMap["32"].orEmpty(), defaultPrefs))
         assertFalse(GrmParser.isSeatAllowed(tagsMap["33"].orEmpty(), defaultPrefs))
         assertFalse(GrmParser.isSeatAllowed(tagsMap["34"].orEmpty(), defaultPrefs))

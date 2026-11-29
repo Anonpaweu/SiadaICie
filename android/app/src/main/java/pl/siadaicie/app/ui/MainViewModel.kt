@@ -90,7 +90,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             directOnly = prefs.getBoolean("direct_only", true),
             favorites = loadFavorites(),
             seatFilters = SeatFilterPrefs(
-                allowBike = prefs.getBoolean("allow_bike", true),
+                allowBike = prefs.getBoolean("allow_bike", false),
                 allowPregnant = prefs.getBoolean("allow_pregnant", false),
                 allowChild = prefs.getBoolean("allow_child", false),
                 allowElderly = prefs.getBoolean("allow_elderly", false),

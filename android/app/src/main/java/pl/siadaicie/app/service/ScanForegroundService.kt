@@ -300,7 +300,7 @@ class ScanForegroundService : Service() {
                 val profile = SeatOptimizer.parseProfile(intent.getStringExtra(EXTRA_PROFILE))
                 val forceFull = intent.getBooleanExtra(EXTRA_FORCE_FULL, false)
                 val seatFilters = SeatFilterPrefs(
-                    allowBike = intent.getBooleanExtra(EXTRA_ALLOW_BIKE, true),
+                    allowBike = intent.getBooleanExtra(EXTRA_ALLOW_BIKE, false),
                     allowPregnant = intent.getBooleanExtra(EXTRA_ALLOW_PREGNANT, false),
                     allowChild = intent.getBooleanExtra(EXTRA_ALLOW_CHILD, false),
                     allowElderly = intent.getBooleanExtra(EXTRA_ALLOW_ELDERLY, false),

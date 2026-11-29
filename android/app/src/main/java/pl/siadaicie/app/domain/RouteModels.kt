@@ -46,7 +46,7 @@ data class TrainConnection(
 )
 
 data class SeatFilterPrefs(
-    val allowBike: Boolean = true,
+    val allowBike: Boolean = false,
     val allowPregnant: Boolean = false,
     val allowChild: Boolean = false,
     val allowElderly: Boolean = false,

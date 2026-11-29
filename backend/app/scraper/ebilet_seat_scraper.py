@@ -250,7 +250,7 @@ class EbiletSeatScraper:
         headless: Optional[bool] = None,
         show_browser: Optional[bool] = None,
         timeout_ms: int = 12000,
-        ttl_seconds: int = 600,
+        ttl_seconds: int = 0,
     ):
         if show_browser is not None:
             self.headless = not show_browser
@@ -1811,7 +1811,7 @@ class EbiletSeatScraper:
         tags_key = f"{from_station}_{to_station}_{travel_date}_c{ticket_class}"
         if not hasattr(self, "_last_seat_tags_map"):
             self._last_seat_tags_map = {}
-        if use_cache:
+        if use_cache and self.ttl_seconds > 0:
             cached = get_cached_item(cache_key, ttl_seconds=self.ttl_seconds)
             if cached and isinstance(cached, dict) and any(len(v) > 0 for v in cached.values()):
                 logger.info(f"[CACHE HIT] Seatmap for segment {from_station} -> {to_station} (Klasa {ticket_class})")
@@ -1841,10 +1841,11 @@ class EbiletSeatScraper:
                         to_eva=to_eva,
                     )
                     if carriages and any(len(v) > 0 for v in carriages.values()):
-                        set_cached_item(cache_key, carriages)
-                        seg_tags = getattr(self, "_last_seat_tags_map", {}).get(tags_key, {})
-                        if seg_tags:
-                            set_cached_item(f"{cache_key}_tags", seg_tags)
+                        if self.ttl_seconds > 0:
+                            set_cached_item(cache_key, carriages)
+                            seg_tags = getattr(self, "_last_seat_tags_map", {}).get(tags_key, {})
+                            if seg_tags:
+                                set_cached_item(f"{cache_key}_tags", seg_tags)
                         return carriages
                     if attempt == 0:
                         logger.info(f"[RETRY] Brak danych dla {from_station} -> {to_station}, ponawiam próbę...")
@@ -1928,7 +1929,7 @@ class LiveTrainScanner:
         headless: Optional[bool] = None,
         show_browser: Optional[bool] = None,
         on_progress: Optional[Callable[[str], None]] = None,
-        ttl_seconds: int = 600,
+        ttl_seconds: int = 0,
         concurrency: int = 3,
     ):
         self.scraper = EbiletSeatScraper(

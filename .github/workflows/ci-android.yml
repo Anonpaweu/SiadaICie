@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: [android-dev]
+    branches: [main]
   pull_request:
-    branches: [android-dev]
+    branches: [main]
   workflow_dispatch:
 
 jobs:

@@ -19,6 +19,7 @@ htmlcov/
 *.db
 *.sqlite3
 !backend/app/db/schema.sql
+!android/app/src/main/assets/stations.db
 
 # Temporary and scratch scripts
 scratch/
@@ -50,3 +51,9 @@ android/keystore.properties
 *.keystore
 android/.idea/
 android/.kotlin/
+
+# Windows desktop build artifacts (PyInstaller)
+desktop/build/
+desktop/dist/
+dist/
+build/

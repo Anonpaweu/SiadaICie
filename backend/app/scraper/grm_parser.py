@@ -110,10 +110,10 @@ def seat_tier_penalty(tags: List[str]) -> float:
 
 def is_seat_allowed(tags: List[str], prefs: Any) -> bool:
     if prefs is None:
-        allow_bike = True
+        allow_bike = False
         allow_pregnant = allow_child = allow_elderly = allow_prm_assist = allow_wheelchair = False
     else:
-        allow_bike = bool(getattr(prefs, "allow_bike", True))
+        allow_bike = bool(getattr(prefs, "allow_bike", False))
         allow_pregnant = bool(getattr(prefs, "allow_pregnant", False))
         allow_child = bool(getattr(prefs, "allow_child", False))
         allow_elderly = bool(getattr(prefs, "allow_elderly", False))

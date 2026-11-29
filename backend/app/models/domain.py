@@ -102,7 +102,7 @@ class RouteSegment(BaseModel):
 
 
 class SeatFilterPrefs(BaseModel):
-    allow_bike: bool = True
+    allow_bike: bool = False
     allow_pregnant: bool = False
     allow_child: bool = False
     allow_elderly: bool = False

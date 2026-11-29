@@ -50,8 +50,8 @@ def test_parse_grm_svg_with_meta_extracts_all_special_and_comfort_tags():
     assert tags_map["37"] == [TAG_WHEELCHAIR]
 
     defaults = SeatFilterPrefs()
-    assert defaults.allow_bike is True
-    assert is_seat_allowed(tags_map["31"], defaults) is True
+    assert defaults.allow_bike is False
+    assert is_seat_allowed(tags_map["31"], defaults) is False
     assert is_seat_allowed(tags_map["32"], defaults) is True
     assert is_seat_allowed(tags_map["33"], defaults) is False
     assert is_seat_allowed(tags_map["34"], defaults) is False
@@ -156,6 +156,7 @@ def test_recompute_endpoint_filters_special_and_wheelchair_without_rescrape(monk
             "date": "2026-11-29",
             "time": "17:27",
             "train_number": "IC 6122",
+            "seat_filters": {"allow_bike": True},
         },
     )
     assert resp.status_code == 200
@@ -232,8 +233,8 @@ def test_bike_suggestion_triggered_only_when_bike_disabled_and_strictly_better(m
     monkeypatch.setattr(main_mod, "check_grm_available", lambda *a, **kw: True)
     monkeypatch.setattr(LiveTrainScanner, "scan_full_train", mock_scan_bike)
 
-    # With default allow_bike=True: uses bike seat, no suggestion needed
-    resp_on = client.post(
+    # With default allow_bike=False: standing 25 min -> triggers bike suggestion
+    resp_off = client.post(
         "/api/v1/optimize",
         json={
             "from_station": "Wrocław Główny",
@@ -243,22 +244,22 @@ def test_bike_suggestion_triggered_only_when_bike_disabled_and_strictly_better(m
             "train_number": "IC 6120",
         },
     )
-    assert resp_on.status_code == 200
-    assert resp_on.json()["bike_suggestion"] is None
-
-    # Turn allow_bike=False via recompute: standing 25 min -> triggers bike suggestion
-    resp_off = client.post(
-        "/api/v1/recompute",
-        json={
-            "profile": "BALANCED",
-            "seat_filters": {"allow_bike": False},
-        },
-    )
     assert resp_off.status_code == 200
     d_off = resp_off.json()
     assert d_off["strategies"][0]["total_standing_min"] == 25
     assert d_off["bike_suggestion"] is not None
     assert "100%" in d_off["bike_suggestion"]
+
+    # Turn allow_bike=True via recompute: uses bike seat, no suggestion needed
+    resp_on = client.post(
+        "/api/v1/recompute",
+        json={
+            "profile": "BALANCED",
+            "seat_filters": {"allow_bike": True},
+        },
+    )
+    assert resp_on.status_code == 200
+    assert resp_on.json()["bike_suggestion"] is None
 
     # Non-bike special seats (e.g. ELDERLY) must NEVER trigger a suggestion
     elderly_map = FullTrainAvailabilityMap(

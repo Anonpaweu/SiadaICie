@@ -68,7 +68,7 @@ System kolejowy przy próbie zakupu biletu na **całą relację** mówi „nie m
 Wyszukanie wolnych miejsc siedzących w pociągu PKP Intercity z pomocą SiadaICie zajmuje cztery kroki:
 
 1. **Wpisz stację odjazdu i docelową** — np. *Wrocław Główny* -> *Warszawa Centralna* (autouzupełnianie podpowie oficjalne nazwy stacji).
-2. **Wybierz datę, opcjonalnie minimalną godzinę odjazdu, klasę (2 lub 1) oraz filtry miejsc** (domyślnie aktywne są zwykłe fotele, Strefa ciszy oraz miejsca z rowerem).
+2. **Wybierz datę, opcjonalnie minimalną godzinę odjazdu, klasę (2 lub 1) oraz filtry miejsc** (domyślnie aktywne są zwykłe fotele i Strefa ciszy; dodatkowe kategorie, jak np. miejsce z rowerem, możesz włączyć w filtrach).
 3. **Wyszukaj połączenia i kliknij „Skanuj”** — możesz zminimalizować aplikację na telefonie, skanowanie działa w tle i powiadomi Cię po zakończeniu.
 4. **Wybierz najwygodniejszy wariant podróży** (np. *Zbalansowany* lub *Minimum przesiadek*), obejrzyj siatkę wolnych miejsc i kup wskazane bilety cząstkowe bezpośrednio przez linki do oficjalnego e-IC.
 

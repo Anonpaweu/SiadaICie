@@ -1,0 +1,40 @@
+name: Windows Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "desktop/**"
+      - ".github/workflows/ci-windows.yml"
+  workflow_dispatch:
+
+jobs:
+  build-windows-exe:
+    name: Build SiadaICie-Windows.zip
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+
+      - name: Build Windows portable package
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File desktop\build_windows.ps1
+
+      - name: Upload Windows ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SiadaICie-Windows
+          path: desktop/dist/SiadaICie-Windows.zip
+          retention-days: 14

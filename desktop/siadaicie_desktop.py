@@ -19,6 +19,7 @@ from pathlib import Path
 import uvicorn
 
 from backend.app.main import app as fastapi_app
+from backend.app.main import global_scan_tracker
 
 HOST = "127.0.0.1"
 PREFERRED_PORT = 8000
@@ -112,7 +113,11 @@ def main() -> None:
         except KeyboardInterrupt:
             pass
 
-    logger.info("App window closed, shutting down local server.")
+    logger.info("App window closed, cancelling active scans and shutting down local server.")
+    try:
+        global_scan_tracker.cancel()
+    except Exception:
+        pass
     server.should_exit = True
     server_thread.join(timeout=4.0)
 

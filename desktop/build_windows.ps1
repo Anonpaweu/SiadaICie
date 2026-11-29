@@ -1,9 +1,15 @@
 ﻿$ErrorActionPreference = "Stop"
 
 $RootDir = Split-Path -Parent $PSScriptRoot
-$PythonExe = Join-Path $RootDir "venv\Scripts\python.exe"
-if (-not (Test-Path $PythonExe)) {
-    throw "Brak venv w $PythonExe. Uruchom najpierw konfigurację środowiska Python."
+$VenvPython = Join-Path $RootDir "venv\Scripts\python.exe"
+if (Test-Path $VenvPython) {
+    $PythonExe = $VenvPython
+} else {
+    $cmd = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $cmd) {
+        throw "Brak Pythona (ani venv\Scripts\python.exe, ani python w PATH)."
+    }
+    $PythonExe = $cmd.Source
 }
 
 Write-Host "[1/4] Sprawdzanie PyInstaller, pywebview i Pillow..."

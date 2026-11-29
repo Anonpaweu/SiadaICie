@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $RootDir = Split-Path -Parent $PSScriptRoot
 $PythonExe = Join-Path $RootDir "venv\Scripts\python.exe"
@@ -56,7 +56,26 @@ try {
     Pop-Location
 }
 
-Write-Host "[4/4] Pakowanie SiadaICie-Windows.zip..."
+Write-Host "[4/4] Dodawanie PRZECZYTAJ_MNIE.txt i pakowanie SiadaICie-Windows.zip..."
+$ReadmeTxt = @"
+SiadaICie dla Windows (aplikacja przenosna / portable)
+======================================================
+
+1. Rozpakuj caly folder SiadaICie z archiwum ZIP w dowolne miejsce na dysku.
+2. Uruchom plik SiadaICie.exe.
+
+WAZNE - NIE USUWAJ I NIE PRZENOS FOLDERU _internal:
+- Folder "_internal" musi zawsze znajdowac sie w tym samym katalogu obok pliku SiadaICie.exe.
+- Jesli przeniesiesz sam plik SiadaICie.exe np. na Pulpit bez folderu "_internal", aplikacja nie uruchomi sie (blad Python DLL).
+- Jesli chcesz miec ikone na Pulpicie: kliknij prawym przyciskiem myszy na SiadaICie.exe -> Pokaz wiecej opcji -> Wyslij do -> Pulpit (utworz skrot).
+
+OSTRZEZENIE WINDOWS SMARTSCREEN:
+- Projekt jest darmowy i open-source bez platnego certyfikatu podpisu kodu, wiec Windows moze wyswietlic standardowe ostrzezenie przy pierwszym uruchomieniu.
+- Przed uruchomieniem upewnij sie, ze paczka pochodzi wylacznie z oficjalnego repozytorium:
+  https://github.com/Anonpaweu/SiadaICie/releases
+"@
+Set-Content -Path (Join-Path $DistDir "SiadaICie\PRZECZYTAJ_MNIE.txt") -Value $ReadmeTxt -Encoding UTF8
+
 $ZipPath = Join-Path $DistDir "SiadaICie-Windows.zip"
 $zipped = $false
 for ($attempt = 1; $attempt -le 5; $attempt++) {

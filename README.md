@@ -39,6 +39,8 @@ Najprościej zainstalować gotową aplikację na telefonie (Android 10+ / API 29
 1. Pobierz najnowszy plik `.apk` wyłącznie z oficjalnej strony **[GitHub Releases](https://github.com/Anonpaweu/SiadaICie/releases)** tego repozytorium.
 2. Otwórz pobrany plik z powiadomienia lub folderu Pobrane. Ponieważ aplikacja pochodzi spoza Google Play, Android i Play Protect wyświetlą standardowe ostrzeżenie — przed potwierdzeniem instalacji upewnij się, że plik pochodzi z adresu `github.com/Anonpaweu/SiadaICie` (kod źródłowy projektu jest w pełni jawny).
 
+**Wersja na komputer (Windows `.exe`):** w sekcji **[GitHub Releases](https://github.com/Anonpaweu/SiadaICie/releases)** znajdziesz także przenośną paczkę `SiadaICie-Windows.zip` (nie wymaga instalacji Pythona — korzysta z wbudowanego w Windows Microsoft Edge). Rozpakuj **cały folder** i uruchom `SiadaICie.exe` (nie usuwaj ani nie przenoś samego `.exe` bez sąsiedniego folderu `_internal`; jeśli chcesz ikonę na pulpicie, utwórz skrót). Przy pierwszym uruchomieniu niepodpisanej aplikacji open-source Windows SmartScreen może wyświetlić standardowe ostrzeżenie — przed potwierdzeniem upewnij się, że paczka pochodzi z oficjalnego repozytorium powyżej.
+
 ### Demo działania (e-IC pokazuje brak miejsc -> SiadaICie znajduje fotele i siatkę miejsc)
 
 https://github.com/user-attachments/assets/398321dd-2f49-4fc7-af03-6585f12016a5

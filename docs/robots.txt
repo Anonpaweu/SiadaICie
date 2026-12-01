@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://anonpaweu.github.io/SiadaICie/sitemap.xml
+Sitemap: https://siadaicie.pl/sitemap.xml

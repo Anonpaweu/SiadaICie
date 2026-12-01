@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://anonpaweu.github.io/SiadaICie/"><img src="https://img.shields.io/badge/Strona%20projektu-SiadaICie-1B3A6B?style=for-the-badge" alt="Oficjalna strona projektu SiadaICie" /></a>
+  <a href="https://siadaicie.pl/"><img src="https://img.shields.io/badge/Strona%20projektu-siadaicie.pl-1B3A6B?style=for-the-badge" alt="Oficjalna strona projektu SiadaICie" /></a>
   <a href="https://github.com/Anonpaweu/SiadaICie/releases"><img src="https://img.shields.io/badge/Pobierz%20APK-Android%2010%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Pobierz aplikację SiadaICie na Androida" /></a>
   <a href="https://github.com/Anonpaweu/SiadaICie/releases"><img src="https://img.shields.io/badge/Pobierz%20ZIP-Windows%2010%2F11-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Pobierz aplikację SiadaICie na Windows" /></a>
   <a href="https://buycoffee.to/anonpaweu"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-buycoffee.to-f36f21?style=for-the-badge" alt="Pomogłem? Buy me a coffee" /></a>

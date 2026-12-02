@@ -995,6 +995,41 @@
       max-width: 56ch;
     }
 
+    /* Floating Scroll-to-Top Button */
+    .scroll-top-btn {
+      position: fixed;
+      right: 18px;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      z-index: 40;
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .scroll-top-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    .scroll-top-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: translateY(-2px);
+    }
+
     /* Footer */
     footer {
       border-top: 1px solid var(--line);
@@ -1480,6 +1515,12 @@
     </div>
   </footer>
 
+  <button class="scroll-top-btn" id="scrollTopBtn" type="button" aria-label="Wróć na górę strony" title="Wróć na górę">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 0l-6 6m6-6l6 6" />
+    </svg>
+  </button>
+
   <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Powiększony zrzut ekranu">
     <button class="lightbox-close" id="lightboxClose" type="button" aria-label="Zamknij podgląd">&times;</button>
     <img id="lightboxImg" src="" alt="" />
@@ -1500,9 +1541,20 @@
       });
 
       const topbar = document.getElementById('topbar');
-      const syncHeader = () => topbar.classList.toggle('scrolled', window.scrollY > 24);
+      const scrollTopBtn = document.getElementById('scrollTopBtn');
+      const syncHeader = () => {
+        topbar.classList.toggle('scrolled', window.scrollY > 24);
+        if (scrollTopBtn) scrollTopBtn.classList.toggle('visible', window.scrollY > 480);
+      };
       window.addEventListener('scroll', syncHeader, { passive: true });
       syncHeader();
+
+      if (scrollTopBtn) {
+        scrollTopBtn.addEventListener('click', () => {
+          const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+        });
+      }
     })();
 
     // 2. Direct .apk URL, release tag & publication date from GitHub API

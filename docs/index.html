@@ -6,7 +6,7 @@
   <meta name="google-site-verification" content="vimjqFCOdLy2mAlX7SfXWdhsaqG98T1G3XeJiL_IiAA" />
   <meta name="google-site-verification" content="-V-KKX1i-HTUMc6Nf0Pb0AajljKzUTE3MSaf889DSyk" />
   <title>SiadaICie: Wolne miejsca siedzące w przepełnionych pociągach PKP Intercity</title>
-  <meta name="description" content="Darmowa aplikacja na Androida i komputer. Skanuje wagony PKP Intercity odcinek po odcinku, układa bilety cząstkowe na siedząco i pokazuje mapę niezarezerwowanych foteli." />
+  <meta name="description" content="Darmowa aplikacja na Androida, Windows i macOS. Skanuje wagony PKP Intercity odcinek po odcinku, układa bilety cząstkowe na siedząco i pokazuje mapę niezarezerwowanych foteli." />
   <link rel="canonical" href="https://siadaicie.pl/" />
   <link rel="icon" type="image/jpeg" href="logo.jpg" />
 
@@ -365,24 +365,39 @@
       box-shadow: 0 16px 38px rgba(217, 93, 36, 0.44);
     }
 
-    .btn-secondary {
+    .desktop-split-cta {
       display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      padding: 15px 26px;
+      align-items: stretch;
       border-radius: 14px;
       background: var(--surface);
       border: 1px solid var(--line-strong);
-      color: var(--text);
-      font-size: var(--text-body);
-      font-weight: 700;
-      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow: hidden;
+      transition: border-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    .btn-secondary:hover {
+    .desktop-split-cta:hover {
       transform: translateY(-2px);
-      border-color: var(--accent);
+      border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
+    }
+
+    .desktop-split-cta a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 15px 20px;
+      color: var(--muted);
+      font-size: var(--text-body);
+      font-weight: 700;
+      transition: background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .desktop-split-cta a + a {
+      border-left: 1px solid var(--line);
+    }
+
+    .desktop-split-cta a:hover {
+      background: var(--accent-soft);
       color: var(--accent);
     }
 
@@ -1157,7 +1172,7 @@
       <div class="hero-head">
         <h1>Usiądź w przepełnionym <span class="accent-word">pociągu.</span></h1>
         <p class="hero-copy">
-          SiadaICie to darmowa aplikacja na Androida i komputer, która znajduje wolne miejsca siedzące w przepełnionych pociągach PKP Intercity odcinek po odcinku.
+          SiadaICie to darmowa aplikacja na Androida, Windows i macOS, która znajduje wolne miejsca siedzące w przepełnionych pociągach PKP Intercity odcinek po odcinku.
         </p>
         <div class="hero-actions">
           <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link">
@@ -1167,14 +1182,22 @@
             <span>Pobierz na Androida (APK)</span>
             <span class="apk-version tnum" id="apkVersionBadge"></span>
           </a>
-          <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-secondary js-win-link">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5l7-1v7H4v-6zm9-1.3l7-1v8.3h-7V4.2zM4 13.5h7v6.8l-7-1v-5.8zm9 0h7v8l-7-1v-7z" />
-            </svg>
-            <span>Pobierz na Windows (ZIP)</span>
-          </a>
+          <div class="desktop-split-cta" role="group" aria-label="Pobierz wersję na komputer (Windows lub macOS)">
+            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="js-win-link" title="Pobierz przenośną wersję na Windows 10/11 (ZIP)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5l7-1v7H4v-6zm9-1.3l7-1v8.3h-7V4.2zM4 13.5h7v6.8l-7-1v-5.8zm9 0h7v8l-7-1v-7z" />
+              </svg>
+              <span>Windows</span>
+            </a>
+            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="js-mac-link" title="Pobierz aplikację na macOS Apple Silicon (ZIP)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M16.365 1.43c0 1.14-.465 2.22-1.215 3.03-.81.87-2.085 1.545-3.27 1.455-.12-1.125.435-2.31 1.185-3.09.81-.855 2.175-1.485 3.3-1.395zm3.33 15.69c-.465 1.065-.69 1.545-1.29 2.49-.84 1.305-2.025 2.94-3.495 2.955-1.305.015-1.65-.855-3.42-.84-1.77.015-2.145.855-3.45.84-1.47-.015-2.595-1.485-3.435-2.79-2.355-3.63-2.61-7.89-1.155-10.14 1.035-1.605 2.67-2.55 4.215-2.55 1.575 0 2.565.87 3.87.87 1.26 0 2.025-.87 3.855-.87 1.38 0 2.835.75 3.87 2.055-3.405 1.86-2.85 6.72.255 8.085z" />
+              </svg>
+              <span>macOS</span>
+            </a>
+          </div>
         </div>
-        <p class="hero-platforms">Android 10+ (APK) &middot; Windows 10/11 (ZIP, aplikacja .exe bez instalowania Pythona)</p>
+        <p class="hero-platforms">Android 10+ (APK) &middot; Windows 10/11 (ZIP) &middot; macOS Apple Silicon (ZIP)</p>
       </div>
 
       <div class="stage">
@@ -1328,8 +1351,9 @@
         <aside class="install-panel">
           <h3>Pobierz i uruchom SiadaICie</h3>
           <div class="segmented" id="installTabs" role="tablist" aria-label="Wybierz platformę">
-            <button type="button" role="tab" aria-selected="true" data-platform="android">Android (APK)</button>
-            <button type="button" role="tab" aria-selected="false" data-platform="windows">Windows (ZIP)</button>
+            <button type="button" role="tab" aria-selected="true" data-platform="android">Android</button>
+            <button type="button" role="tab" aria-selected="false" data-platform="windows">Windows</button>
+            <button type="button" role="tab" aria-selected="false" data-platform="macos">macOS</button>
           </div>
 
           <div class="install-tab-panel" id="installPanelAndroid">
@@ -1356,6 +1380,18 @@
             </a>
           </div>
 
+          <div class="install-tab-panel" id="installPanelMacos" hidden>
+            <p>Aplikacja na komputery Mac z procesorem Apple Silicon (M1–M4; do skanowania wymaga zainstalowanego Google Chrome):</p>
+            <ol>
+              <li>Pobierz paczkę <strong>SiadaICie-macOS-arm64.zip</strong> przyciskiem poniżej.</li>
+              <li>Rozpakuj archiwum i przeciągnij <strong>SiadaICie.app</strong> do folderu <strong>Aplikacje</strong>.</li>
+              <li>Przy pierwszym uruchomieniu aplikacji spoza App Store macOS wyświetli ostrzeżenie — wejdź w <strong>Ustawienia systemowe &rarr; Prywatność i ochrona &rarr; Otwórz mimo to</strong> (przed potwierdzeniem sprawdź, czy plik pochodzi z oficjalnego GitHuba projektu).</li>
+            </ol>
+            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-mac-link" style="width: 100%;">
+              <span>Pobierz na macOS (ZIP)</span>
+            </a>
+          </div>
+
           <p class="release-meta tnum" id="releaseMeta">Sprawdzanie najnowszej wersji z GitHub Releases...</p>
           <a href="https://github.com/Anonpaweu/SiadaICie#dla-programist%C3%B3w-uruchomienie-z-kodu-architektura-i-testy" target="_blank" rel="noopener noreferrer" class="text-link">
             Jesteś programistą? Zobacz uruchamianie z kodu na GitHubie &rarr;
@@ -1379,7 +1415,7 @@
         <div class="limits-col">
           <h3>Dlaczego APK spoza Google Play i czy to bezpieczne</h3>
           <ul class="plain-list">
-            <li><strong>Projekt hobbystyczny za 0 zł:</strong> nie ma reklam, abonamentów, konta deweloperskiego w Sklepie Play ani płatnego certyfikatu podpisu kodu Windows, dlatego pliki instalacyjne (.apk i paczka Windows .zip) publikowane są bezpośrednio na GitHubie. Przy pierwszym uruchomieniu system może wyświetlić standardowe ostrzeżenie (Play Protect / Windows SmartScreen).</li>
+            <li><strong>Projekt hobbystyczny za 0 zł:</strong> nie ma reklam, abonamentów, konta deweloperskiego w Sklepie Play ani płatnych certyfikatów podpisu kodu (Windows / Apple), dlatego pliki instalacyjne (.apk i paczki ZIP na Windows/macOS) publikowane są bezpośrednio na GitHubie. Przy pierwszym uruchomieniu system może wyświetlić standardowe ostrzeżenie (Play Protect / Windows SmartScreen / macOS Gatekeeper).</li>
             <li><strong>Bez konta i zbędnego zbierania danych:</strong> aplikacja nie wymaga logowania do PKP Intercity ani tworzenia konta. Komunikuje się wyłącznie z usługami potrzebnymi do pobrania rozkładu jazdy i sprawdzenia dostępności miejsc.</li>
             <li><strong>Jawny kod źródłowy:</strong> cały kod aplikacji Android i PC Web jest otwarty na licencji MIT i automatycznie testowany przy każdej zmianie przez GitHub Actions.</li>
           </ul>
@@ -1491,42 +1527,49 @@
             ? `Aktualna wersja: ${data.tag_name}` + (pubDate ? ` (wydano ${pubDate})` : '')
             : 'Zawsze kieruje do najnowszego wydania na GitHub Releases.';
         }
-        const apk = Array.isArray(data.assets)
-          ? data.assets.find(a => a && typeof a.browser_download_url === 'string' && a.browser_download_url.endsWith('.apk'))
-          : null;
+        const assets = Array.isArray(data.assets) ? data.assets : [];
+        const apk = assets.find(a => a && typeof a.browser_download_url === 'string' && a.browser_download_url.toLowerCase().endsWith('.apk'));
         if (apk) {
           document.querySelectorAll('.js-apk-link').forEach(el => el.setAttribute('href', apk.browser_download_url));
         }
-        const winZip = Array.isArray(data.assets)
-          ? data.assets.find(a => a && typeof a.browser_download_url === 'string' && a.browser_download_url.toLowerCase().endsWith('.zip'))
-          : null;
+        const winZip = assets.find(a => a && typeof a.browser_download_url === 'string' && /windows.*\.zip$/i.test(a.browser_download_url))
+          || assets.find(a => a && typeof a.browser_download_url === 'string' && a.browser_download_url.toLowerCase().endsWith('.zip') && !/mac/i.test(a.browser_download_url));
         if (winZip) {
           document.querySelectorAll('.js-win-link').forEach(el => el.setAttribute('href', winZip.browser_download_url));
+        }
+        const macZip = assets.find(a => a && typeof a.browser_download_url === 'string' && /mac.*\.zip$/i.test(a.browser_download_url));
+        if (macZip) {
+          document.querySelectorAll('.js-mac-link').forEach(el => el.setAttribute('href', macZip.browser_download_url));
         }
       } catch (_) {
         if (metaEl) metaEl.textContent = 'Zawsze kieruje do najnowszego wydania na GitHub Releases.';
       }
     })();
 
-    // 2b. Install platform switcher (auto-defaults to Windows on Windows desktops)
+    // 2b. Install platform switcher (auto-defaults to visitor's OS)
     (function initInstallTabs() {
       const tabBtns = document.querySelectorAll('#installTabs button');
       const panelAndroid = document.getElementById('installPanelAndroid');
       const panelWindows = document.getElementById('installPanelWindows');
-      if (!tabBtns.length || !panelAndroid || !panelWindows) return;
+      const panelMacos = document.getElementById('installPanelMacos');
+      if (!tabBtns.length || !panelAndroid || !panelWindows || !panelMacos) return;
 
       function setPlatform(plat) {
         tabBtns.forEach(b => b.setAttribute('aria-selected', b.getAttribute('data-platform') === plat ? 'true' : 'false'));
         panelAndroid.hidden = plat !== 'android';
         panelWindows.hidden = plat !== 'windows';
+        panelMacos.hidden = plat !== 'macos';
       }
 
       tabBtns.forEach(btn => {
         btn.addEventListener('click', () => setPlatform(btn.getAttribute('data-platform')));
       });
 
-      const isWin = /Windows/i.test(navigator.userAgent || '') && !/Android/i.test(navigator.userAgent || '');
-      setPlatform(isWin ? 'windows' : 'android');
+      const ua = navigator.userAgent || '';
+      const isAndroid = /Android/i.test(ua);
+      const isMac = /Macintosh|Mac OS X/i.test(ua) && !/iPhone|iPad|iPod/i.test(ua);
+      const isWin = /Windows/i.test(ua) && !isAndroid;
+      setPlatform(isMac ? 'macos' : (isWin ? 'windows' : 'android'));
     })();
 
     // 3. Interactive Route Matrix Simulator

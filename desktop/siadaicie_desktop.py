@@ -1,10 +1,9 @@
 """
-Desktop entrypoint for SiadaICie (Windows .exe).
+Desktop entrypoint for SiadaICie (Windows .exe & macOS .app).
 
 Starts the local FastAPI backend on 127.0.0.1:<free_port>, waits for /api/health,
-opens the UI in a native Windows WebView2 window via pywebview (owned directly by
-SiadaICie.exe so closing the window always cleanly stops the local server), with a
-safe browser fallback if WebView2 is unavailable.
+opens the UI in a native OS window via pywebview (WebView2 on Windows, Cocoa WebKit
+on macOS), and cleanly cancels active scans + shuts down the server on window close.
 """
 import logging
 import os
@@ -25,8 +24,19 @@ HOST = "127.0.0.1"
 PREFERRED_PORT = 8000
 
 
+def _get_user_data_dir() -> Path:
+    if sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support" / "SiadaICie"
+    elif sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "SiadaICie"
+    else:
+        base = Path.home() / ".local" / "share" / "SiadaICie"
+    base.mkdir(parents=True, exist_ok=True)
+    return base
+
+
 def _setup_logging() -> None:
-    log_dir = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "SiadaICie" / "logs"
+    log_dir = _get_user_data_dir() / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file = log_dir / "desktop.log"
     logging.basicConfig(
@@ -67,7 +77,7 @@ def main() -> None:
 
     port = _find_free_port(PREFERRED_PORT)
     url = f"http://{HOST}:{port}"
-    logger.info("Starting SiadaICie desktop server at %s", url)
+    logger.info("Starting SiadaICie desktop server at %s (platform=%s)", url, sys.platform)
 
     config = uvicorn.Config(
         app=fastapi_app,
@@ -85,13 +95,14 @@ def main() -> None:
         logger.error("Local server failed to start within timeout.")
         sys.exit(1)
 
-    storage_dir = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "SiadaICie" / "webview"
+    storage_dir = _get_user_data_dir() / "webview"
     storage_dir.mkdir(parents=True, exist_ok=True)
 
     try:
         import webview
 
-        logger.info("Opening native WebView2 window for %s", url)
+        gui_backend = "edgechromium" if sys.platform == "win32" else ("cocoa" if sys.platform == "darwin" else None)
+        logger.info("Opening native desktop window for %s (gui=%s)", url, gui_backend)
         webview.create_window(
             title="SiadaICie",
             url=url,
@@ -100,13 +111,15 @@ def main() -> None:
             min_size=(420, 640),
             background_color="#0b0e14",
         )
-        webview.start(
-            gui="edgechromium",
-            private_mode=False,
-            storage_path=str(storage_dir),
-        )
+        start_kwargs = {
+            "private_mode": False,
+            "storage_path": str(storage_dir),
+        }
+        if gui_backend:
+            start_kwargs["gui"] = gui_backend
+        webview.start(**start_kwargs)
     except Exception as exc:
-        logger.warning("Native WebView2 failed (%s), falling back to system browser", exc)
+        logger.warning("Native desktop window failed (%s), falling back to system browser", exc)
         webbrowser.open(url)
         try:
             server_thread.join()

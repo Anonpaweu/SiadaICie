@@ -13,7 +13,12 @@ logger = logging.getLogger(__name__)
 if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
     DB_DIR = Path(sys._MEIPASS) / "backend" / "app" / "db"
     SCHEMA_PATH = DB_DIR / "schema.sql"
-    _user_data_dir = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "SiadaICie"
+    if sys.platform == "darwin":
+        _user_data_dir = Path.home() / "Library" / "Application Support" / "SiadaICie"
+    elif sys.platform == "win32":
+        _user_data_dir = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "SiadaICie"
+    else:
+        _user_data_dir = Path.home() / ".local" / "share" / "SiadaICie"
     _user_data_dir.mkdir(parents=True, exist_ok=True)
     DEFAULT_DB_PATH = _user_data_dir / "pkp_optimizer.db"
 else:

@@ -12,6 +12,7 @@
   <a href="https://siadaicie.pl/"><img src="https://img.shields.io/badge/Strona%20projektu-siadaicie.pl-1B3A6B?style=for-the-badge" alt="Oficjalna strona projektu SiadaICie" /></a>
   <a href="https://github.com/Anonpaweu/SiadaICie/releases"><img src="https://img.shields.io/badge/Pobierz%20APK-Android%2010%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Pobierz aplikację SiadaICie na Androida" /></a>
   <a href="https://github.com/Anonpaweu/SiadaICie/releases"><img src="https://img.shields.io/badge/Pobierz%20ZIP-Windows%2010%2F11-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Pobierz aplikację SiadaICie na Windows" /></a>
+  <a href="https://github.com/Anonpaweu/SiadaICie/releases"><img src="https://img.shields.io/badge/Pobierz%20ZIP-macOS%20Apple%20Silicon-222222?style=for-the-badge&logo=apple&logoColor=white" alt="Pobierz aplikację SiadaICie na macOS" /></a>
   <a href="https://buycoffee.to/anonpaweu"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-buycoffee.to-f36f21?style=for-the-badge" alt="Pomogłem? Buy me a coffee" /></a>
 </p>
 
@@ -19,6 +20,7 @@
   <a href="https://github.com/Anonpaweu/SiadaICie/actions/workflows/ci-web.yml"><img src="https://github.com/Anonpaweu/SiadaICie/actions/workflows/ci-web.yml/badge.svg?branch=main" alt="Web CI" /></a>
   <a href="https://github.com/Anonpaweu/SiadaICie/actions/workflows/ci-android.yml"><img src="https://github.com/Anonpaweu/SiadaICie/actions/workflows/ci-android.yml/badge.svg?branch=main" alt="Android CI" /></a>
   <a href="https://github.com/Anonpaweu/SiadaICie/actions/workflows/ci-windows.yml"><img src="https://github.com/Anonpaweu/SiadaICie/actions/workflows/ci-windows.yml/badge.svg?branch=main" alt="Windows Build" /></a>
+  <a href="https://github.com/Anonpaweu/SiadaICie/actions/workflows/ci-macos.yml"><img src="https://github.com/Anonpaweu/SiadaICie/actions/workflows/ci-macos.yml/badge.svg?branch=main" alt="macOS Build" /></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.12-blue.svg" alt="Python 3.12" /></a>
   <a href="https://fastapi.tiangolo.com"><img src="https://img.shields.io/badge/FastAPI-0.115+-009688.svg" alt="FastAPI" /></a>
   <a href="https://playwright.dev/python/"><img src="https://img.shields.io/badge/Playwright-Async-45ba4b.svg" alt="Playwright" /></a>
@@ -34,7 +36,7 @@
 
 ---
 
-## Pobierz gotową aplikację (Android i Windows)
+## Pobierz gotową aplikację (Android, Windows, macOS)
 
 ### Android (10+ / API 29+)
 1. Pobierz najnowszy plik `.apk` wyłącznie z oficjalnej strony **[GitHub Releases](https://github.com/Anonpaweu/SiadaICie/releases)** tego repozytorium.
@@ -44,6 +46,11 @@
 1. Pobierz `SiadaICie-Windows.zip` z **[GitHub Releases](https://github.com/Anonpaweu/SiadaICie/releases)** (aplikacja korzysta z wbudowanego w Windows Microsoft Edge).
 2. Rozpakuj **cały folder** i uruchom `SiadaICie.exe`. Nie usuwaj ani nie przenoś samego pliku `.exe` bez sąsiedniego folderu `_internal` (jeśli chcesz ikonę na pulpicie, utwórz skrót).
 3. Przy pierwszym uruchomieniu niepodpisanej aplikacji open-source Windows SmartScreen może wyświetlić standardowe ostrzeżenie — przed potwierdzeniem upewnij się, że paczka pochodzi z oficjalnego repozytorium powyżej.
+
+### macOS (Apple Silicon M1–M4 — paczka ZIP, bez instalowania Pythona)
+1. Pobierz `SiadaICie-macOS-arm64.zip` z **[GitHub Releases](https://github.com/Anonpaweu/SiadaICie/releases)** (do skanowania miejsc aplikacja wymaga zainstalowanego Google Chrome).
+2. Rozpakuj archiwum i przeciągnij `SiadaICie.app` do folderu **Aplikacje**.
+3. Przy pierwszym uruchomieniu aplikacji spoza App Store macOS wyświetli ostrzeżenie — wejdź w **Ustawienia systemowe -> Prywatność i ochrona -> Otwórz mimo to** (przed potwierdzeniem upewnij się, że paczka pochodzi z oficjalnego repozytorium powyżej).
 
 ### Demo działania (e-IC pokazuje brak miejsc -> SiadaICie znajduje fotele i siatkę miejsc)
 
@@ -179,9 +186,10 @@ SiadaICie/ (monorepo na gałęzi main)
 │   │   └── index.html           # Interfejs Web (Tailwind CSS, Vanilla JS)
 │   ├── tests/                   # Zestaw testów jednostkowych i integracyjnych (pytest)
 │   └── requirements.txt         # Zależności Pythona
-├── desktop/                     # Przenośna aplikacja Windows (.exe / ZIP)
-│   ├── siadaicie_desktop.py     # Launcher (lokalny serwer + natywne okno WebView2)
-│   ├── build_windows.ps1        # Skrypt budowania PyInstallerem i pakowania ZIP
+├── desktop/                     # Przenośna aplikacja desktopowa (Windows .exe / macOS .app)
+│   ├── siadaicie_desktop.py     # Launcher (lokalny serwer + natywne okno WebView2 / Cocoa)
+│   ├── build_windows.ps1        # Skrypt budowania paczki Windows (PyInstaller + ZIP)
+│   ├── build_macos.sh           # Skrypt budowania paczki macOS arm64 (PyInstaller + ZIP)
 │   └── siadaicie.ico            # Ikona aplikacji Windows
 ├── android/                     # Natywna aplikacja Android (Kotlin + Jetpack Compose)
 │   ├── app/src/main/java/pl/siadaicie/app/

@@ -12,7 +12,7 @@ on:
 jobs:
   build-macos-app:
     name: Build SiadaICie-macOS-arm64.zip
-    runs-on: macos-14
+    runs-on: macos-latest
 
     steps:
       - name: Checkout repository
@@ -30,6 +30,7 @@ jobs:
 
       - name: Build macOS app bundle
         run: |
+          sed -i '' 's/\r$//' desktop/build_macos.sh
           chmod +x desktop/build_macos.sh
           bash desktop/build_macos.sh
 

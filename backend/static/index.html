@@ -1082,9 +1082,10 @@
             <select id="carriageFilter" onchange="renderMatrix()" class="rail-tonal rounded-xl px-3.5 h-10 font-medium focus:outline-none">
               <option value="ALL">Wszystkie wagony</option>
             </select>
-            <button id="toggleFilterSelectedBtn" type="button" onclick="toggleFilterSelected()" class="btn-primary-cta h-10 px-4 rounded-xl font-semibold">
-              Pokaż wszystkie wolne miejsca w pociągu
-            </button>
+            <div id="ganttScopeSwitcher" class="seg-control text-[13px] shrink-0" role="tablist" aria-label="Zakres wyświetlanych miejsc">
+              <button type="button" data-gantt-scope="selected" onclick="setGanttSeatScope(true)" class="px-3.5 py-1.5 rounded-lg font-semibold whitespace-nowrap">Wybrany wariant</button>
+              <button type="button" data-gantt-scope="all" onclick="setGanttSeatScope(false)" class="px-3.5 py-1.5 rounded-lg font-medium whitespace-nowrap">Wszystkie wolne</button>
+            </div>
           </div>
           <span id="ganttDragHint" class="hidden text-[12px] font-medium" style="color: var(--muted);">
             Przeciągnij tabelę myszką w bok lub użyj suwaka
@@ -2556,21 +2557,27 @@
       }
     }
 
-    function toggleFilterSelected() {
-      filterOnlyRecommended = !filterOnlyRecommended;
-      const btn = document.getElementById('toggleFilterSelectedBtn');
-      if (filterOnlyRecommended) {
-        btn.innerText = 'Pokaż wszystkie wolne miejsca w pociągu';
-        btn.style.backgroundColor = 'var(--accent)';
-        btn.style.color = '#ffffff';
-        btn.style.border = 'none';
-      } else {
-        btn.innerText = 'Pokaż tylko miejsca z wybranego wariantu';
-        btn.style.backgroundColor = 'var(--tonal)';
-        btn.style.color = 'var(--text)';
-        btn.style.border = '1px solid var(--hairline)';
-      }
+    function updateGanttScopeUi() {
+      const targetScope = filterOnlyRecommended ? 'selected' : 'all';
+      document.querySelectorAll('#ganttScopeSwitcher [data-gantt-scope]').forEach(btn => {
+        const isActive = btn.getAttribute('data-gantt-scope') === targetScope;
+        btn.classList.toggle('is-active', isActive);
+        btn.classList.toggle('font-semibold', isActive);
+        btn.classList.toggle('font-medium', !isActive);
+        btn.style.backgroundColor = isActive ? 'var(--card)' : 'transparent';
+        btn.style.color = isActive ? 'var(--text)' : 'var(--muted)';
+        btn.style.boxShadow = isActive ? '0 1px 2px rgba(0, 0, 0, 0.14)' : 'none';
+      });
+    }
+
+    function setGanttSeatScope(onlyRecommended) {
+      filterOnlyRecommended = !!onlyRecommended;
+      updateGanttScopeUi();
       renderMatrix();
+    }
+
+    function toggleFilterSelected() {
+      setGanttSeatScope(!filterOnlyRecommended);
     }
 
     function renderStrategies(strategies) {
@@ -4121,6 +4128,7 @@ W6 m14/m16`;
       initGanttDragScroll();
       initWagonDragScroll();
       switchMatrixView('gantt');
+      updateGanttScopeUi();
       renderRecentScans();
       checkMaintenanceWindow();
       setInterval(() => {

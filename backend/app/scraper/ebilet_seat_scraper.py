@@ -50,6 +50,7 @@ from backend.app.scraper.grm_parser import (
     is_prm_wheelchair_label,
     is_seat_allowed,
     is_sold_out_reason,
+    parse_grm_wagon_layout,
     parse_grm_wagon_svg,
     parse_grm_wagon_svg_with_meta,
     sanitize_filename,
@@ -263,6 +264,8 @@ class EbiletSeatScraper:
         self.timeout_ms = timeout_ms
         self.ttl_seconds = ttl_seconds
         self._last_standing_status_map: Dict[str, str] = {}
+        self._last_wagon_layouts: Dict[str, Any] = {}
+        self._last_carriage_order: List[int] = []
         DEBUG_SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
         LAST_SCAN_FILE.parent.mkdir(parents=True, exist_ok=True)
 
@@ -768,6 +771,17 @@ class EbiletSeatScraper:
 
         carriages: Dict[str, List[str]] = {}
         fetched_count = 0
+        if not hasattr(self, "_last_wagon_layouts"):
+            self._last_wagon_layouts = {}
+        if not hasattr(self, "_last_carriage_order"):
+            self._last_carriage_order = []
+
+        for w_no, _schema_id in targets:
+            if w_no.isdigit():
+                w_int = int(w_no)
+                if w_int not in self._last_carriage_order:
+                    self._last_carriage_order.append(w_int)
+
         for w_no, schema_id in targets:
             svg_xml = intercepted_svg_by_wagon.get(w_no)
             if svg_xml and "<svg" in svg_xml.lower():
@@ -780,6 +794,17 @@ class EbiletSeatScraper:
                 if seat_tags_out is not None:
                     for s_no, tags in per_seat_tags.items():
                         seat_tags_out[f"{w_no}_{s_no}"] = tags
+                if w_no not in self._last_wagon_layouts:
+                    try:
+                        layout = parse_grm_wagon_layout(
+                            svg_xml,
+                            ticket_class=ticket_class,
+                            carriage_no=int(w_no) if w_no.isdigit() else None,
+                        )
+                        if layout:
+                            self._last_wagon_layouts[w_no] = layout
+                    except Exception as lay_err:
+                        logger.debug(f"[GRM API] Layout extraction warning for wagon {w_no}: {lay_err}")
                 fetched_count += 1
                 logger.info(f"[GRM API] Wagon {w_no} (schema={schema_id}, Klasa {ticket_class}): {len(seats)} wolnych miejsc")
             else:
@@ -2009,6 +2034,8 @@ class LiveTrainScanner:
             return fallback_min
 
         self._notify(f"[5%] Rozpoczynanie skanowania pociągu {train_number} (Klasa {ticket_class})...")
+        self.scraper._last_wagon_layouts = {}
+        self.scraper._last_carriage_order = []
         _check_cancelled()
 
         # 1. Resolve intermediate route stops off the event loop
@@ -2203,6 +2230,8 @@ class LiveTrainScanner:
                             fast_path_used=True,
                             total_route_segments=num_segments,
                             full_route_standing_status=full_route_standing,
+                            carriage_order=list(getattr(self.scraper, "_last_carriage_order", [])),
+                            wagon_layouts=dict(getattr(self.scraper, "_last_wagon_layouts", {})),
                             segments=[fast_seg],
                         )
                         try:
@@ -2336,6 +2365,8 @@ class LiveTrainScanner:
                                     travel_date=travel_date,
                                     fast_path_used=True,
                                     total_route_segments=num_segments,
+                                    carriage_order=list(getattr(self.scraper, "_last_carriage_order", [])),
+                                    wagon_layouts=dict(getattr(self.scraper, "_last_wagon_layouts", {})),
                                     segments=macro_segments,
                                 )
                                 try:
@@ -2655,6 +2686,8 @@ class LiveTrainScanner:
             fast_path_used=False,
             total_route_segments=len(segments_map),
             full_route_standing_status=full_route_standing,
+            carriage_order=list(getattr(self.scraper, "_last_carriage_order", [])),
+            wagon_layouts=dict(getattr(self.scraper, "_last_wagon_layouts", {})),
             segments=segments_map,
         )
 

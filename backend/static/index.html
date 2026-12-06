@@ -321,6 +321,163 @@
       border-color: var(--hairline-strong);
     }
 
+    /* Architectural Wagon Seat Map ("Podgląd wagonu") */
+    .wagon-hull {
+      position: relative;
+      border-radius: 20px;
+      border: 1.5px solid var(--hairline-strong);
+      background-color: var(--card);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      flex-shrink: 0;
+    }
+
+    .wagon-corridor-band {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      height: 22px;
+      border-radius: 8px;
+      background-color: var(--tonal);
+      border: 1px dashed var(--hairline-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .wagon-comp-box {
+      position: absolute;
+      border-radius: 12px;
+      border: 1px solid var(--hairline);
+      background-color: color-mix(in srgb, var(--tonal) 35%, transparent);
+      pointer-events: none;
+    }
+
+    .wagon-comp-box.is-empty {
+      border: 1.5px solid var(--emerald);
+      background-color: color-mix(in srgb, var(--emerald-bg) 42%, transparent);
+    }
+
+    .wagon-comp-label {
+      position: absolute;
+      top: 4px;
+      left: 7px;
+      right: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    .wagon-comp-box.is-empty .wagon-comp-label {
+      color: var(--emerald);
+    }
+
+    .wagon-seat-btn {
+      position: absolute;
+      width: 38px;
+      height: 32px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      transition: transform 0.12s var(--ease-out), box-shadow 0.12s var(--ease-out), border-color 0.12s var(--ease-out);
+      user-select: none;
+    }
+
+    .wagon-seat-btn:hover {
+      transform: translateY(-1px);
+      z-index: 6;
+    }
+
+    .wagon-seat-btn.is-selected {
+      background-color: var(--accent-solid);
+      color: #ffffff;
+      border: 1.5px solid var(--accent-solid);
+      box-shadow: 0 4px 12px -4px rgba(217, 93, 36, 0.55);
+      z-index: 4;
+    }
+
+    .wagon-seat-btn.is-free {
+      background-color: var(--emerald-bg);
+      color: var(--emerald);
+      border: 1.5px solid var(--emerald);
+    }
+
+    .wagon-seat-btn.is-solo {
+      background-color: var(--emerald-bg);
+      color: var(--emerald);
+      border: 1.5px solid var(--emerald);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--emerald) 24%, transparent);
+    }
+
+    .wagon-seat-btn.is-partial {
+      background-color: var(--amber-bg);
+      color: var(--amber);
+      border: 1.5px dashed var(--amber);
+    }
+
+    .wagon-seat-btn.is-special {
+      background-color: var(--amber-bg);
+      color: var(--amber);
+      border: 1.5px solid var(--amber);
+    }
+
+    .wagon-seat-btn.is-occupied {
+      background-color: var(--tonal);
+      color: color-mix(in srgb, var(--muted) 62%, transparent);
+      border: 1px solid var(--hairline);
+    }
+
+    .wagon-seat-btn.is-inspected {
+      box-shadow: 0 0 0 2.5px var(--text);
+      z-index: 8;
+    }
+
+    .wagon-seat-solo-dot {
+      position: absolute;
+      top: -3px;
+      right: -3px;
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background-color: var(--emerald);
+      border: 2px solid var(--card);
+      pointer-events: none;
+    }
+
+    .wagon-pill-btn {
+      transition: background-color 0.14s var(--ease-out), border-color 0.14s var(--ease-out), color 0.14s var(--ease-out);
+      border: 1px solid var(--hairline);
+      background-color: var(--tonal);
+      color: var(--muted);
+    }
+
+    .wagon-pill-btn:hover {
+      background-color: var(--tonal-hover);
+      color: var(--text);
+    }
+
+    .wagon-pill-btn.is-active {
+      background-color: var(--accent-bg);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 700;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         transition-duration: 0.01ms !important;
@@ -638,6 +795,7 @@
             <option value="BALANCED" selected>Zrównoważona</option>
             <option value="MINIMAL_TRANSFERS">Najmniej przesiadek</option>
             <option value="MINIMAL_WALKING">Najkrótsze spacery</option>
+            <option value="MAX_PRIVACY">Więcej przestrzeni</option>
           </select>
         </div>
         <button type="button" onclick="runTextOptimization()" class="btn-primary-cta h-11 px-5 rounded-xl font-bold text-[14px]">
@@ -805,16 +963,18 @@
         </div>
 
         <!-- Segmented Profile Switcher -->
-        <div class="flex items-center gap-2">
-          <div id="profileSegmentedRow" class="seg-control text-[13px]">
+        <div class="flex items-center gap-2 max-w-full overflow-x-auto scrollbar-thin">
+          <div id="profileSegmentedRow" class="seg-control text-[13px] whitespace-nowrap">
             <button type="button" data-profile-btn="BALANCED" onclick="selectOptProfile('BALANCED')" class="px-3.5 py-1.5 rounded-lg font-semibold">Zrównoważona</button>
             <button type="button" data-profile-btn="MINIMAL_TRANSFERS" onclick="selectOptProfile('MINIMAL_TRANSFERS')" class="px-3.5 py-1.5 rounded-lg font-medium">Najmniej przesiadek</button>
             <button type="button" data-profile-btn="MINIMAL_WALKING" onclick="selectOptProfile('MINIMAL_WALKING')" class="px-3.5 py-1.5 rounded-lg font-medium">Najkrótsze spacery</button>
+            <button type="button" data-profile-btn="MAX_PRIVACY" onclick="selectOptProfile('MAX_PRIVACY')" class="px-3.5 py-1.5 rounded-lg font-medium">Więcej przestrzeni</button>
           </div>
           <select id="optProfile" onchange="recomputeCurrentWithFilters()" class="hidden">
             <option value="BALANCED" selected>Zrównoważona</option>
             <option value="MINIMAL_TRANSFERS">Najmniej przesiadek</option>
             <option value="MINIMAL_WALKING">Najkrótsze spacery</option>
+            <option value="MAX_PRIVACY">Więcej przestrzeni</option>
           </select>
         </div>
       </div>
@@ -822,52 +982,118 @@
       <div id="strategiesContainer" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
     </section>
 
-    <!-- Tablica Dostępności Miejsc (Wykres Gantta) -->
+    <!-- Tablica Dostępności Miejsc (Wykres Gantta + Podgląd wagonu) -->
     <section id="matrixSection" class="hidden rail-card rounded-[24px] p-5 sm:p-7 space-y-4">
       <div class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b rail-hairline">
         <div>
           <h2 class="section-title">Mapa dostępności miejsc w wagonach</h2>
-          <p class="text-[13px] mt-1" style="color: var(--muted);">Siatka foteli z podziałem na przedziały i kolejne odcinki trasy</p>
+          <p id="matrixSubtitle" class="text-[13px] mt-1" style="color: var(--muted);">Siatka foteli z podziałem na przedziały i kolejne odcinki trasy</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5 text-[13px]">
-          <select id="carriageFilter" onchange="renderMatrix()" class="rail-tonal rounded-xl px-3.5 h-10 font-medium focus:outline-none">
-            <option value="ALL">Wszystkie wagony</option>
-          </select>
-          <button id="toggleFilterSelectedBtn" type="button" onclick="toggleFilterSelected()" class="btn-primary-cta h-10 px-4 rounded-xl font-semibold">
-            Pokaż wszystkie wolne miejsca w pociągu
-          </button>
+          <div id="matrixViewSwitcher" class="seg-control text-[13px]">
+            <button type="button" data-matrix-view="gantt" onclick="switchMatrixView('gantt')" class="px-3.5 py-1.5 rounded-lg font-semibold is-active">Siatka odcinków</button>
+            <button type="button" data-matrix-view="wagon" onclick="switchMatrixView('wagon')" class="px-3.5 py-1.5 rounded-lg font-medium">Podgląd wagonu</button>
+          </div>
+
+          <div id="ganttControls" class="flex flex-wrap items-center gap-2.5">
+            <select id="carriageFilter" onchange="renderMatrix()" class="rail-tonal rounded-xl px-3.5 h-10 font-medium focus:outline-none">
+              <option value="ALL">Wszystkie wagony</option>
+            </select>
+            <button id="toggleFilterSelectedBtn" type="button" onclick="toggleFilterSelected()" class="btn-primary-cta h-10 px-4 rounded-xl font-semibold">
+              Pokaż wszystkie wolne miejsca w pociągu
+            </button>
+          </div>
         </div>
       </div>
 
-      <!-- Legenda + wskazówka przeciągania -->
-      <div class="flex flex-wrap items-center justify-between gap-4 text-[13px]" style="color: var(--muted);">
-        <div class="flex flex-wrap items-center gap-5">
-          <div class="flex items-center gap-2">
-            <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--accent-solid);"></span>
-            <span>Wybrany wariant</span>
+      <!-- Widok 1: Siatka odcinków (Gantt) -->
+      <div id="ganttViewPanel" class="space-y-4">
+        <!-- Legenda + wskazówka przeciągania -->
+        <div class="flex flex-wrap items-center justify-between gap-4 text-[13px]" style="color: var(--muted);">
+          <div class="flex flex-wrap items-center gap-5">
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--accent-solid);"></span>
+              <span>Wybrany wariant</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--emerald-bg); border: 1px solid var(--emerald);"></span>
+              <span>Wolne miejsce</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--amber-bg); border: 1px solid var(--amber);"></span>
+              <span>Specjalne / Błąd odczytu odcinka</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 rounded inline-block rail-tonal"></span>
+              <span>Zajęte</span>
+            </div>
           </div>
-          <div class="flex items-center gap-2">
-            <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--emerald-bg); border: 1px solid var(--emerald);"></span>
-            <span>Wolne miejsce</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--amber-bg); border: 1px solid var(--amber);"></span>
-            <span>Specjalne / Błąd odczytu odcinka</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="w-3.5 h-3.5 rounded inline-block rail-tonal"></span>
-            <span>Zajęte</span>
-          </div>
+          <span id="ganttDragHint" class="hidden text-[12px] font-medium" style="color: var(--muted);">
+            Przeciągnij tabelę myszką w bok lub użyj suwaka
+          </span>
         </div>
-        <span id="ganttDragHint" class="hidden text-[12px] font-medium" style="color: var(--muted);">
-          Przeciągnij tabelę myszką w bok lub użyj suwaka
-        </span>
+
+        <!-- Tabela miejsc -->
+        <div id="ganttScrollWrap" class="gantt-scroll overflow-x-auto rounded-2xl border rail-hairline" style="background-color: var(--canvas);">
+          <table id="ganttTable" class="w-full text-center border-collapse text-[13px] tabular-nums"></table>
+        </div>
       </div>
 
-      <!-- Tabela miejsc -->
-      <div id="ganttScrollWrap" class="gantt-scroll overflow-x-auto rounded-2xl border rail-hairline" style="background-color: var(--canvas);">
-        <table id="ganttTable" class="w-full text-center border-collapse text-[13px] tabular-nums"></table>
+      <!-- Widok 2: Podgląd wagonu (zawsze poziomy, interaktywny) -->
+      <div id="wagonViewPanel" class="hidden space-y-4">
+        <!-- Pasek wyboru wagonu w kolejności składu -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div id="wagonCarriageTabs" class="flex flex-wrap items-center gap-2"></div>
+          <div id="wagonMetaBadge" class="text-[12px] font-medium tabular-nums" style="color: var(--muted);"></div>
+        </div>
+
+        <!-- Oś czasu odcinków -->
+        <div class="space-y-1.5">
+          <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--muted);">Zakres widoku</div>
+          <div id="wagonSegmentTabs" class="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin"></div>
+        </div>
+
+        <!-- Legenda widoku wagonu -->
+        <div class="flex flex-wrap items-center justify-between gap-3 text-[12px]" style="color: var(--muted);">
+          <div class="flex flex-wrap items-center gap-4">
+            <div class="flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--accent-solid);"></span>
+              <span>Wybrane</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="relative w-3.5 h-3.5 rounded inline-block" style="background-color: var(--emerald-bg); border: 1.5px solid var(--emerald);">
+                <span class="absolute -top-1 -right-1 w-2 h-2 rounded-full" style="background-color: var(--emerald);"></span>
+              </span>
+              <span>Wolne + pusto obok</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--emerald-bg); border: 1px solid var(--emerald);"></span>
+              <span>Wolne</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded inline-block" style="background-color: var(--amber-bg); border: 1px dashed var(--amber);"></span>
+              <span>Częściowo wolne / Specjalne</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded inline-block rail-tonal"></span>
+              <span>Zajęte</span>
+            </div>
+          </div>
+          <span id="wagonDragHint" class="hidden text-[12px] font-medium" style="color: var(--muted);">
+            Przesuń schemat w bok
+          </span>
+        </div>
+
+        <!-- Poziomy kadłub wagonu -->
+        <div id="wagonCanvasWrap" class="gantt-scroll overflow-x-auto rounded-2xl border rail-hairline p-4 sm:p-5" style="background-color: var(--canvas);">
+          <div id="wagonCanvas" class="inline-block"></div>
+        </div>
+
+        <!-- Inspektor klikniętego fotela -->
+        <div id="wagonSeatInspector" class="rail-tonal rounded-2xl p-4 text-[13px]">
+          <span style="color: var(--muted);">Kliknij dowolny fotel na schemacie, aby sprawdzić status miejsca obok, obłożenie przedziału i dostępność odcinek po odcinku.</span>
+        </div>
       </div>
     </section>
 
@@ -2311,8 +2537,11 @@
               </div>`;
           } else {
             const transferText = step.transfer_instruction || step.transfer_Instruction || '';
-            const stepTagsHtml = (step.seat_tags && step.seat_tags.length)
-              ? `<div class="mt-1 flex flex-wrap gap-1">${renderSeatTagsBadges(step.seat_tags)}</div>`
+            const privacyBadgeHtml = step.privacy_label
+              ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold" style="background-color: var(--card); border: 1px solid var(--emerald); color: var(--emerald);">${escapeHtml(step.privacy_label)}</span>`
+              : '';
+            const stepTagsHtml = ((step.seat_tags && step.seat_tags.length) || privacyBadgeHtml)
+              ? `<div class="mt-1 flex flex-wrap gap-1">${privacyBadgeHtml}${renderSeatTagsBadges(step.seat_tags || [])}</div>`
               : '';
             stepsHtml += `
               <div class="text-xs flex items-start gap-2 p-2.5 rounded-xl my-1" style="background-color: var(--emerald-bg); color: var(--text);">
@@ -2524,6 +2753,477 @@
 
       table.innerHTML = headerHtml + bodyHtml;
       requestAnimationFrame(updateGanttDragHint);
+      if (activeMatrixView === 'wagon') {
+        renderWagonView();
+      }
+    }
+
+    let activeMatrixView = 'gantt'; // 'gantt' | 'wagon'
+    let selectedWagonCarriage = null;
+    let selectedWagonSegIdx = 'ALL'; // 'ALL' | number
+    let inspectedWagonSeatUid = null;
+    let wagonDragBound = false;
+
+    function switchMatrixView(viewMode) {
+      activeMatrixView = (viewMode === 'wagon') ? 'wagon' : 'gantt';
+      document.querySelectorAll('#matrixViewSwitcher [data-matrix-view]').forEach(btn => {
+        const isActive = btn.getAttribute('data-matrix-view') === activeMatrixView;
+        btn.classList.toggle('is-active', isActive);
+        btn.classList.toggle('font-semibold', isActive);
+        btn.classList.toggle('font-medium', !isActive);
+        btn.style.backgroundColor = isActive ? 'var(--card)' : 'transparent';
+        btn.style.color = isActive ? 'var(--text)' : 'var(--muted)';
+        btn.style.boxShadow = isActive ? '0 1px 2px rgba(0, 0, 0, 0.14)' : 'none';
+      });
+      const ganttPanel = document.getElementById('ganttViewPanel');
+      const ganttControls = document.getElementById('ganttControls');
+      const wagonPanel = document.getElementById('wagonViewPanel');
+      const subtitle = document.getElementById('matrixSubtitle');
+      if (ganttPanel) ganttPanel.classList.toggle('hidden', activeMatrixView !== 'gantt');
+      if (ganttControls) ganttControls.classList.toggle('hidden', activeMatrixView !== 'gantt');
+      if (wagonPanel) wagonPanel.classList.toggle('hidden', activeMatrixView !== 'wagon');
+      if (subtitle) {
+        subtitle.textContent = activeMatrixView === 'wagon'
+          ? 'Przestrzenny rozkład foteli w wagonie, puste przedziały i status miejsc obok'
+          : 'Siatka foteli z podziałem na przedziały i kolejne odcinki trasy';
+      }
+      if (activeMatrixView === 'wagon') {
+        renderWagonView();
+      } else {
+        requestAnimationFrame(updateGanttDragHint);
+      }
+    }
+
+    function selectWagonCarriage(carriageNo) {
+      selectedWagonCarriage = String(carriageNo);
+      inspectedWagonSeatUid = null;
+      renderWagonView();
+    }
+
+    function selectWagonSegment(segVal) {
+      selectedWagonSegIdx = segVal === 'ALL' ? 'ALL' : Number(segVal);
+      renderWagonView();
+    }
+
+    function inspectWagonSeat(seatUid) {
+      inspectedWagonSeatUid = (inspectedWagonSeatUid === seatUid) ? null : seatUid;
+      renderWagonView();
+    }
+
+    function updateWagonDragHint() {
+      const wrap = document.getElementById('wagonCanvasWrap');
+      const hint = document.getElementById('wagonDragHint');
+      if (!wrap || !hint) return;
+      const hasOverflow = (wrap.scrollWidth - wrap.clientWidth) > 4;
+      hint.classList.toggle('hidden', !hasOverflow);
+    }
+
+    function initWagonDragScroll() {
+      if (wagonDragBound) return;
+      const wrap = document.getElementById('wagonCanvasWrap');
+      if (!wrap) return;
+      wagonDragBound = true;
+
+      let isDown = false;
+      let startX = 0;
+      let startScrollLeft = 0;
+
+      wrap.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target.closest('button, a, input, select')) return;
+        if (wrap.scrollWidth <= wrap.clientWidth + 4) return;
+        isDown = true;
+        startX = e.clientX;
+        startScrollLeft = wrap.scrollLeft;
+        wrap.classList.add('is-dragging');
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDown) return;
+        e.preventDefault();
+        wrap.scrollLeft = startScrollLeft - (e.clientX - startX);
+      });
+
+      const stopDrag = () => {
+        if (!isDown) return;
+        isDown = false;
+        wrap.classList.remove('is-dragging');
+      };
+
+      window.addEventListener('mouseup', stopDrag);
+      window.addEventListener('blur', stopDrag);
+    }
+
+    function _getWagonOrderedCarriages(data) {
+      const layouts = (data && data.wagon_layouts) ? data.wagon_layouts : {};
+      const order = [];
+      if (Array.isArray(data && data.carriage_order)) {
+        data.carriage_order.forEach(c => {
+          const k = String(c);
+          if (layouts[k] && !order.includes(k)) order.push(k);
+        });
+      }
+      Object.keys(layouts)
+        .sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0))
+        .forEach(k => {
+          if (!order.includes(k)) order.push(k);
+        });
+      return order;
+    }
+
+    function _isSeatFreeForWagonScope(availVec, segIdx, totalSegs) {
+      if (!Array.isArray(availVec) || totalSegs <= 0) return 'occupied';
+      if (segIdx === 'ALL') {
+        let freeCnt = 0;
+        for (let i = 0; i < totalSegs; i++) {
+          if (availVec[i] === 1) freeCnt++;
+        }
+        if (freeCnt === totalSegs) return 'full';
+        if (freeCnt > 0) return 'partial';
+        return 'occupied';
+      }
+      return availVec[segIdx] === 1 ? 'full' : 'occupied';
+    }
+
+    function _areNeighborsFreeForWagonScope(cKey, seatEntry, availByUid, segIdx, totalSegs) {
+      const nbrs = Array.isArray(seatEntry.neighbors) ? seatEntry.neighbors : [];
+      if (!nbrs.length) return false;
+      return nbrs.every(nNo => {
+        const nVec = availByUid[`${cKey}_${nNo}`];
+        return _isSeatFreeForWagonScope(nVec, segIdx, totalSegs) === 'full';
+      });
+    }
+
+    function renderWagonView() {
+      if (!currentAnalysisData) return;
+      const data = currentAnalysisData;
+      const segments = Array.isArray(data.segments) ? data.segments : [];
+      const totalSegs = segments.length;
+      const layouts = data.wagon_layouts || {};
+      const carriageTabsEl = document.getElementById('wagonCarriageTabs');
+      const segmentTabsEl = document.getElementById('wagonSegmentTabs');
+      const metaBadgeEl = document.getElementById('wagonMetaBadge');
+      const canvasEl = document.getElementById('wagonCanvas');
+      const inspectorEl = document.getElementById('wagonSeatInspector');
+      if (!carriageTabsEl || !segmentTabsEl || !canvasEl) return;
+
+      const orderedCarriages = _getWagonOrderedCarriages(data);
+      if (!orderedCarriages.length) {
+        carriageTabsEl.innerHTML = '';
+        segmentTabsEl.innerHTML = '';
+        canvasEl.innerHTML = '<div class="py-8 px-4 text-center text-[13px]" style="color: var(--muted);">Brak danych układu wagonów dla tego skanu.</div>';
+        return;
+      }
+
+      // Build lookup maps from seat_matrix and active strategy
+      const availByUid = {};
+      const tagsByUid = {};
+      (data.seat_matrix || []).forEach(s => {
+        availByUid[s.seat_uid] = s.availability || [];
+        tagsByUid[s.seat_uid] = s.seat_tags || [];
+      });
+
+      const activeStrategy = (data.strategies || [])[selectedStrategyIndex];
+      const selectedSeatSegs = {}; // uid -> Set(segIdx)
+      const strategyCarriages = [];
+      if (activeStrategy && Array.isArray(activeStrategy.steps)) {
+        activeStrategy.steps.forEach(step => {
+          if (!step.is_standing) {
+            const cStr = String(step.carriage_no);
+            if (!strategyCarriages.includes(cStr)) strategyCarriages.push(cStr);
+            if (!selectedSeatSegs[step.seat_uid]) selectedSeatSegs[step.seat_uid] = new Set();
+            for (let i = step.from_station_idx; i < step.to_station_idx; i++) {
+              selectedSeatSegs[step.seat_uid].add(i);
+            }
+          }
+        });
+      }
+
+      // Default to first carriage used by active strategy, or first carriage in train order
+      if (!selectedWagonCarriage || !layouts[selectedWagonCarriage]) {
+        selectedWagonCarriage = strategyCarriages.find(c => layouts[c]) || orderedCarriages[0];
+      }
+      if (selectedWagonSegIdx !== 'ALL' && (selectedWagonSegIdx < 0 || selectedWagonSegIdx >= totalSegs)) {
+        selectedWagonSegIdx = 'ALL';
+      }
+
+      // Render carriage tabs in real train order
+      carriageTabsEl.innerHTML = orderedCarriages.map(cKey => {
+        const lay = layouts[cKey];
+        const seats = Array.isArray(lay.seats) ? lay.seats : [];
+        let freeCount = 0;
+        const compAllFree = {};
+        seats.forEach(st => {
+          const uid = `${cKey}_${st.seat_no}`;
+          const state = _isSeatFreeForWagonScope(availByUid[uid], selectedWagonSegIdx, totalSegs);
+          if (state === 'full') freeCount++;
+          if (lay.layout_type === 'compartment' && st.compartment != null) {
+            if (compAllFree[st.compartment] === undefined) compAllFree[st.compartment] = { total: 0, free: 0 };
+            compAllFree[st.compartment].total++;
+            if (state === 'full') compAllFree[st.compartment].free++;
+          }
+        });
+        const hasEmptyComp = Object.values(compAllFree).some(c => c.total >= 2 && c.free === c.total);
+        const isActive = cKey === selectedWagonCarriage;
+        const isInStrat = strategyCarriages.includes(cKey);
+        const emptyDot = hasEmptyComp
+          ? '<span class="w-2 h-2 rounded-full inline-block" style="background-color: var(--emerald);" title="W tym wagonie jest pusty przedział"></span>'
+          : '';
+        const stratMarker = isInStrat
+          ? '<span class="w-2 h-2 rounded-full inline-block" style="background-color: var(--accent-solid);" title="Wagon w wybranym wariancie"></span>'
+          : '';
+        return `<button type="button" onclick="selectWagonCarriage('${escapeHtml(cKey)}')" class="wagon-pill-btn ${isActive ? 'is-active' : ''} px-3.5 py-2 rounded-xl text-[13px] inline-flex items-center gap-2 tabular-nums">
+          ${stratMarker}
+          <span>Wagon ${escapeHtml(cKey)}</span>
+          <span class="text-[11px] opacity-80">(${freeCount})</span>
+          ${emptyDot}
+        </button>`;
+      }).join('');
+
+      // Render segment timeline pills
+      const segButtons = [
+        `<button type="button" onclick="selectWagonSegment('ALL')" class="wagon-pill-btn ${selectedWagonSegIdx === 'ALL' ? 'is-active' : ''} px-3 py-1.5 rounded-xl text-[12px] whitespace-nowrap shrink-0">Cała trasa</button>`
+      ];
+      segments.forEach((seg, idx) => {
+        const isActive = selectedWagonSegIdx === idx;
+        const timeStr = seg.departure_time ? ` · ${escapeHtml(seg.departure_time)}` : '';
+        segButtons.push(
+          `<button type="button" onclick="selectWagonSegment(${idx})" class="wagon-pill-btn ${isActive ? 'is-active' : ''} px-3 py-1.5 rounded-xl text-[12px] whitespace-nowrap shrink-0 tabular-nums">${escapeHtml(seg.from_station)} &rarr; ${escapeHtml(seg.to_station)}${timeStr}</button>`
+        );
+      });
+      segmentTabsEl.innerHTML = segButtons.join('');
+
+      // Render active carriage horizontal canvas
+      const layout = layouts[selectedWagonCarriage];
+      const seats = Array.isArray(layout.seats) ? layout.seats : [];
+      const isCompartment = layout.layout_type !== 'open';
+      if (metaBadgeEl) {
+        const typeLabel = isCompartment ? 'Wagon przedziałowy' : 'Wagon bezprzedziałowy';
+        const srcLabel = layout.source === 'grm_svg' ? 'geometria ze schematu e-IC' : 'układ poglądowy';
+        metaBadgeEl.textContent = `Wagon ${selectedWagonCarriage} · ${typeLabel} (${srcLabel})`;
+      }
+
+      if (!seats.length) {
+        canvasEl.innerHTML = '<div class="py-8 px-4 text-center text-[13px]" style="color: var(--muted);">Brak foteli do wyświetlenia w tym wagonie.</div>';
+        return;
+      }
+
+      // Normalize coordinates into a crisp, readable horizontal hull
+      const SEAT_W = 38;
+      const SEAT_H = 32;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      seats.forEach(s => {
+        if (s.x < minX) minX = s.x;
+        if (s.x > maxX) maxX = s.x;
+        if (s.y < minY) minY = s.y;
+        if (s.y > maxY) maxY = s.y;
+      });
+      const rawSpanX = Math.max(1, maxX - minX);
+      const rawSpanY = Math.max(1, maxY - minY);
+
+      // Compute nearest-neighbor spacing in raw coords to pick a comfortable scale factor
+      let minRawDx = Infinity;
+      let minRawDy = Infinity;
+      for (let i = 0; i < seats.length; i++) {
+        for (let j = i + 1; j < seats.length; j++) {
+          const dx = Math.abs(seats[i].x - seats[j].x);
+          const dy = Math.abs(seats[i].y - seats[j].y);
+          if (dx > 1.5 && dy < 10 && dx < minRawDx) minRawDx = dx;
+          if (dy > 1.5 && dx < 10 && dy < minRawDy) minRawDy = dy;
+        }
+      }
+      const targetStepX = 48;
+      const targetStepY = 40;
+      const scaleX = Number.isFinite(minRawDx) ? Math.min(2.4, Math.max(0.75, targetStepX / minRawDx)) : 1.0;
+      const scaleY = Number.isFinite(minRawDy) ? Math.min(2.4, Math.max(0.75, targetStepY / minRawDy)) : 1.0;
+
+      const padLeft = 36;
+      const padRight = 36;
+      const padTop = isCompartment ? 36 : 26;
+      const padBottom = isCompartment ? 44 : 28;
+
+      const mappedSeats = seats.map(s => ({
+        ...s,
+        px: Math.round(padLeft + (s.x - minX) * scaleX),
+        py: Math.round(padTop + (s.y - minY) * scaleY),
+      }));
+
+      const hullW = Math.max(220, Math.round(padLeft + rawSpanX * scaleX + SEAT_W + padRight));
+      const hullH = Math.max(180, Math.round(padTop + rawSpanY * scaleY + SEAT_H + padBottom));
+
+      // Compartment frames (for compartment carriages)
+      let compBoxesHtml = '';
+      const compStats = {};
+      if (isCompartment) {
+        const byComp = {};
+        mappedSeats.forEach(s => {
+          if (s.compartment == null) return;
+          if (!byComp[s.compartment]) byComp[s.compartment] = [];
+          byComp[s.compartment].push(s);
+        });
+        Object.keys(byComp).forEach(compKey => {
+          const group = byComp[compKey];
+          if (group.length < 2) return;
+          let gx1 = Infinity, gy1 = Infinity, gx2 = -Infinity, gy2 = -Infinity;
+          let fullFreeCnt = 0;
+          group.forEach(s => {
+            if (s.px < gx1) gx1 = s.px;
+            if (s.py < gy1) gy1 = s.py;
+            if (s.px + SEAT_W > gx2) gx2 = s.px + SEAT_W;
+            if (s.py + SEAT_H > gy2) gy2 = s.py + SEAT_H;
+            const uid = `${selectedWagonCarriage}_${s.seat_no}`;
+            if (_isSeatFreeForWagonScope(availByUid[uid], selectedWagonSegIdx, totalSegs) === 'full') {
+              fullFreeCnt++;
+            }
+          });
+          const isEmpty = fullFreeCnt === group.length;
+          compStats[compKey] = { total: group.length, free: fullFreeCnt, isEmpty };
+          const bx = gx1 - 8;
+          const by = gy1 - 20;
+          const bw = (gx2 - gx1) + 16;
+          const bh = (gy2 - gy1) + 28;
+          const emptyBadge = isEmpty ? '<span>Pusty</span>' : `<span>${fullFreeCnt}/${group.length}</span>`;
+          compBoxesHtml += `<div class="wagon-comp-box ${isEmpty ? 'is-empty' : ''}" style="left:${bx}px;top:${by}px;width:${bw}px;height:${bh}px;">
+            <div class="wagon-comp-label"><span>P.${escapeHtml(compKey)}</span>${emptyBadge}</div>
+          </div>`;
+        });
+      }
+
+      // Seats HTML
+      let seatsHtml = '';
+      mappedSeats.forEach(s => {
+        const uid = `${selectedWagonCarriage}_${s.seat_no}`;
+        const availVec = availByUid[uid];
+        const mergedTags = (tagsByUid[uid] && tagsByUid[uid].length) ? tagsByUid[uid] : (s.tags || []);
+        const isSpecial = mergedTags.some(t => RESTRICTED_SEAT_TAGS.has(t));
+        const freeState = _isSeatFreeForWagonScope(availVec, selectedWagonSegIdx, totalSegs);
+        const selSegs = selectedSeatSegs[uid];
+        const isSelected = selSegs && (
+          selectedWagonSegIdx === 'ALL' ? selSegs.size > 0 : selSegs.has(selectedWagonSegIdx)
+        );
+        const isSolo = freeState === 'full' && _areNeighborsFreeForWagonScope(selectedWagonCarriage, s, availByUid, selectedWagonSegIdx, totalSegs);
+        const isInspected = inspectedWagonSeatUid === uid;
+
+        let cls = 'is-occupied';
+        let titleParts = [`Wagon ${selectedWagonCarriage}, m. ${s.seat_no}`];
+        if (s.compartment != null && isCompartment) titleParts.push(`Przedział ${s.compartment}`);
+        if (isSelected) {
+          cls = 'is-selected';
+          titleParts.push('Wybrane w aktywnym wariancie');
+        } else if (freeState === 'full' && isSpecial) {
+          cls = 'is-special';
+          titleParts.push('Wolne (miejsce specjalne)');
+        } else if (freeState === 'full' && isSolo) {
+          cls = 'is-solo';
+          titleParts.push('Wolne + wolne miejsce obok');
+        } else if (freeState === 'full') {
+          cls = 'is-free';
+          titleParts.push('Wolne');
+        } else if (freeState === 'partial') {
+          cls = 'is-partial';
+          titleParts.push('Wolne na części odcinków');
+        } else {
+          titleParts.push('Zajęte');
+        }
+
+        const soloDot = (isSolo && !isSelected) ? '<span class="wagon-seat-solo-dot"></span>' : '';
+        seatsHtml += `<button type="button" onclick="inspectWagonSeat('${escapeHtml(uid)}')" class="wagon-seat-btn ${cls} ${isInspected ? 'is-inspected' : ''}" style="left:${s.px}px;top:${s.py}px;" title="${escapeHtml(titleParts.join(' · '))}">
+          <span>${escapeHtml(s.seat_no)}</span>${soloDot}
+        </button>`;
+      });
+
+      const corridorHtml = isCompartment
+        ? `<div class="wagon-corridor-band" style="bottom: 10px;">Korytarz</div>`
+        : '';
+
+      canvasEl.innerHTML = `<div class="wagon-hull" style="width:${hullW}px;height:${hullH}px;">
+        ${compBoxesHtml}
+        ${seatsHtml}
+        ${corridorHtml}
+      </div>`;
+
+      // Render Seat Inspector
+      if (inspectorEl) {
+        renderWagonSeatInspector(inspectorEl, selectedWagonCarriage, layout, availByUid, tagsByUid, segments, compStats);
+      }
+      requestAnimationFrame(updateWagonDragHint);
+    }
+
+    function renderWagonSeatInspector(el, cKey, layout, availByUid, tagsByUid, segments, compStats) {
+      if (!inspectedWagonSeatUid) {
+        el.innerHTML = '<span style="color: var(--muted);">Kliknij dowolny fotel na schemacie, aby sprawdzić status miejsca obok, obłożenie przedziału i dostępność odcinek po odcinku.</span>';
+        return;
+      }
+      const seatNo = inspectedWagonSeatUid.split('_').slice(1).join('_');
+      const seatEntry = (layout.seats || []).find(s => String(s.seat_no) === seatNo);
+      if (!seatEntry) {
+        el.innerHTML = '<span style="color: var(--muted);">Kliknij dowolny fotel na schemacie, aby zobaczyć szczegóły.</span>';
+        return;
+      }
+
+      const uid = `${cKey}_${seatEntry.seat_no}`;
+      const availVec = availByUid[uid] || [];
+      const totalSegs = segments.length;
+      const mergedTags = (tagsByUid[uid] && tagsByUid[uid].length) ? tagsByUid[uid] : (seatEntry.tags || []);
+      const tagsHtml = mergedTags.length ? renderSeatTagsBadges(mergedTags) : '<span class="text-[11px]" style="color: var(--muted);">Standardowe</span>';
+
+      // Neighbor summary
+      const nbrs = Array.isArray(seatEntry.neighbors) ? seatEntry.neighbors : [];
+      let neighborSummaryHtml = '<span style="color: var(--muted);">Brak danych o miejscu obok</span>';
+      if (nbrs.length) {
+        const nbrLabels = nbrs.map(n => `m. ${escapeHtml(n)}`).join(', ');
+        let freeNbrSegs = 0;
+        const busySegNames = [];
+        segments.forEach((seg, idx) => {
+          const allFree = nbrs.every(n => (availByUid[`${cKey}_${n}`] || [])[idx] === 1);
+          if (allFree) freeNbrSegs++;
+          else busySegNames.push(`${seg.from_station} -> ${seg.to_station}`);
+        });
+        if (freeNbrSegs === totalSegs && totalSegs > 0) {
+          neighborSummaryHtml = `<span class="font-semibold" style="color: var(--emerald);">Miejsce obok (${nbrLabels}) wolne na całej trasie (${freeNbrSegs}/${totalSegs})</span>`;
+        } else if (freeNbrSegs > 0) {
+          neighborSummaryHtml = `<span class="font-semibold" style="color: var(--amber);">Miejsce obok (${nbrLabels}) wolne na ${freeNbrSegs}/${totalSegs} odc.</span> <span class="text-[12px]" style="color: var(--muted);">(zajęte: ${escapeHtml(busySegNames.slice(0, 2).join(', '))}${busySegNames.length > 2 ? '...' : ''})</span>`;
+        } else {
+          neighborSummaryHtml = `<span style="color: var(--muted);">Miejsce obok (${nbrLabels}) zajęte na całej trasie</span>`;
+        }
+      }
+
+      // Compartment summary
+      let compSummaryHtml = '';
+      if (layout.layout_type !== 'open' && seatEntry.compartment != null) {
+        const cs = compStats[String(seatEntry.compartment)];
+        if (cs) {
+          const compTone = cs.isEmpty ? 'var(--emerald)' : 'var(--text)';
+          const compExtra = cs.isEmpty ? ' — pusty przedział' : '';
+          compSummaryHtml = `<div class="text-[12px] tabular-nums" style="color: ${compTone};">Przedział ${escapeHtml(seatEntry.compartment)}: <strong>${cs.free}/${cs.total}</strong> wolnych${compExtra}</div>`;
+        }
+      }
+
+      // Per-segment pills (clicking switches the wagon timeline to that segment)
+      const segPillsHtml = segments.map((seg, idx) => {
+        const isFree = availVec[idx] === 1;
+        const bg = isFree ? 'var(--emerald-bg)' : 'var(--card)';
+        const col = isFree ? 'var(--emerald)' : 'var(--muted)';
+        const brd = isFree ? 'var(--emerald)' : 'var(--hairline)';
+        const statusTxt = isFree ? 'Wolne' : 'Zajęte';
+        return `<button type="button" onclick="selectWagonSegment(${idx})" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors" style="background-color:${bg};color:${col};border:1px solid ${brd};">
+          ${escapeHtml(seg.from_station)} &rarr; ${escapeHtml(seg.to_station)}: ${statusTxt}
+        </button>`;
+      }).join('');
+
+      el.innerHTML = `
+        <div class="space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span class="font-display font-bold text-[15px] tabular-nums">Wagon ${escapeHtml(cKey)} · Miejsce ${escapeHtml(seatEntry.seat_no)}</span>
+              <div class="flex flex-wrap items-center gap-1">${tagsHtml}</div>
+            </div>
+            ${compSummaryHtml}
+          </div>
+          <div class="text-[12px]">${neighborSummaryHtml}</div>
+          <div class="flex flex-wrap items-center gap-1.5">${segPillsHtml}</div>
+        </div>
+      `;
     }
 
     let ganttDragBound = false;
@@ -3183,13 +3883,18 @@ W6 m14/m16`;
       initCalendar();
       updateSeatFiltersUi();
       initGanttDragScroll();
+      initWagonDragScroll();
+      switchMatrixView('gantt');
       renderRecentScans();
       checkMaintenanceWindow();
       setInterval(() => {
         checkMaintenanceWindow();
         renderRecentScans();
       }, 30000);
-      window.addEventListener('resize', () => requestAnimationFrame(updateGanttDragHint));
+      window.addEventListener('resize', () => {
+        requestAnimationFrame(updateGanttDragHint);
+        requestAnimationFrame(updateWagonDragHint);
+      });
     });
   </script>
 </body>

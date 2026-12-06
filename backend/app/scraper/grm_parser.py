@@ -305,6 +305,576 @@ def parse_grm_wagon_svg(svg_xml: str, ticket_class: int = TARGET_CLASS) -> List[
     return seats
 
 
+_TRANSFORM_TRANSLATE_RE = re.compile(
+    r"translate\(\s*(-?\d+(?:\.\d+)?)(?:[\s,]+(-?\d+(?:\.\d+)?))?\s*\)",
+    re.IGNORECASE,
+)
+_TRANSFORM_MATRIX_RE = re.compile(
+    r"matrix\(\s*(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)[\s,]+"
+    r"(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)\s*\)",
+    re.IGNORECASE,
+)
+_PATH_MOVE_RE = re.compile(r"[Mm]\s*(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)")
+
+
+def _safe_float(val: Any) -> Optional[float]:
+    if val is None:
+        return None
+    s = str(val).strip().replace("px", "").replace(",", ".")
+    if not s:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def _parse_transform_offset(transform: str) -> Tuple[float, float]:
+    if not transform:
+        return 0.0, 0.0
+    tx, ty = 0.0, 0.0
+    for m in _TRANSFORM_TRANSLATE_RE.finditer(transform):
+        tx += float(m.group(1))
+        if m.group(2) is not None:
+            ty += float(m.group(2))
+    for m in _TRANSFORM_MATRIX_RE.finditer(transform):
+        tx += float(m.group(5))
+        ty += float(m.group(6))
+    return tx, ty
+
+
+def _seat_compartment_from_no(seat_no: str) -> Optional[int]:
+    if not seat_no or not seat_no.isdigit():
+        return None
+    n = int(seat_no)
+    return n // 10 if n >= 10 else 1
+
+
+def _pkp_compartment_neighbors(seat_no: str, compartment_seats: List[str]) -> List[str]:
+    """
+    Deterministic fallback neighbor mapping for standard PKP 6/8-seat compartments when SVG coords are missing.
+    Standard 6-seat compartment: window (1,2), middle (5,6), aisle (3,4).
+    """
+    if not seat_no.isdigit():
+        return []
+    comp_set = set(compartment_seats)
+    unit = int(seat_no) % 10
+    base = (int(seat_no) // 10) * 10
+    pair_map = {
+        1: [5],
+        2: [6],
+        3: [5],
+        4: [6],
+        5: [1, 3],
+        6: [2, 4],
+        7: [3],
+        8: [4],
+    }
+    candidates = [str(base + u) for u in pair_map.get(unit, []) if str(base + u) in comp_set and str(base + u) != seat_no]
+    if candidates:
+        return candidates[:2]
+    # Generic fallback: numerically closest seat in the same compartment
+    others = [s for s in compartment_seats if s != seat_no and s.isdigit()]
+    if not others:
+        return []
+    others.sort(key=lambda s: abs(int(s) - int(seat_no)))
+    return others[:1]
+
+
+def _compute_geometric_neighbors(
+    seats_data: List[Dict[str, Any]],
+    layout_type: str,
+) -> None:
+    """
+    Populates `neighbors` (list of adjacent seat_no strings) in-place for each seat entry.
+    Uses extracted (x, y) geometry when available, with deterministic PKP compartment fallback.
+    """
+    if not seats_data:
+        return
+
+    coords_valid = any(
+        abs(s["x"] - seats_data[0]["x"]) > 1e-3 or abs(s["y"] - seats_data[0]["y"]) > 1e-3
+        for s in seats_data[1:]
+    )
+
+    by_comp: Dict[Optional[int], List[str]] = {}
+    for s in seats_data:
+        by_comp.setdefault(s.get("compartment"), []).append(s["seat_no"])
+
+    if not coords_valid:
+        for s in seats_data:
+            s["neighbors"] = _pkp_compartment_neighbors(s["seat_no"], by_comp.get(s.get("compartment"), []))
+        return
+
+    # Compute characteristic nearest-neighbor distance d_min across the wagon
+    nn_dists: List[float] = []
+    for i, a in enumerate(seats_data):
+        best = float("inf")
+        for j, b in enumerate(seats_data):
+            if i == j:
+                continue
+            d = ((a["x"] - b["x"]) ** 2 + (a["y"] - b["y"]) ** 2) ** 0.5
+            if d > 1e-3 and d < best:
+                best = d
+        if best < float("inf"):
+            nn_dists.append(best)
+
+    if not nn_dists:
+        for s in seats_data:
+            s["neighbors"] = []
+        return
+
+    nn_dists.sort()
+    d_min = nn_dists[len(nn_dists) // 2]
+    max_adj_dist = d_min * 1.55
+
+    for i, a in enumerate(seats_data):
+        candidates: List[Tuple[float, str]] = []
+        for j, b in enumerate(seats_data):
+            if i == j:
+                continue
+            dx = abs(a["x"] - b["x"])
+            dy = abs(a["y"] - b["y"])
+            dist = (dx * dx + dy * dy) ** 0.5
+            if dist > max_adj_dist or dist <= 1e-3:
+                continue
+            if layout_type == "compartment":
+                # Stay strictly inside the same compartment and same bench (side-by-side along short axis)
+                if a.get("compartment") is not None and a.get("compartment") != b.get("compartment"):
+                    continue
+                if dx <= d_min * 0.55 and dy <= max_adj_dist:
+                    candidates.append((dist, b["seat_no"]))
+            else:
+                # Open-saloon: prefer immediate side-by-side seat (small dx, ~d_min dy) without crossing the aisle
+                if dx <= d_min * 0.55 and dy <= max_adj_dist:
+                    candidates.append((dist, b["seat_no"]))
+
+        candidates.sort(key=lambda item: (item[0], int(item[1]) if item[1].isdigit() else 999))
+        a["neighbors"] = [seat_no for _, seat_no in candidates[:2]]
+
+
+def _extract_tags_from_combined(combined: str, icon_code: str, carriage_code: str) -> List[str]:
+    tags: List[str] = []
+
+    def add_u(t: str) -> None:
+        if t not in tags:
+            tags.append(t)
+
+    is_wheelchair = is_prm_wheelchair_label(combined) or icon_code in ("6", "S6") or carriage_code == "6"
+    if is_wheelchair:
+        add_u(TAG_WHEELCHAIR)
+    elif any(k in combined for k in ("niepełnosprawn", "niepelnosprawn", "ograniczon")):
+        add_u(TAG_PRM_ASSIST)
+    if "rower" in combined or icon_code == "S1" or carriage_code == "24":
+        add_u(TAG_BIKE)
+    if any(k in combined for k in ("w ciąży", "w ciazy", "ciężarn", "ciezarn")):
+        add_u(TAG_PREGNANT)
+    if any(k in combined for k in ("z dzieckiem", "matk", "rodzin")):
+        add_u(TAG_CHILD)
+    if any(k in combined for k in ("starsz", "senior")):
+        add_u(TAG_ELDERLY)
+    if "strefa ciszy" in combined or "ciszy" in combined:
+        add_u(TAG_QUIET)
+    if "okno" in combined:
+        add_u(TAG_WINDOW)
+    if "korytarz" in combined:
+        add_u(TAG_AISLE)
+    if "stolik" in combined:
+        add_u(TAG_TABLE)
+    return tags
+
+
+def parse_grm_wagon_layout(
+    svg_xml: str,
+    ticket_class: int = TARGET_CLASS,
+    carriage_no: Optional[int] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Extracts full spatial geometry (ALL seats in target class: both free and occupied)
+    from a GRM wagon SVG XML payload without copying raw PKP artwork.
+    Returns:
+      {
+        "carriage_no": int | None,
+        "source": "grm_svg",
+        "layout_type": "compartment" | "open",
+        "view_box": {"min_x": float, "min_y": float, "width": float, "height": float},
+        "seats": [
+          {
+            "seat_no": str,
+            "x": float,
+            "y": float,
+            "compartment": int | None,
+            "tags": List[str],
+            "neighbors": List[str],
+          },
+          ...
+        ],
+      }
+    """
+    if not svg_xml or not svg_xml.strip():
+        return None
+
+    is_class1 = int(ticket_class) == 1
+
+    def should_skip_class(aria_l: str, d_class_l: str) -> bool:
+        if is_class1:
+            return (
+                "second class" in d_class_l
+                or (("klasa 2" in aria_l or "kl. 2" in aria_l) and "klasa 1" not in aria_l and "kl. 1" not in aria_l)
+            )
+        return (
+            "first class" in d_class_l
+            or (("klasa 1" in aria_l or "kl. 1" in aria_l) and "klasa 2" not in aria_l and "kl. 2" not in aria_l)
+        )
+
+    seats_by_no: Dict[str, Dict[str, Any]] = {}
+    vb_min_x, vb_min_y, vb_w, vb_h = 0.0, 0.0, 0.0, 0.0
+
+    def _parse_viewbox(vb_str: str, w_attr: Any, h_attr: Any) -> Tuple[float, float, float, float]:
+        if vb_str:
+            parts = [p for p in re.split(r"[\s,]+", vb_str.strip()) if p]
+            if len(parts) == 4:
+                vals = [_safe_float(p) for p in parts]
+                if all(v is not None for v in vals):
+                    return float(vals[0]), float(vals[1]), float(vals[2]), float(vals[3])  # type: ignore[arg-type]
+        wf = _safe_float(w_attr) or 0.0
+        hf = _safe_float(h_attr) or 0.0
+        return 0.0, 0.0, wf, hf
+
+    def _register_seat(
+        aria: str,
+        d_class: str,
+        text_num: str,
+        extra_texts: List[str],
+        icon_code: str,
+        carriage_code: str,
+        xy: Optional[Tuple[float, float]],
+    ) -> None:
+        aria_l = (aria or "").lower()
+        d_class_l = (d_class or "").lower()
+        if should_skip_class(aria_l, d_class_l):
+            return
+
+        # Must look like a seat element (aria-label mentions miejsce/seat/wolne/zajęte or data-class present)
+        has_seat_marker = any(
+            k in aria_l for k in ("miejsce", "wolne", "zajęte", "zajete", "niedostępne", "niedostepne", "seat")
+        ) or bool(d_class_l)
+        if not has_seat_marker:
+            return
+
+        num = (text_num or "").strip()
+        if not num or not num.isdigit():
+            m = re.search(r"miejsce\s+(\d+)", aria, re.IGNORECASE)
+            if m:
+                num = m.group(1)
+        if not num or not num.isdigit():
+            return
+
+        combined = " | ".join([aria_l] + [t.lower() for t in extra_texts if t])
+        tags = _extract_tags_from_combined(combined, icon_code, carriage_code)
+        x_val = round(xy[0], 2) if xy else 0.0
+        y_val = round(xy[1], 2) if xy else 0.0
+
+        existing = seats_by_no.get(num)
+        if existing is None:
+            seats_by_no[num] = {
+                "seat_no": num,
+                "x": x_val,
+                "y": y_val,
+                "compartment": _seat_compartment_from_no(num),
+                "tags": tags,
+                "neighbors": [],
+            }
+        else:
+            for t in tags:
+                if t not in existing["tags"]:
+                    existing["tags"].append(t)
+            if existing["x"] == 0.0 and existing["y"] == 0.0 and xy is not None:
+                existing["x"] = x_val
+                existing["y"] = y_val
+
+    def _extract_xy_from_xml_elem(elem: ET.Element, parent_tx: float, parent_ty: float) -> Optional[Tuple[float, float]]:
+        gx, gy = _parse_transform_offset(elem.attrib.get("transform", ""))
+        tx, ty = parent_tx + gx, parent_ty + gy
+
+        # 1. Prefer <rect> or <image> center
+        for child in elem.iter():
+            c_tag = child.tag.split("}", 1)[-1].lower() if isinstance(child.tag, str) else ""
+            if c_tag in ("rect", "image"):
+                cx = _safe_float(child.attrib.get("x"))
+                cy = _safe_float(child.attrib.get("y"))
+                cw = _safe_float(child.attrib.get("width")) or 0.0
+                ch = _safe_float(child.attrib.get("height")) or 0.0
+                if cx is not None and cy is not None:
+                    ctx, cty = _parse_transform_offset(child.attrib.get("transform", ""))
+                    return (tx + ctx + cx + cw / 2.0, ty + cty + cy + ch / 2.0)
+            elif c_tag == "circle":
+                cx = _safe_float(child.attrib.get("cx"))
+                cy = _safe_float(child.attrib.get("cy"))
+                if cx is not None and cy is not None:
+                    return (tx + cx, ty + cy)
+
+        # 2. Fallback to <text x y>
+        for child in elem.iter():
+            c_tag = child.tag.split("}", 1)[-1].lower() if isinstance(child.tag, str) else ""
+            if c_tag == "text":
+                cx = _safe_float(child.attrib.get("x"))
+                cy = _safe_float(child.attrib.get("y"))
+                if cx is not None and cy is not None:
+                    ctx, cty = _parse_transform_offset(child.attrib.get("transform", ""))
+                    return (tx + ctx + cx, ty + cty + cy)
+
+        # 3. Fallback to first Move command in <path d="M x y ...">
+        for child in elem.iter():
+            c_tag = child.tag.split("}", 1)[-1].lower() if isinstance(child.tag, str) else ""
+            if c_tag == "path":
+                d_attr = child.attrib.get("d", "")
+                m = _PATH_MOVE_RE.search(d_attr)
+                if m:
+                    return (tx + float(m.group(1)), ty + float(m.group(2)))
+
+        if gx != 0.0 or gy != 0.0 or parent_tx != 0.0 or parent_ty != 0.0:
+            return (tx, ty)
+        return None
+
+    parsed_via_xml = False
+    try:
+        cleaned = svg_xml.strip()
+        if "<svg" in cleaned and not cleaned.startswith("<svg") and not cleaned.startswith("<?xml"):
+            svg_start = cleaned.find("<svg")
+            svg_end = cleaned.rfind("</svg>")
+            if svg_start != -1 and svg_end != -1:
+                cleaned = cleaned[svg_start : svg_end + len("</svg>")]
+
+        root = ET.fromstring(cleaned)
+        parsed_via_xml = True
+        vb_min_x, vb_min_y, vb_w, vb_h = _parse_viewbox(
+            root.attrib.get("viewBox") or root.attrib.get("viewbox") or "",
+            root.attrib.get("width"),
+            root.attrib.get("height"),
+        )
+
+        def _walk(node: ET.Element, acc_tx: float, acc_ty: float) -> None:
+            tag = node.tag.split("}", 1)[-1].lower() if isinstance(node.tag, str) else ""
+            ntx, nty = _parse_transform_offset(node.attrib.get("transform", ""))
+            if tag == "g":
+                aria = node.attrib.get("aria-label", "")
+                d_class = node.attrib.get("data-class", "")
+                if aria or d_class:
+                    text_num = ""
+                    extra_texts: List[str] = []
+                    icon_code = ""
+                    carriage_code = ""
+                    for child in node.iter():
+                        c_tag = child.tag.split("}", 1)[-1].lower() if isinstance(child.tag, str) else ""
+                        if c_tag == "text" and child.text and not text_num:
+                            text_num = child.text.strip()
+                        elif c_tag == "special":
+                            for k, v in child.attrib.items():
+                                kl = k.lower()
+                                if kl in ("pl", "en") and v:
+                                    extra_texts.append(v.strip())
+                                elif kl == "iconcode" and v and not icon_code:
+                                    icon_code = v.strip().upper()
+                                elif kl == "carriagecode" and v and not carriage_code:
+                                    carriage_code = v.strip()
+                            if child.text and child.text.strip():
+                                extra_texts.append(child.text.strip())
+                        elif c_tag == "title" and child.text and child.text.strip():
+                            extra_texts.append(child.text.strip())
+                    xy = _extract_xy_from_xml_elem(node, acc_tx, acc_ty)
+                    _register_seat(aria, d_class, text_num, extra_texts, icon_code, carriage_code, xy)
+            for child in node:
+                _walk(child, acc_tx + ntx, acc_ty + nty)
+
+        _walk(root, 0.0, 0.0)
+    except ET.ParseError:
+        parsed_via_xml = False
+
+    if not parsed_via_xml:
+        soup = bs4.BeautifulSoup(svg_xml, "html.parser")
+        svg_el = soup.find("svg")
+        if svg_el:
+            vb_min_x, vb_min_y, vb_w, vb_h = _parse_viewbox(
+                str(svg_el.get("viewBox") or svg_el.get("viewbox") or ""),
+                svg_el.get("width"),
+                svg_el.get("height"),
+            )
+        for g in soup.find_all("g"):
+            aria = str(g.get("aria-label") or "")
+            d_class = str(g.get("data-class") or "")
+            if not aria and not d_class:
+                continue
+            t_el = g.find("text")
+            text_num = t_el.get_text(strip=True) if t_el else ""
+            extra_texts = []
+            icon_code = ""
+            carriage_code = ""
+            for sp in g.find_all(lambda el: getattr(el, "name", "") and el.name.lower().endswith("special")):
+                for attr_name in ("pl", "en"):
+                    if sp.get(attr_name):
+                        extra_texts.append(str(sp.get(attr_name)).strip())
+                if sp.get("iconcode") and not icon_code:
+                    icon_code = str(sp.get("iconcode")).strip().upper()
+                if sp.get("carriagecode") and not carriage_code:
+                    carriage_code = str(sp.get("carriagecode")).strip()
+                if sp.get_text(strip=True):
+                    extra_texts.append(sp.get_text(strip=True))
+            for ttl in g.find_all("title"):
+                if ttl.get_text(strip=True):
+                    extra_texts.append(ttl.get_text(strip=True))
+
+            gx, gy = _parse_transform_offset(str(g.get("transform") or ""))
+            xy: Optional[Tuple[float, float]] = None
+            rect_el = g.find("rect") or g.find("image")
+            if rect_el and _safe_float(rect_el.get("x")) is not None and _safe_float(rect_el.get("y")) is not None:
+                rx = float(_safe_float(rect_el.get("x")) or 0.0)
+                ry = float(_safe_float(rect_el.get("y")) or 0.0)
+                rw = float(_safe_float(rect_el.get("width")) or 0.0)
+                rh = float(_safe_float(rect_el.get("height")) or 0.0)
+                xy = (gx + rx + rw / 2.0, gy + ry + rh / 2.0)
+            elif t_el and _safe_float(t_el.get("x")) is not None and _safe_float(t_el.get("y")) is not None:
+                xy = (gx + float(_safe_float(t_el.get("x")) or 0.0), gy + float(_safe_float(t_el.get("y")) or 0.0))
+            elif gx != 0.0 or gy != 0.0:
+                xy = (gx, gy)
+            _register_seat(aria, d_class, text_num, extra_texts, icon_code, carriage_code, xy)
+
+    if not seats_by_no:
+        return None
+
+    sorted_seats = [seats_by_no[k] for k in sorted(seats_by_no.keys(), key=lambda x: int(x))]
+
+    # Infer layout_type: compartment cars have seats mostly in units 1..8 (6 or 8 seats per decade),
+    # whereas open-saloon cars have seats spanning 1..100+ with units 9, 0 commonly present.
+    units_9_0 = sum(1 for s in sorted_seats if int(s["seat_no"]) % 10 in (0, 9))
+    has_table = any(TAG_TABLE in s["tags"] for s in sorted_seats)
+    layout_type = "open" if (units_9_0 >= 2 or has_table) else "compartment"
+
+    _compute_geometric_neighbors(sorted_seats, layout_type)
+
+    # Ensure bounding box wraps all seats cleanly
+    xs = [s["x"] for s in sorted_seats]
+    ys = [s["y"] for s in sorted_seats]
+    if vb_w <= 0.0 or vb_h <= 0.0:
+        min_x = min(xs) - 24.0
+        min_y = min(ys) - 24.0
+        max_x = max(xs) + 24.0
+        max_y = max(ys) + 24.0
+        vb_min_x, vb_min_y = round(min_x, 2), round(min_y, 2)
+        vb_w = round(max(120.0, max_x - min_x), 2)
+        vb_h = round(max(80.0, max_y - min_y), 2)
+
+    return {
+        "carriage_no": carriage_no,
+        "source": "grm_svg",
+        "layout_type": layout_type,
+        "view_box": {
+            "min_x": vb_min_x,
+            "min_y": vb_min_y,
+            "width": vb_w,
+            "height": vb_h,
+        },
+        "seats": sorted_seats,
+    }
+
+
+def synthesize_fallback_wagon_layout(
+    carriage_no: int,
+    seat_numbers: List[str],
+    seat_tags_by_no: Optional[Dict[str, List[str]]] = None,
+) -> Dict[str, Any]:
+    """
+    Synthesizes a clean horizontal PKP compartment layout from available seat numbers
+    when raw GRM SVG geometry was not scraped (e.g., Offline Text Editor or mock scenarios).
+    """
+    tags_map = seat_tags_by_no or {}
+    numeric_seats = sorted({s for s in seat_numbers if str(s).isdigit()}, key=lambda x: int(x))
+    comp_map: Dict[int, List[str]] = {}
+    for s in numeric_seats:
+        comp = _seat_compartment_from_no(s) or 1
+        comp_map.setdefault(comp, []).append(s)
+
+    # Standard 6-seat compartment slots inside each compartment block:
+    # Top row (window): x1, x2; Middle row: x5, x6; Bottom row (aisle): x3, x4
+    # If compartment has 7/8, add a 4th row.
+    comp_ids = sorted(comp_map.keys())
+    seats_out: List[Dict[str, Any]] = []
+    comp_w = 112.0
+    comp_gap = 14.0
+    pad_x = 28.0
+    pad_y = 26.0
+    row_h = 36.0
+
+    for idx, comp_id in enumerate(comp_ids):
+        existing_units = {int(s) % 10 for s in comp_map[comp_id]}
+        max_slots = [1, 2, 5, 6, 3, 4]
+        if 7 in existing_units or 8 in existing_units:
+            max_slots.extend([7, 8])
+        # Build full compartment seats (both free and occupied placeholders) for realistic spatial context
+        base = comp_id * 10 if comp_id >= 1 and any(int(s) >= 10 for s in comp_map[comp_id]) else 0
+        comp_all_nos: List[str] = []
+        if base > 0:
+            for u in max_slots:
+                comp_all_nos.append(str(base + u))
+            for s in comp_map[comp_id]:
+                if s not in comp_all_nos:
+                    comp_all_nos.append(s)
+        else:
+            comp_all_nos = list(comp_map[comp_id])
+
+        origin_x = pad_x + idx * (comp_w + comp_gap)
+        slot_pos = {
+            1: (origin_x + 28.0, pad_y + 0 * row_h),
+            2: (origin_x + 84.0, pad_y + 0 * row_h),
+            5: (origin_x + 28.0, pad_y + 1 * row_h),
+            6: (origin_x + 84.0, pad_y + 1 * row_h),
+            3: (origin_x + 28.0, pad_y + 2 * row_h),
+            4: (origin_x + 84.0, pad_y + 2 * row_h),
+            7: (origin_x + 28.0, pad_y + 3 * row_h),
+            8: (origin_x + 84.0, pad_y + 3 * row_h),
+        }
+
+        for s_idx, s_no in enumerate(comp_all_nos):
+            u = int(s_no) % 10
+            if u in slot_pos:
+                sx, sy = slot_pos[u]
+            else:
+                sx = origin_x + (28.0 if s_idx % 2 == 0 else 84.0)
+                sy = pad_y + (s_idx // 2) * row_h
+            s_tags = list(tags_map.get(s_no, []))
+            if u in (1, 2) and TAG_WINDOW not in s_tags:
+                s_tags.append(TAG_WINDOW)
+            elif u in (3, 4) and TAG_AISLE not in s_tags:
+                s_tags.append(TAG_AISLE)
+            seats_out.append(
+                {
+                    "seat_no": s_no,
+                    "x": round(sx, 2),
+                    "y": round(sy, 2),
+                    "compartment": comp_id,
+                    "tags": s_tags,
+                    "neighbors": _pkp_compartment_neighbors(s_no, comp_all_nos),
+                }
+            )
+
+    total_w = pad_x * 2 + max(1, len(comp_ids)) * comp_w + max(0, len(comp_ids) - 1) * comp_gap
+    has_4_rows = any((int(s["seat_no"]) % 10) in (7, 8) for s in seats_out)
+    total_h = pad_y * 2 + (4 if has_4_rows else 3) * row_h + 24.0  # extra 24px for bottom corridor strip
+
+    return {
+        "carriage_no": carriage_no,
+        "source": "synthesized",
+        "layout_type": "compartment",
+        "view_box": {
+            "min_x": 0.0,
+            "min_y": 0.0,
+            "width": round(total_w, 2),
+            "height": round(total_h, 2),
+        },
+        "seats": seats_out,
+    }
+
+
 def select_grm_target_wagons(
     sklad_data: Dict[str, Any],
     ticket_class: int = TARGET_CLASS,

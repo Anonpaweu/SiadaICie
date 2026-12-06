@@ -1,0 +1,159 @@
+"""Unit and API tests for GRM wagon layout extraction, fallback synthesis, and MAX_PRIVACY profile."""
+from fastapi.testclient import TestClient
+
+from backend.app.main import app
+from backend.app.models.domain import OptimizationProfile
+from backend.app.optimizer.solver import OptimizerConfig, SeatMeta, solve_top_strategies
+from backend.app.scraper.grm_parser import parse_grm_wagon_layout, synthesize_fallback_wagon_layout
+
+
+SAMPLE_COMPARTMENT_SVG = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 180">
+  <g aria-label="Miejsce 81 klasa 2 okno wolne" data-class="second class">
+    <rect x="40" y="20" width="24" height="24" />
+    <text x="52" y="36">81</text>
+  </g>
+  <g aria-label="Miejsce 85 klasa 2 wolne" data-class="second class">
+    <rect x="40" y="56" width="24" height="24" />
+    <text x="52" y="72">85</text>
+  </g>
+  <g aria-label="Miejsce 83 klasa 2 korytarz zajęte" data-class="second class">
+    <rect x="40" y="92" width="24" height="24" />
+    <text x="52" y="108">83</text>
+  </g>
+  <g aria-label="Miejsce 82 klasa 2 okno zajęte" data-class="second class">
+    <rect x="84" y="20" width="24" height="24" />
+    <text x="96" y="36">82</text>
+  </g>
+  <g aria-label="Miejsce 86 klasa 2 wolne" data-class="second class">
+    <rect x="84" y="56" width="24" height="24" />
+    <text x="96" y="72">86</text>
+  </g>
+  <g aria-label="Miejsce 84 klasa 2 korytarz zajęte" data-class="second class">
+    <rect x="84" y="92" width="24" height="24" />
+    <text x="96" y="108">84</text>
+  </g>
+  <g aria-label="Miejsce 11 klasa 1 okno wolne" data-class="first class">
+    <rect x="200" y="20" width="24" height="24" />
+    <text x="212" y="36">11</text>
+  </g>
+</svg>
+"""
+
+
+def test_parse_grm_wagon_layout_extracts_free_and_occupied_with_neighbors():
+    layout = parse_grm_wagon_layout(SAMPLE_COMPARTMENT_SVG, ticket_class=2, carriage_no=5)
+    assert layout is not None
+    assert layout["carriage_no"] == 5
+    assert layout["source"] == "grm_svg"
+    assert layout["layout_type"] == "compartment"
+    assert layout["view_box"]["width"] == 400.0
+    assert layout["view_box"]["height"] == 180.0
+
+    seat_nos = [s["seat_no"] for s in layout["seats"]]
+    # Must include BOTH free (81, 85, 86) AND occupied (82, 83, 84), and exclude class 1 (11)
+    assert seat_nos == ["81", "82", "83", "84", "85", "86"]
+
+    by_no = {s["seat_no"]: s for s in layout["seats"]}
+    assert by_no["81"]["x"] == 52.0
+    assert by_no["81"]["y"] == 32.0
+    assert by_no["81"]["compartment"] == 8
+    assert "WINDOW" in by_no["81"]["tags"]
+    # Seat 81 is directly adjacent to 85 (dy=36) and across from 82 (dx=44)
+    assert "85" in by_no["81"]["neighbors"]
+
+
+def test_synthesize_fallback_wagon_layout_builds_horizontal_compartments():
+    layout = synthesize_fallback_wagon_layout(carriage_no=7, seat_numbers=["81", "85", "92"])
+    assert layout["carriage_no"] == 7
+    assert layout["source"] == "synthesized"
+    assert layout["layout_type"] == "compartment"
+    by_no = {s["seat_no"]: s for s in layout["seats"]}
+    assert "81" in by_no and "85" in by_no and "92" in by_no
+    assert "85" in by_no["81"]["neighbors"]
+    # Compartment 9 sits to the right of compartment 8 (horizontal)
+    assert by_no["92"]["x"] > by_no["81"]["x"]
+
+
+def test_max_privacy_prefers_empty_compartment_and_never_stands():
+    # Carriage 5: compartment 7 has ONLY seat 71 free (crowded); compartment 8 has ALL 6 seats free (empty!)
+    avail = {
+        "5_71": [1, 1],
+        "5_81": [1, 1],
+        "5_82": [1, 1],
+        "5_83": [1, 1],
+        "5_84": [1, 1],
+        "5_85": [1, 1],
+        "5_86": [1, 1],
+    }
+    meta = {
+        uid: SeatMeta(seat_uid=uid, carriage_no=5, seat_no=uid.split("_")[1], compartment_no=int(uid.split("_")[1]) // 10)
+        for uid in avail
+    }
+    stations = ["Koluszki", "Piotrków", "Opole"]
+    durations = [30, 60]
+
+    cfg = OptimizerConfig(profile=OptimizationProfile.MAX_PRIVACY)
+    strategies = solve_top_strategies(avail, meta, stations, durations, config=cfg, top_k=2)
+    assert strategies
+    top = strategies[0]
+    assert top.total_standing_min == 0
+    assert top.transfers_count == 0
+    assert top.steps[0].compartment == 8
+    assert top.steps[0].compartment_free_ratio == 1.0
+    assert top.steps[0].privacy_label == "Pusty przedział"
+
+
+def test_max_privacy_prefers_free_neighbor_over_crowded_seat():
+    # Compartment 7: only 71 is free (neighbor 75 occupied)
+    # Compartment 8: 81 and 85 are both free (neighbors free, though compartment not fully empty)
+    avail = {
+        "5_71": [1, 1],
+        "5_81": [1, 1],
+        "5_85": [1, 1],
+    }
+    meta = {
+        uid: SeatMeta(seat_uid=uid, carriage_no=5, seat_no=uid.split("_")[1], compartment_no=int(uid.split("_")[1]) // 10)
+        for uid in avail
+    }
+    stations = ["A", "B", "C"]
+    durations = [40, 40]
+
+    cfg = OptimizerConfig(profile=OptimizationProfile.MAX_PRIVACY)
+    strategies = solve_top_strategies(avail, meta, stations, durations, config=cfg, top_k=1)
+    assert strategies
+    step = strategies[0].steps[0]
+    assert step.seat_uid in ("5_81", "5_85")
+    assert step.adjacent_free_ratio == 1.0
+    assert step.privacy_label == "Wolne miejsce obok"
+
+
+def test_api_optimize_from_text_and_recompute_return_wagon_layouts_and_max_privacy():
+    client = TestClient(app)
+    raw_text = (
+        "Koluszki - Piotrków 14:45\n"
+        "W5 m81/m82/m83/m84/m85/m86\n"
+        "W3 m71\n\n"
+        "Piotrków - Radomsko 15:12\n"
+        "W5 m81/m82/m83/m84/m85/m86\n"
+        "W3 m71\n"
+    )
+    res = client.post(
+        "/api/v1/optimize-from-text",
+        json={"raw_text": raw_text, "profile": "MAX_PRIVACY"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert "wagon_layouts" in body
+    assert "5" in body["wagon_layouts"]
+    assert "3" in body["wagon_layouts"]
+    assert body["carriage_order"] == [3, 5]
+    assert body["strategies"][0]["steps"][0]["carriage_no"] == 5
+    assert body["strategies"][0]["steps"][0]["privacy_label"] == "Pusty przedział"
+
+    # Recompute with MAX_PRIVACY preserves wagon_layouts
+    rec = client.post("/api/v1/recompute", json={"profile": "MAX_PRIVACY"})
+    assert rec.status_code == 200
+    rec_body = rec.json()
+    assert "5" in rec_body["wagon_layouts"]
+    assert rec_body["strategies"][0]["steps"][0]["privacy_label"] == "Pusty przedział"

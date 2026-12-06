@@ -1,5 +1,5 @@
 """Pydantic schemas for API request/response models."""
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from backend.app.models.domain import SeatFilterPrefs
@@ -35,6 +35,9 @@ class StepResponse(BaseModel):
     alternative_seats_in_same_carriage: List[str] = []
     booking_url: Optional[str] = None
     standing_status: Optional[str] = None
+    adjacent_free_ratio: Optional[float] = None
+    compartment_free_ratio: Optional[float] = None
+    privacy_label: Optional[str] = None
 
 
 SeatBlockSchema = StepResponse
@@ -76,6 +79,8 @@ class AnalyzeResponse(BaseModel):
     full_route_standing_status: Optional[str] = None
     no_seatmap_mode: bool = False
     bike_suggestion: Optional[str] = None
+    carriage_order: List[int] = Field(default_factory=list)
+    wagon_layouts: Dict[str, Any] = Field(default_factory=dict)
 
 
 OptimizationResponse = AnalyzeResponse

@@ -18,7 +18,7 @@ import sys
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -50,7 +50,12 @@ from backend.app.models.schemas import (
 )
 from backend.app.optimizer.solver import OptimizerConfig, SeatMeta, format_transfers_pl, parse_profile, solve_top_strategies
 from backend.app.scraper.ebilet_seat_scraper import LiveTrainScanner
-from backend.app.scraper.grm_parser import TAG_BIKE, build_eic_search_url, is_seat_allowed
+from backend.app.scraper.grm_parser import (
+    TAG_BIKE,
+    build_eic_search_url,
+    is_seat_allowed,
+    synthesize_fallback_wagon_layout,
+)
 from backend.app.scraper.ic_client import GraphicReservationUnavailableError, PKPIntercityScraper
 from backend.app.scraper.non_grm_scanner import check_grm_available, scan_non_grm_train
 from backend.app.scraper.mock_provider import (
@@ -299,10 +304,41 @@ def _build_optimization_response(
     fast_path_used: bool = False,
     total_route_segments: int = 0,
     full_route_standing_status: Optional[str] = None,
+    wagon_layouts: Optional[Dict[str, Any]] = None,
+    carriage_order: Optional[List[int]] = None,
 ) -> OptimizationResponse:
     """Shared helper to solve optimal strategies and build the standardized API response."""
     global _last_cached_analysis
     active_filters = seat_filters or SeatFilterPrefs()
+
+    # Resolve carriage_order (preserving real train order from GRM when present) and synthesize fallback layouts
+    resolved_carriage_order: List[int] = []
+    for c_no in (carriage_order or []):
+        if isinstance(c_no, int) and c_no not in resolved_carriage_order:
+            resolved_carriage_order.append(c_no)
+    meta_carriages = sorted({m.carriage_no for m in meta.values() if m.carriage_no > 0})
+    for c_no in meta_carriages:
+        if c_no not in resolved_carriage_order:
+            resolved_carriage_order.append(c_no)
+
+    resolved_wagon_layouts: Dict[str, Any] = dict(wagon_layouts or {})
+    seats_by_carriage: Dict[int, List[str]] = {}
+    tags_by_carriage: Dict[int, Dict[str, List[str]]] = {}
+    for m in meta.values():
+        if m.carriage_no <= 0:
+            continue
+        seats_by_carriage.setdefault(m.carriage_no, []).append(m.seat_no)
+        if m.seat_tags:
+            tags_by_carriage.setdefault(m.carriage_no, {})[m.seat_no] = list(m.seat_tags)
+    for c_no in resolved_carriage_order:
+        c_key = str(c_no)
+        if c_key not in resolved_wagon_layouts and seats_by_carriage.get(c_no):
+            resolved_wagon_layouts[c_key] = synthesize_fallback_wagon_layout(
+                carriage_no=c_no,
+                seat_numbers=seats_by_carriage[c_no],
+                seat_tags_by_no=tags_by_carriage.get(c_no, {}),
+            )
+
     _last_cached_analysis = {
         "avail": avail,
         "meta": meta,
@@ -317,9 +353,18 @@ def _build_optimization_response(
         "fast_path_used": fast_path_used,
         "total_route_segments": total_route_segments,
         "full_route_standing_status": full_route_standing_status,
+        "wagon_layouts": resolved_wagon_layouts,
+        "carriage_order": resolved_carriage_order,
     }
     config = OptimizerConfig(profile=parse_profile(profile), seat_filters=active_filters)
-    strategies = solve_top_strategies(avail, meta, station_names, segment_durations, config=config)
+    strategies = solve_top_strategies(
+        avail,
+        meta,
+        station_names,
+        segment_durations,
+        config=config,
+        wagon_layouts=resolved_wagon_layouts,
+    )
 
     segments_info = []
     for i in range(len(station_names) - 1):
@@ -470,6 +515,8 @@ def _build_optimization_response(
         full_route_booking_url=full_route_booking_url,
         full_route_standing_status=full_route_standing_status,
         bike_suggestion=bike_suggestion,
+        carriage_order=resolved_carriage_order,
+        wagon_layouts=resolved_wagon_layouts,
     )
 
 
@@ -841,6 +888,8 @@ async def optimize_live(request: LiveOptimizeRequest):
         fast_path_used=bool(getattr(avail_map, "fast_path_used", False)),
         total_route_segments=int(getattr(avail_map, "total_route_segments", 0) or len(avail_map.segments)),
         full_route_standing_status=getattr(avail_map, "full_route_standing_status", None),
+        wagon_layouts=getattr(avail_map, "wagon_layouts", None),
+        carriage_order=getattr(avail_map, "carriage_order", None),
     )
 
 

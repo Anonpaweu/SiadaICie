@@ -16,6 +16,7 @@ PROFILE_MULTIPLIERS = {
     OptimizationProfile.BALANCED: (1.0, 1.0),
     OptimizationProfile.MINIMAL_WALKING: (4.0, 1.0),
     OptimizationProfile.MINIMAL_TRANSFERS: (0.5, 3.0),
+    OptimizationProfile.MAX_PRIVACY: (1.0, 1.0),
 }
 
 

@@ -133,6 +133,8 @@ class FullTrainAvailabilityMap(BaseModel):
     total_route_segments: int = 0
     full_route_standing_status: Optional[str] = None
     no_seatmap_mode: bool = False
+    carriage_order: List[int] = Field(default_factory=list)
+    wagon_layouts: Dict[str, Any] = Field(default_factory=dict)
     segments: List[SegmentAvailabilityMap] = Field(default_factory=list)
 
 
@@ -140,4 +142,5 @@ class OptimizationProfile(str, Enum):
     BALANCED = "BALANCED"                    # Zrównoważony
     MINIMAL_WALKING = "MINIMAL_WALKING"      # Leniwy pasażer (bliskie wagony)
     MINIMAL_TRANSFERS = "MINIMAL_TRANSFERS"  # Najmniej przesiadek
+    MAX_PRIVACY = "MAX_PRIVACY"              # Więcej przestrzeni (puste przedziały / wolne miejsce obok)
 

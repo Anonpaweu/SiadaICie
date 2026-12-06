@@ -10,12 +10,17 @@ Finds optimal seat strategies for a train journey, handling:
 - Equivalent-seat pruning for fast DP on large seat matrices
 - Top-K diverse strategy generation (preferring distinct carriages when possible)
 """
-from typing import List, Dict, Tuple, Optional, Set
+from typing import Any, List, Dict, Tuple, Optional, Set
 from pydantic import BaseModel
 
 from backend.app.models.domain import OptimizationProfile, SeatFilterPrefs
 from backend.app.engine.scorer import get_profile_multipliers
-from backend.app.scraper.grm_parser import is_seat_allowed, seat_priority_tier, seat_tier_penalty
+from backend.app.scraper.grm_parser import (
+    _pkp_compartment_neighbors,
+    is_seat_allowed,
+    seat_priority_tier,
+    seat_tier_penalty,
+)
 
 
 class SeatMeta(BaseModel):
@@ -49,6 +54,9 @@ class PathStep(BaseModel):
     compartment: Optional[int] = None
     seat_tags: List[str] = []
     alternative_seats_in_same_carriage: List[str] = []
+    adjacent_free_ratio: Optional[float] = None
+    compartment_free_ratio: Optional[float] = None
+    privacy_label: Optional[str] = None
 
 
 class OptimizationStrategy(BaseModel):
@@ -71,6 +79,8 @@ class OptimizerConfig(BaseModel):
     p_base_transfer: float = 1000.0  # W_TICKET = 1000.0
     p_standing_per_min: float = 25.0
     w_wars_crossing_penalty: float = 80.0
+    w_privacy_compartment: float = 260.0
+    w_privacy_adjacent: float = 110.0
     wars_carriage_no: Optional[int] = None
     # Lista par wagonów bez przejścia międzywagonowego (np. podwójny Flirt/Pendolino: [(8, 9)])
     disconnected_carriages: List[Tuple[int, int]] = []
@@ -175,19 +185,192 @@ def calculate_transfer_penalty(
     return base_transfer + dist_penalty * dist_mult
 
 
+def _build_privacy_context(
+    availability_matrix: Dict[str, List[int]],
+    seats_meta: Dict[str, SeatMeta],
+    wagon_layouts: Optional[Dict[str, Any]],
+    num_segments: int,
+) -> Dict[str, Dict[str, Any]]:
+    """
+    Precomputes per-seat, per-segment privacy flags:
+      - adj_free: List[bool] (length num_segments): True when seat has known neighbors and ALL neighbors are free
+      - comp_free: List[bool] (length num_segments): True when seat is in a compartment with >= 2 seats and ALL seats in that compartment are free
+    """
+    layouts = wagon_layouts or {}
+    # Index layout metadata per carriage
+    layout_neighbors: Dict[str, List[str]] = {}
+    layout_comp_members: Dict[Tuple[int, int], List[str]] = {}
+    layout_type_by_carriage: Dict[int, str] = {}
+
+    for c_key, lay in layouts.items():
+        if not isinstance(lay, dict):
+            continue
+        try:
+            c_no = int(lay.get("carriage_no") if lay.get("carriage_no") is not None else c_key)
+        except (TypeError, ValueError):
+            continue
+        layout_type_by_carriage[c_no] = str(lay.get("layout_type") or "compartment")
+        for s_entry in lay.get("seats") or []:
+            if not isinstance(s_entry, dict):
+                continue
+            s_no = str(s_entry.get("seat_no") or "").strip()
+            if not s_no:
+                continue
+            uid = f"{c_no}_{s_no}"
+            nbrs = [f"{c_no}_{n}" for n in (s_entry.get("neighbors") or []) if str(n).strip()]
+            layout_neighbors[uid] = nbrs
+            comp = s_entry.get("compartment")
+            if comp is not None:
+                layout_comp_members.setdefault((c_no, int(comp)), []).append(uid)
+
+    # Also build fallback compartment membership for carriages without SVG layout
+    fallback_comp_seat_nos: Dict[Tuple[int, int], List[str]] = {}
+    for uid, meta in seats_meta.items():
+        comp = meta.compartment_no
+        if comp is None and meta.seat_no.isdigit():
+            n = int(meta.seat_no)
+            comp = n // 10 if n >= 10 else 1
+        if comp is not None:
+            fallback_comp_seat_nos.setdefault((meta.carriage_no, comp), []).append(meta.seat_no)
+
+    ctx: Dict[str, Dict[str, Any]] = {}
+    for uid in availability_matrix:
+        meta = seats_meta.get(uid)
+        if meta is None:
+            continue
+        c_no = meta.carriage_no
+        comp = meta.compartment_no
+        if comp is None and meta.seat_no.isdigit():
+            n = int(meta.seat_no)
+            comp = n // 10 if n >= 10 else 1
+
+        # Resolve neighbor UIDs
+        if uid in layout_neighbors:
+            nbr_uids = layout_neighbors[uid]
+        elif comp is not None:
+            comp_nos = fallback_comp_seat_nos.get((c_no, comp), [])
+            # Include standard 6-seat compartment slots so missing (occupied) neighbors are treated as occupied
+            if comp >= 1 and meta.seat_no.isdigit() and int(meta.seat_no) >= 10:
+                base = comp * 10
+                full_slots = sorted(set(comp_nos) | {str(base + u) for u in (1, 2, 3, 4, 5, 6)})
+            else:
+                full_slots = comp_nos
+            nbr_uids = [f"{c_no}_{n}" for n in _pkp_compartment_neighbors(meta.seat_no, full_slots)]
+        else:
+            nbr_uids = []
+
+        # Resolve compartment member UIDs (only for compartment carriages)
+        l_type = layout_type_by_carriage.get(c_no, "compartment")
+        comp_uids: List[str] = []
+        if l_type == "compartment" and comp is not None:
+            if (c_no, comp) in layout_comp_members:
+                comp_uids = layout_comp_members[(c_no, comp)]
+            elif comp >= 1 and meta.seat_no.isdigit() and int(meta.seat_no) >= 10:
+                base = comp * 10
+                comp_uids = [f"{c_no}_{base + u}" for u in (1, 2, 3, 4, 5, 6)]
+
+        adj_free: List[bool] = []
+        comp_free: List[bool] = []
+        for s_idx in range(num_segments):
+            if nbr_uids:
+                is_adj = all(
+                    (s_idx < len(availability_matrix.get(n_uid, [])) and availability_matrix[n_uid][s_idx] == 1)
+                    for n_uid in nbr_uids
+                )
+            else:
+                is_adj = False
+            adj_free.append(is_adj)
+
+            if len(comp_uids) >= 2:
+                is_comp = all(
+                    (s_idx < len(availability_matrix.get(c_uid, [])) and availability_matrix[c_uid][s_idx] == 1)
+                    for c_uid in comp_uids
+                )
+            else:
+                is_comp = False
+            comp_free.append(is_comp)
+
+        ctx[uid] = {
+            "adj_free": adj_free,
+            "comp_free": comp_free,
+            "neighbor_uids": nbr_uids,
+            "comp_uids": comp_uids,
+        }
+
+    return ctx
+
+
+def _compute_block_privacy_metrics(
+    block: AvailabilityBlock,
+    segment_durations: List[int],
+    privacy_ctx: Optional[Dict[str, Dict[str, Any]]],
+) -> Tuple[Optional[float], Optional[float], Optional[str]]:
+    """
+    Returns (adjacent_free_ratio, compartment_free_ratio, privacy_label) for a seated block.
+    """
+    if block.is_standing or not privacy_ctx:
+        return None, None, None
+    entry = privacy_ctx.get(block.seat.seat_uid)
+    if not entry:
+        return None, None, None
+
+    adj_flags: List[bool] = entry["adj_free"]
+    comp_flags: List[bool] = entry["comp_free"]
+    total_dur = 0
+    adj_dur = 0
+    comp_dur = 0
+    seg_count = 0
+    adj_segs = 0
+    comp_segs = 0
+
+    for k in range(block.start_seg, block.end_seg):
+        if k >= len(segment_durations):
+            break
+        d = max(1, int(segment_durations[k]))
+        total_dur += d
+        seg_count += 1
+        if k < len(adj_flags) and adj_flags[k]:
+            adj_dur += d
+            adj_segs += 1
+        if k < len(comp_flags) and comp_flags[k]:
+            comp_dur += d
+            comp_segs += 1
+
+    if total_dur <= 0 or seg_count <= 0:
+        return None, None, None
+
+    adj_ratio = round(adj_dur / total_dur, 3) if entry["neighbor_uids"] else None
+    comp_ratio = round(comp_dur / total_dur, 3) if len(entry["comp_uids"]) >= 2 else None
+
+    label: Optional[str] = None
+    if comp_ratio is not None and comp_segs == seg_count:
+        label = "Pusty przedział"
+    elif comp_ratio is not None and comp_segs > 0:
+        label = f"Pusty przedział na {comp_segs}/{seg_count} odc."
+    elif adj_ratio is not None and adj_segs == seg_count:
+        label = "Wolne miejsce obok"
+    elif adj_ratio is not None and adj_segs > 0:
+        label = f"Pusto obok na {adj_segs}/{seg_count} odc."
+
+    return adj_ratio, comp_ratio, label
+
+
 def _prune_equivalent_seats(
     availability_matrix: Dict[str, List[int]],
     seats_meta: Dict[str, SeatMeta],
     excluded_seats: Set[str],
     excluded_carriages: Set[int],
     seat_filters: Optional[SeatFilterPrefs] = None,
+    privacy_ctx: Optional[Dict[str, Dict[str, Any]]] = None,
+    preserve_privacy_distinct: bool = False,
 ) -> Dict[str, List[int]]:
     """
     Deduplicates seats sharing the exact same (carriage_no, compartment_no, tier, availability_vector).
     Keeps up to 2 representatives per equivalence class (so same-compartment transfers are still possible)
     while filtering out seats excluded by SeatFilterPrefs.
+    When preserve_privacy_distinct is True (MAX_PRIVACY), also includes per-segment privacy flags in the key.
     """
-    grouped_counts: Dict[Tuple[int, Optional[int], int, Tuple[int, ...]], int] = {}
+    grouped_counts: Dict[Tuple[Any, ...], int] = {}
     pruned: Dict[str, List[int]] = {}
 
     for seat_uid, vec in availability_matrix.items():
@@ -199,7 +382,18 @@ def _prune_equivalent_seats(
         if not is_seat_allowed(meta.seat_tags, seat_filters):
             continue
         tier = seat_priority_tier(meta.seat_tags)
-        key = (meta.carriage_no, meta.compartment_no, tier, tuple(vec))
+        if preserve_privacy_distinct and privacy_ctx and seat_uid in privacy_ctx:
+            p_entry = privacy_ctx[seat_uid]
+            key: Tuple[Any, ...] = (
+                meta.carriage_no,
+                meta.compartment_no,
+                tier,
+                tuple(vec),
+                tuple(p_entry["adj_free"]),
+                tuple(p_entry["comp_free"]),
+            )
+        else:
+            key = (meta.carriage_no, meta.compartment_no, tier, tuple(vec))
         cnt = grouped_counts.get(key, 0)
         if cnt < 2:
             grouped_counts[key] = cnt + 1
@@ -264,6 +458,8 @@ def score_single_block(
     total_trip_min: int,
     num_segments: int,
     config: OptimizerConfig,
+    segment_durations: Optional[List[int]] = None,
+    privacy_ctx: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> float:
     """Oblicza punkty użyteczności za pojedynczy blok ciągłego siedzenia."""
     if block.is_standing:
@@ -277,6 +473,13 @@ def score_single_block(
     if block.end_seg == num_segments:
         score += config.w_final_bonus * ratio
 
+    if config.profile == OptimizationProfile.MAX_PRIVACY and privacy_ctx and segment_durations:
+        adj_ratio, comp_ratio, _ = _compute_block_privacy_metrics(block, segment_durations, privacy_ctx)
+        if comp_ratio is not None and comp_ratio > 0.0:
+            score += config.w_privacy_compartment * ratio * comp_ratio
+        if adj_ratio is not None and adj_ratio > 0.0:
+            score += config.w_privacy_adjacent * ratio * adj_ratio
+
     score -= seat_tier_penalty(block.seat.seat_tags)
     return score
 
@@ -289,6 +492,7 @@ def find_optimal_path(
     excluded_primary_seats: Optional[Set[str]] = None,
     excluded_carriages: Optional[Set[int]] = None,
     require_at_least_one_seat: bool = False,
+    privacy_ctx: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Optional[Tuple[float, List[AvailabilityBlock]]]:
     """
     Rozwiązuje problem najdłuższej (najbardziej opłacalnej) ścieżki w grafie DAG od stacji 0 do N
@@ -316,7 +520,14 @@ def find_optimal_path(
 
     for s_idx in range(num_segments - 1, -1, -1):
         for b in blocks_by_start[s_idx]:
-            b_score = score_single_block(b, total_trip_min, num_segments, config)
+            b_score = score_single_block(
+                b,
+                total_trip_min,
+                num_segments,
+                config,
+                segment_durations=segment_durations,
+                privacy_ctx=privacy_ctx,
+            )
 
             if b.end_seg == num_segments:
                 dp[b.block_id] = (b_score, None)
@@ -388,6 +599,7 @@ def solve_top_strategies(
     segment_durations: List[int],
     config: Optional[OptimizerConfig] = None,
     top_k: int = 3,
+    wagon_layouts: Optional[Dict[str, Any]] = None,
 ) -> List[OptimizationStrategy]:
     """
     Główny punkt wejściowy silnika optymalizacji. Zwraca Top K zróżnicowanych strategii podróży.
@@ -401,6 +613,14 @@ def solve_top_strategies(
     )
     if availability_matrix and not has_any_allowed:
         return []
+
+    privacy_ctx = _build_privacy_context(
+        availability_matrix=availability_matrix,
+        seats_meta=seats_meta,
+        wagon_layouts=wagon_layouts,
+        num_segments=len(segment_durations),
+    )
+    is_privacy_profile = config.profile == OptimizationProfile.MAX_PRIVACY
 
     strategies: List[OptimizationStrategy] = []
     excluded_seats: Set[str] = set()
@@ -418,10 +638,18 @@ def solve_top_strategies(
                 excluded_seats,
                 excluded_carriages,
                 config.seat_filters,
+                privacy_ctx=privacy_ctx,
+                preserve_privacy_distinct=is_privacy_profile,
             )
             if pruned_div:
                 blocks_div = generate_candidate_blocks(pruned_div, seats_meta, segment_durations)
-                candidate = find_optimal_path(blocks_div, station_names, segment_durations, config)
+                candidate = find_optimal_path(
+                    blocks_div,
+                    station_names,
+                    segment_durations,
+                    config,
+                    privacy_ctx=privacy_ctx,
+                )
                 if (
                     candidate is not None
                     and prev_had_standing
@@ -434,6 +662,7 @@ def solve_top_strategies(
                         segment_durations,
                         config,
                         require_at_least_one_seat=True,
+                        privacy_ctx=privacy_ctx,
                     )
                 if candidate is not None and any(not b.is_standing for b in candidate[1]):
                     # Only accept carriage-diverse candidate if it doesn't force standing when seated strategies exist
@@ -449,9 +678,17 @@ def solve_top_strategies(
                 excluded_seats,
                 set(),
                 config.seat_filters,
+                privacy_ctx=privacy_ctx,
+                preserve_privacy_distinct=is_privacy_profile,
             )
             blocks = generate_candidate_blocks(pruned, seats_meta, segment_durations)
-            res = find_optimal_path(blocks, station_names, segment_durations, config)
+            res = find_optimal_path(
+                blocks,
+                station_names,
+                segment_durations,
+                config,
+                privacy_ctx=privacy_ctx,
+            )
             if (
                 res is not None
                 and all(b.is_standing for b in res[1])
@@ -463,6 +700,7 @@ def solve_top_strategies(
                     segment_durations,
                     config,
                     require_at_least_one_seat=True,
+                    privacy_ctx=privacy_ctx,
                 )
 
         if res is None:
@@ -525,6 +763,10 @@ def solve_top_strategies(
                 s_int = int(b.seat.seat_no)
                 comp_no = s_int // 10 if s_int >= 10 else 1
 
+            adj_ratio, comp_ratio, p_label = _compute_block_privacy_metrics(
+                b, segment_durations, privacy_ctx
+            )
+
             steps.append(
                 PathStep(
                     seat_uid=b.seat.seat_uid,
@@ -540,6 +782,9 @@ def solve_top_strategies(
                     compartment=comp_no,
                     seat_tags=list(b.seat.seat_tags),
                     alternative_seats_in_same_carriage=sorted_alts,
+                    adjacent_free_ratio=adj_ratio,
+                    compartment_free_ratio=comp_ratio,
+                    privacy_label=p_label,
                 )
             )
 

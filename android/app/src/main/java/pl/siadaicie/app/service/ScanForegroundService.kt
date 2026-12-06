@@ -31,6 +31,7 @@ import pl.siadaicie.app.data.ScanHistoryStore
 import pl.siadaicie.app.data.StationsRepository
 import pl.siadaicie.app.domain.FullTrainAvailabilityMap
 import pl.siadaicie.app.domain.SeatFilterPrefs
+import pl.siadaicie.app.optimizer.GroupMode
 import pl.siadaicie.app.optimizer.OptimizationProfile
 import pl.siadaicie.app.optimizer.OptimizationStrategy
 import pl.siadaicie.app.optimizer.OptimizerConfig
@@ -96,6 +97,10 @@ class ScanForegroundService : Service() {
 
         @Volatile
         private var currentSeatFilters: SeatFilterPrefs = SeatFilterPrefs()
+        @Volatile
+        private var currentPassengerCount: Int = 1
+        @Volatile
+        private var currentGroupMode: GroupMode = GroupMode.TOGETHER
         private val appInForeground = AtomicBoolean(true)
 
         fun setAppInForeground(inFg: Boolean) {
@@ -112,9 +117,13 @@ class ScanForegroundService : Service() {
             ticketClass: Int,
             profile: OptimizationProfile,
             forceFull: Boolean,
-            seatFilters: SeatFilterPrefs = SeatFilterPrefs()
+            seatFilters: SeatFilterPrefs = SeatFilterPrefs(),
+            passengerCount: Int = 1,
+            groupMode: GroupMode = GroupMode.TOGETHER
         ) {
             currentSeatFilters = seatFilters
+            currentPassengerCount = passengerCount.coerceIn(1, 8)
+            currentGroupMode = groupMode
             val intent = Intent(context, ScanForegroundService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_FROM, fromStation)
@@ -147,14 +156,21 @@ class ScanForegroundService : Service() {
         }
 
         fun recomputeProfile(profile: OptimizationProfile) {
-            recomputeStrategies(profile, currentSeatFilters)
+            recomputeStrategies(profile, currentSeatFilters, currentPassengerCount, currentGroupMode)
         }
 
-        fun recomputeStrategies(profile: OptimizationProfile, seatFilters: SeatFilterPrefs) {
+        fun recomputeStrategies(
+            profile: OptimizationProfile,
+            seatFilters: SeatFilterPrefs,
+            passengerCount: Int = currentPassengerCount,
+            groupMode: GroupMode = currentGroupMode
+        ) {
             currentSeatFilters = seatFilters
+            currentPassengerCount = passengerCount.coerceIn(1, 8)
+            currentGroupMode = groupMode
             val current = _state.value
             val map = current.availabilityMap ?: return
-            val strategies = computeStrategiesForMap(map, profile, seatFilters)
+            val strategies = computeStrategiesForMap(map, profile, seatFilters, currentPassengerCount, currentGroupMode)
             _state.value = current.copy(
                 strategies = strategies,
                 noSeatmapMode = map.noSeatmapMode,
@@ -241,7 +257,9 @@ class ScanForegroundService : Service() {
         private fun computeStrategiesForMap(
             map: FullTrainAvailabilityMap,
             profile: OptimizationProfile,
-            seatFilters: SeatFilterPrefs = currentSeatFilters
+            seatFilters: SeatFilterPrefs = currentSeatFilters,
+            passengerCount: Int = currentPassengerCount,
+            groupMode: GroupMode = currentGroupMode
         ): List<OptimizationStrategy> {
             val matrix = SeatOptimizer.availabilityMapToMatrix(map)
             if (matrix.availabilityMatrix.isEmpty()) return emptyList()
@@ -254,7 +272,7 @@ class ScanForegroundService : Service() {
                 depTimes.add(seg.departureTime)
                 segDates.add(seg.segmentDate.ifBlank { map.travelDate })
             }
-            return SeatOptimizer.solveTopStrategies(
+            return SeatOptimizer.solveGroupStrategies(
                 availabilityMatrix = matrix.availabilityMatrix,
                 seatsMeta = matrix.seatsMeta,
                 stationNames = matrix.stationNames,
@@ -264,7 +282,10 @@ class ScanForegroundService : Service() {
                 departureTimes = depTimes,
                 segmentDates = segDates,
                 defaultTravelDate = map.travelDate,
-                segmentStandingStatuses = map.segments.map { it.standingStatus }
+                segmentStandingStatuses = map.segments.map { it.standingStatus },
+                wagonLayouts = map.wagonLayouts,
+                passengerCount = passengerCount,
+                groupMode = groupMode
             )
         }
     }

@@ -2,8 +2,15 @@ package pl.siadaicie.app.scraper
 
 import org.json.JSONObject
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import pl.siadaicie.app.domain.SeatFilterPrefs
+import pl.siadaicie.app.domain.WagonCorridorInfo
+import pl.siadaicie.app.domain.WagonLayout
+import pl.siadaicie.app.domain.WagonSeatLayout
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
 
 object GrmParser {
     const val TARGET_CLASS = 2
@@ -468,6 +475,410 @@ object GrmParser {
     ): String {
         return "${template.host}/grm/wagon/svg/wbnet/${template.category}/${template.trainNo}/" +
             "${wagonNo.trim()}/${schemaId.trim()}/$depDt/$arrDt/${fromEpa.trim()}/${toEpa.trim()}"
+    }
+
+    private val TRANSFORM_TRANSLATE_REGEX = Regex("translate\\(\\s*(-?\\d+(?:\\.\\d+)?)(?:[\\s,]+(-?\\d+(?:\\.\\d+)?))?\\s*\\)", RegexOption.IGNORE_CASE)
+    private val TRANSFORM_MATRIX_REGEX = Regex(
+        "matrix\\(\\s*(-?\\d+(?:\\.\\d+)?)[\\s,]+(-?\\d+(?:\\.\\d+)?)[\\s,]+(-?\\d+(?:\\.\\d+)?)[\\s,]+(-?\\d+(?:\\.\\d+)?)[\\s,]+(-?\\d+(?:\\.\\d+)?)[\\s,]+(-?\\d+(?:\\.\\d+)?)\\s*\\)",
+        RegexOption.IGNORE_CASE
+    )
+    private val PATH_MOVE_REGEX = Regex("[Mm]\\s*(-?\\d+(?:\\.\\d+)?)[\\s,]+(-?\\d+(?:\\.\\d+)?)")
+
+    private fun parseDoubleAttr(raw: String?): Double? {
+        val cleaned = raw?.trim()?.replace("px", "")?.replace(",", ".") ?: return null
+        if (cleaned.isEmpty()) return null
+        return cleaned.toDoubleOrNull()
+    }
+
+    private fun parseTransformOffset(transform: String?): Pair<Double, Double> {
+        if (transform.isNullOrBlank()) return 0.0 to 0.0
+        var tx = 0.0
+        var ty = 0.0
+        for (m in TRANSFORM_TRANSLATE_REGEX.findAll(transform)) {
+            tx += m.groupValues[1].toDoubleOrNull() ?: 0.0
+            ty += m.groupValues.getOrNull(2)?.toDoubleOrNull() ?: 0.0
+        }
+        for (m in TRANSFORM_MATRIX_REGEX.findAll(transform)) {
+            tx += m.groupValues[5].toDoubleOrNull() ?: 0.0
+            ty += m.groupValues[6].toDoubleOrNull() ?: 0.0
+        }
+        return tx to ty
+    }
+
+    private fun extractCumulativeTransform(el: Element): Pair<Double, Double> {
+        var tx = 0.0
+        var ty = 0.0
+        var cur: Element? = el
+        while (cur != null) {
+            val (dx, dy) = parseTransformOffset(cur.attr("transform"))
+            tx += dx
+            ty += dy
+            cur = cur.parent()
+        }
+        return tx to ty
+    }
+
+    fun pkpCompartmentNeighbors(seatNo: String, compartmentSeats: List<String>): List<String> {
+        val n = seatNo.toIntOrNull() ?: return emptyList()
+        val compSet = compartmentSeats.toSet()
+        val unit = n % 10
+        val base = (n / 10) * 10
+        val pairMap = mapOf(
+            1 to listOf(5),
+            2 to listOf(6),
+            3 to listOf(5),
+            4 to listOf(6),
+            5 to listOf(1, 3),
+            6 to listOf(2, 4),
+            7 to listOf(3),
+            8 to listOf(4)
+        )
+        val candidates = pairMap[unit].orEmpty()
+            .map { (base + it).toString() }
+            .filter { it in compSet && it != seatNo }
+        if (candidates.isNotEmpty()) return candidates.take(2)
+        return compartmentSeats
+            .filter { it != seatNo && it.toIntOrNull() != null }
+            .sortedBy { abs((it.toIntOrNull() ?: 999) - n) }
+            .take(1)
+    }
+
+    fun parseGrmWagonLayout(
+        svgXml: String,
+        ticketClass: Int = TARGET_CLASS,
+        carriageNo: Int = 0
+    ): WagonLayout? {
+        if (svgXml.isBlank()) return null
+        val isClass1 = ticketClass == 1
+
+        fun shouldSkipClass(ariaL: String, dClassL: String): Boolean {
+            return if (isClass1) {
+                "second class" in dClassL ||
+                    (("klasa 2" in ariaL || "kl. 2" in ariaL) && "klasa 1" !in ariaL && "kl. 1" !in ariaL)
+            } else {
+                "first class" in dClassL ||
+                    (("klasa 1" in ariaL || "kl. 1" in ariaL) && "klasa 2" !in ariaL && "kl. 2" !in ariaL)
+            }
+        }
+
+        var cleaned = svgXml.trim()
+        if ("<svg" in cleaned && !cleaned.startsWith("<svg") && !cleaned.startsWith("<?xml")) {
+            val start = cleaned.indexOf("<svg")
+            val end = cleaned.lastIndexOf("</svg>")
+            if (start != -1 && end != -1 && end > start) {
+                cleaned = cleaned.substring(start, end + "</svg>".length)
+            }
+        }
+
+        val doc = Jsoup.parse(cleaned, "", Parser.xmlParser())
+        val svgEl = doc.selectFirst("svg")
+        var vbMinY = 0.0
+        var vbH = 0.0
+        val vbStr = svgEl?.attr("viewBox")?.ifBlank { svgEl.attr("viewbox") }.orEmpty()
+        if (vbStr.isNotBlank()) {
+            val parts = vbStr.trim().split(Regex("[\\s,]+")).mapNotNull { it.toDoubleOrNull() }
+            if (parts.size == 4) {
+                vbMinY = parts[1]
+                vbH = parts[3]
+            }
+        } else if (svgEl != null) {
+            vbH = parseDoubleAttr(svgEl.attr("height")) ?: 0.0
+        }
+
+        data class RawSeat(
+            val seatNo: String,
+            var x: Double,
+            var y: Double,
+            val compartment: Int?,
+            val tags: LinkedHashSet<String>
+        )
+
+        val seatsByNo = LinkedHashMap<String, RawSeat>()
+        for (g in doc.select("g")) {
+            val aria = g.attr("aria-label")
+            val dClass = g.attr("data-class")
+            if (aria.isBlank() && dClass.isBlank()) continue
+            val ariaL = aria.lowercase()
+            val dClassL = dClass.lowercase()
+            if (shouldSkipClass(ariaL, dClassL)) continue
+            val looksLikeSeat = dClassL.isNotBlank() ||
+                listOf("miejsce", "wolne", "zajęte", "zajete", "niedostępne", "niedostepne", "seat").any { it in ariaL }
+            if (!looksLikeSeat) continue
+
+            var num = g.selectFirst("text")?.text()?.trim().orEmpty()
+            if (num.isEmpty() || num.toIntOrNull() == null) {
+                num = SEAT_ARIA_REGEX.find(aria)?.groupValues?.getOrNull(1).orEmpty()
+            }
+            val numInt = num.toIntOrNull() ?: continue
+
+            val textParts = ArrayList<String>(4)
+            textParts.add(ariaL)
+            var iconCode = ""
+            var carriageCode = ""
+            for (el in g.allElements) {
+                val tName = el.tagName()
+                if (tName.endsWith("special", ignoreCase = true)) {
+                    el.attr("pl").trim().takeIf { it.isNotEmpty() }?.let { textParts.add(it.lowercase()) }
+                    el.attr("en").trim().takeIf { it.isNotEmpty() }?.let { textParts.add(it.lowercase()) }
+                    el.text().trim().takeIf { it.isNotEmpty() }?.let { textParts.add(it.lowercase()) }
+                    if (iconCode.isEmpty()) iconCode = el.attr("iconcode").trim().uppercase()
+                    if (carriageCode.isEmpty()) carriageCode = el.attr("carriagecode").trim()
+                } else if (tName.equals("title", ignoreCase = true)) {
+                    el.text().trim().takeIf { it.isNotEmpty() }?.let { textParts.add(it.lowercase()) }
+                }
+            }
+            val combined = textParts.joinToString(" | ")
+            val tags = LinkedHashSet<String>()
+            val isWheelchair = isPrmWheelchairLabel(combined) || iconCode in setOf("6", "S6") || carriageCode == "6"
+            if (isWheelchair) tags.add(TAG_WHEELCHAIR)
+            else if ("niepełnosprawn" in combined || "niepelnosprawn" in combined || "ograniczon" in combined) tags.add(TAG_PRM_ASSIST)
+            if ("rower" in combined || iconCode == "S1" || carriageCode == "24") tags.add(TAG_BIKE)
+            if ("w ciąży" in combined || "w ciazy" in combined || "ciężarn" in combined || "ciezarn" in combined) tags.add(TAG_PREGNANT)
+            if ("z dzieckiem" in combined || "matk" in combined || "rodzin" in combined) tags.add(TAG_CHILD)
+            if ("starsz" in combined || "senior" in combined) tags.add(TAG_ELDERLY)
+            if ("strefa ciszy" in combined || "ciszy" in combined) tags.add(TAG_QUIET)
+            if ("okno" in combined) tags.add(TAG_WINDOW)
+            if ("korytarz" in combined) tags.add(TAG_AISLE)
+            if ("stolik" in combined) tags.add(TAG_TABLE)
+
+            val (accTx, accTy) = extractCumulativeTransform(g)
+            val rect = g.selectFirst("rect") ?: g.selectFirst("image")
+            val circle = g.selectFirst("circle")
+            val textEl = g.selectFirst("text")
+            val pathEl = g.selectFirst("path")
+
+            var sx = 0.0
+            var sy = 0.0
+            var foundXy = false
+            if (rect != null) {
+                val rx = parseDoubleAttr(rect.attr("x"))
+                val ry = parseDoubleAttr(rect.attr("y"))
+                if (rx != null && ry != null) {
+                    val rw = parseDoubleAttr(rect.attr("width")) ?: 0.0
+                    val rh = parseDoubleAttr(rect.attr("height")) ?: 0.0
+                    val (ctx, cty) = parseTransformOffset(rect.attr("transform"))
+                    sx = accTx + ctx + rx + rw / 2.0
+                    sy = accTy + cty + ry + rh / 2.0
+                    foundXy = true
+                }
+            }
+            if (!foundXy && circle != null) {
+                val cx = parseDoubleAttr(circle.attr("cx"))
+                val cy = parseDoubleAttr(circle.attr("cy"))
+                if (cx != null && cy != null) {
+                    sx = accTx + cx
+                    sy = accTy + cy
+                    foundXy = true
+                }
+            }
+            if (!foundXy && textEl != null) {
+                val tx = parseDoubleAttr(textEl.attr("x"))
+                val ty = parseDoubleAttr(textEl.attr("y"))
+                if (tx != null && ty != null) {
+                    val (ctx, cty) = parseTransformOffset(textEl.attr("transform"))
+                    sx = accTx + ctx + tx
+                    sy = accTy + cty + ty
+                    foundXy = true
+                }
+            }
+            if (!foundXy && pathEl != null) {
+                val m = PATH_MOVE_REGEX.find(pathEl.attr("d"))
+                if (m != null) {
+                    sx = accTx + (m.groupValues[1].toDoubleOrNull() ?: 0.0)
+                    sy = accTy + (m.groupValues[2].toDoubleOrNull() ?: 0.0)
+                    foundXy = true
+                }
+            }
+            if (!foundXy && (accTx != 0.0 || accTy != 0.0)) {
+                sx = accTx
+                sy = accTy
+            }
+
+            val comp = if (numInt >= 10) numInt / 10 else 1
+            val existing = seatsByNo[num]
+            if (existing == null) {
+                seatsByNo[num] = RawSeat(num, sx, sy, comp, tags)
+            } else {
+                existing.tags.addAll(tags)
+                if (existing.x == 0.0 && existing.y == 0.0 && (sx != 0.0 || sy != 0.0)) {
+                    existing.x = sx
+                    existing.y = sy
+                }
+            }
+        }
+
+        if (seatsByNo.isEmpty()) return null
+        val sortedRaw = seatsByNo.values.sortedBy { it.seatNo.toIntOrNull() ?: Int.MAX_VALUE }
+
+        // Compute median nearest-neighbor distance dMin
+        val nnDists = ArrayList<Double>(sortedRaw.size)
+        for (i in sortedRaw.indices) {
+            var best = Double.POSITIVE_INFINITY
+            for (j in sortedRaw.indices) {
+                if (i == j) continue
+                val d = hypot(sortedRaw[i].x - sortedRaw[j].x, sortedRaw[i].y - sortedRaw[j].y)
+                if (d > 5.0 && d < best) best = d
+            }
+            if (best.isFinite()) nnDists.add(best)
+        }
+        nnDists.sort()
+        val dMin = if (nnDists.isNotEmpty()) nnDists[nnDists.size / 2] else 32.0
+        val rowTol = max(10.0, dMin * 0.42)
+
+        val ys = sortedRaw.map { it.y }.sorted()
+        val yClusters = ArrayList<MutableList<Double>>()
+        for (yVal in ys) {
+            if (yClusters.isEmpty()) {
+                yClusters.add(mutableListOf(yVal))
+            } else {
+                val last = yClusters.last()
+                val avg = last.average()
+                if (abs(yVal - avg) > rowTol) yClusters.add(mutableListOf(yVal)) else last.add(yVal)
+            }
+        }
+        val yLevels = yClusters.map { it.average() }
+        val gaps = (0 until (yLevels.size - 1)).map { yLevels[it + 1] - yLevels[it] }
+
+        var middleIdx: Int? = null
+        if (gaps.size >= 2) {
+            val minGap = gaps.filter { it > 0.5 }.minOrNull() ?: 1.0
+            val maxGap = gaps.maxOrNull() ?: 0.0
+            val idx = gaps.indexOf(maxGap)
+            if (maxGap >= minGap * 1.32) middleIdx = idx
+        }
+        val topHasWin = yLevels.isNotEmpty() && sortedRaw.any { abs(it.y - yLevels.first()) <= rowTol && TAG_WINDOW in it.tags }
+        val botHasWin = yLevels.size >= 3 && sortedRaw.any { abs(it.y - yLevels.last()) <= rowTol && TAG_WINDOW in it.tags }
+        val units90 = sortedRaw.count { (it.seatNo.toIntOrNull() ?: 0) % 10 in setOf(0, 9) }
+        val hasTable = sortedRaw.any { TAG_TABLE in it.tags }
+        val isOpen = middleIdx != null || (topHasWin && botHasWin) || units90 >= 2 || hasTable
+
+        val layoutType = if (isOpen) "open" else "compartment"
+        val corridor = if (isOpen) {
+            val splitI = middleIdx ?: ((yLevels.size - 1) / 2).coerceAtLeast(0)
+            WagonCorridorInfo(
+                position = "middle",
+                y1 = yLevels.getOrNull(splitI),
+                y2 = yLevels.getOrNull(splitI + 1)
+            )
+        } else {
+            val spaceTop = if (vbH > 0.0) (ys.first() - vbMinY) else 0.0
+            val spaceBot = if (vbH > 0.0) ((vbMinY + vbH) - ys.last()) else 1.0
+            WagonCorridorInfo(position = if (spaceTop > spaceBot * 1.25) "top" else "bottom")
+        }
+
+        val coordsValid = sortedRaw.size >= 2 && (abs(sortedRaw.maxOf { it.x } - sortedRaw.minOf { it.x }) > 1.0 || abs(ys.last() - ys.first()) > 1.0)
+        val byComp = sortedRaw.groupBy { it.compartment }.mapValues { entry -> entry.value.map { it.seatNo } }
+        val maxAdjDist = dMin * 1.55
+
+        val finalSeats = sortedRaw.mapIndexed { i, a ->
+            val nbrs = if (!coordsValid) {
+                pkpCompartmentNeighbors(a.seatNo, byComp[a.compartment].orEmpty())
+            } else {
+                val cands = ArrayList<Pair<Double, String>>()
+                for (j in sortedRaw.indices) {
+                    if (i == j) continue
+                    val b = sortedRaw[j]
+                    val dx = abs(a.x - b.x)
+                    val dy = abs(a.y - b.y)
+                    val dist = hypot(dx, dy)
+                    if (dist <= 1e-3 || dist > maxAdjDist) continue
+                    if (layoutType == "compartment" && a.compartment != null && a.compartment != b.compartment) continue
+                    if (dx <= dMin * 0.55 && dy <= maxAdjDist) {
+                        cands.add(dist to b.seatNo)
+                    }
+                }
+                cands.sortedWith(compareBy<Pair<Double, String>> { it.first }.thenBy { it.second.toIntOrNull() ?: 999 })
+                    .take(2)
+                    .map { it.second }
+            }
+            WagonSeatLayout(
+                seatNo = a.seatNo,
+                x = a.x,
+                y = a.y,
+                compartment = a.compartment,
+                tags = a.tags.toList(),
+                neighbors = nbrs
+            )
+        }
+
+        return WagonLayout(
+            carriageNo = carriageNo,
+            source = "grm_svg",
+            layoutType = layoutType,
+            corridor = corridor,
+            seats = finalSeats
+        )
+    }
+
+    fun synthesizeFallbackWagonLayout(
+        carriageNo: Int,
+        seatNumbers: List<String>,
+        seatTagsByNo: Map<String, List<String>> = emptyMap()
+    ): WagonLayout {
+        val numericSeats = seatNumbers.mapNotNull { it.toIntOrNull()?.toString() }.distinct()
+            .sortedBy { it.toIntOrNull() ?: Int.MAX_VALUE }
+        val compMap = LinkedHashMap<Int, MutableList<String>>()
+        for (s in numericSeats) {
+            val n = s.toIntOrNull() ?: continue
+            val comp = if (n >= 10) n / 10 else 1
+            compMap.getOrPut(comp) { ArrayList() }.add(s)
+        }
+        val compIds = compMap.keys.sorted()
+        val seatsOut = ArrayList<WagonSeatLayout>()
+        val compW = 112.0
+        val compGap = 14.0
+        val padX = 28.0
+        val padY = 26.0
+        val rowH = 36.0
+
+        compIds.forEachIndexed { idx, compId ->
+            val group = compMap[compId].orEmpty()
+            val units = group.mapNotNull { it.toIntOrNull()?.rem(10) }.toSet()
+            val slots = mutableListOf(1, 2, 5, 6, 3, 4)
+            if (7 in units || 8 in units) slots.addAll(listOf(7, 8))
+            val base = if (compId >= 1 && group.any { (it.toIntOrNull() ?: 0) >= 10 }) compId * 10 else 0
+            val compAll = if (base > 0) {
+                (slots.map { (base + it).toString() } + group).distinct()
+            } else {
+                group
+            }
+            val ox = padX + idx * (compW + compGap)
+            val slotPos = mapOf(
+                1 to (ox + 28.0 to padY),
+                2 to (ox + 84.0 to padY),
+                5 to (ox + 28.0 to padY + rowH),
+                6 to (ox + 84.0 to padY + rowH),
+                3 to (ox + 28.0 to padY + 2 * rowH),
+                4 to (ox + 84.0 to padY + 2 * rowH),
+                7 to (ox + 28.0 to padY + 3 * rowH),
+                8 to (ox + 84.0 to padY + 3 * rowH)
+            )
+            compAll.forEachIndexed { sIdx, sNo ->
+                val u = (sNo.toIntOrNull() ?: 0) % 10
+                val (sx, sy) = slotPos[u] ?: ((ox + if (sIdx % 2 == 0) 28.0 else 84.0) to (padY + (sIdx / 2) * rowH))
+                val tags = seatTagsByNo[sNo].orEmpty().toMutableList()
+                if (u in setOf(1, 2) && TAG_WINDOW !in tags) tags.add(TAG_WINDOW)
+                else if (u in setOf(3, 4) && TAG_AISLE !in tags) tags.add(TAG_AISLE)
+                seatsOut.add(
+                    WagonSeatLayout(
+                        seatNo = sNo,
+                        x = sx,
+                        y = sy,
+                        compartment = compId,
+                        tags = tags,
+                        neighbors = pkpCompartmentNeighbors(sNo, compAll)
+                    )
+                )
+            }
+        }
+
+        return WagonLayout(
+            carriageNo = carriageNo,
+            source = "synthesized",
+            layoutType = "compartment",
+            corridor = WagonCorridorInfo(position = "bottom"),
+            seats = seatsOut
+        )
     }
 
     fun computeArrivalDayOffset(

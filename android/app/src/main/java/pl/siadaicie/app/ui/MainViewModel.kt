@@ -23,6 +23,7 @@ import pl.siadaicie.app.domain.SeatFilterPrefs
 import pl.siadaicie.app.domain.StationInfo
 import pl.siadaicie.app.domain.StationStop
 import pl.siadaicie.app.domain.TrainConnection
+import pl.siadaicie.app.optimizer.GroupMode
 import pl.siadaicie.app.optimizer.OptimizationProfile
 import pl.siadaicie.app.scraper.ScheduleClient
 import pl.siadaicie.app.service.ScanForegroundService
@@ -50,6 +51,8 @@ data class SearchUiState(
     val travelDate: String = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE),
     val minDepartureTime: String = "00:00",
     val ticketClass: Int = 2,
+    val passengerCount: Int = 1,
+    val groupMode: GroupMode = GroupMode.TOGETHER,
     val profile: OptimizationProfile = OptimizationProfile.BALANCED,
     val directOnly: Boolean = true,
     val seatFilters: SeatFilterPrefs = SeatFilterPrefs(),
@@ -318,15 +321,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(ticketClass = cls) }
     }
 
+    fun setPassengerCount(count: Int) {
+        val clamped = count.coerceIn(1, 8)
+        val st = _uiState.value
+        if (st.passengerCount == clamped) return
+        _uiState.update { it.copy(passengerCount = clamped, selectedStrategyIdx = 0) }
+        viewModelScope.launch(Dispatchers.Default) {
+            ScanForegroundService.recomputeStrategies(st.profile, st.seatFilters, clamped, st.groupMode)
+        }
+    }
+
+    fun setGroupMode(mode: GroupMode) {
+        val st = _uiState.value
+        if (st.groupMode == mode) return
+        _uiState.update { it.copy(groupMode = mode, selectedStrategyIdx = 0) }
+        viewModelScope.launch(Dispatchers.Default) {
+            ScanForegroundService.recomputeStrategies(st.profile, st.seatFilters, st.passengerCount, mode)
+        }
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         _uiState.update { it.copy(themeMode = mode) }
     }
 
     fun setProfile(profile: OptimizationProfile) {
-        val filters = _uiState.value.seatFilters
+        val st = _uiState.value
         _uiState.update { it.copy(profile = profile, selectedStrategyIdx = 0) }
         viewModelScope.launch(Dispatchers.Default) {
-            ScanForegroundService.recomputeStrategies(profile, filters)
+            ScanForegroundService.recomputeStrategies(profile, st.seatFilters, st.passengerCount, st.groupMode)
         }
     }
 
@@ -341,7 +363,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(seatFilters = filters, selectedStrategyIdx = 0) }
         saveFilterPrefs(st.directOnly, filters)
         viewModelScope.launch(Dispatchers.Default) {
-            ScanForegroundService.recomputeStrategies(st.profile, filters)
+            ScanForegroundService.recomputeStrategies(st.profile, filters, st.passengerCount, st.groupMode)
         }
     }
 
@@ -419,7 +441,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ticketClass = item.ticketClass,
             profile = st.profile,
             forceFull = st.forceFullScan,
-            seatFilters = st.seatFilters
+            seatFilters = st.seatFilters,
+            passengerCount = st.passengerCount,
+            groupMode = st.groupMode
         )
     }
 
@@ -566,7 +590,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ticketClass = st.ticketClass,
             profile = st.profile,
             forceFull = st.forceFullScan,
-            seatFilters = st.seatFilters
+            seatFilters = st.seatFilters,
+            passengerCount = st.passengerCount,
+            groupMode = st.groupMode
         )
     }
 

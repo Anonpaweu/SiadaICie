@@ -39,8 +39,10 @@ import pl.siadaicie.app.domain.RouteHelpers
 import pl.siadaicie.app.domain.SeatFilterPrefs
 import pl.siadaicie.app.domain.SegmentAvailabilityMap
 import pl.siadaicie.app.domain.StationStop
+import pl.siadaicie.app.domain.WagonLayout
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -343,6 +345,9 @@ class EbiletWebViewScanner(
         data class Fallback(val reason: String, val isAuthOrBlocked: Boolean = false) : DirectGrmResult()
     }
 
+    private val lastWagonLayouts = ConcurrentHashMap<String, WagonLayout>()
+    private val lastCarriageOrder = CopyOnWriteArrayList<Int>()
+
     private fun parseSvgPayloads(
         targets: List<Pair<String, String>>,
         svgLookup: (String) -> String?,
@@ -351,6 +356,10 @@ class EbiletWebViewScanner(
         val carriages = LinkedHashMap<String, List<String>>()
         val seatTags = LinkedHashMap<String, List<String>>()
         for ((wNo, _) in targets) {
+            val wInt = wNo.toIntOrNull()
+            if (wInt != null && !lastCarriageOrder.contains(wInt)) {
+                lastCarriageOrder.add(wInt)
+            }
             val svgXml = svgLookup(wNo)
             if (!svgXml.isNullOrBlank() && "<svg" in svgXml.lowercase()) {
                 val (seats, perSeatTags) = GrmParser.parseGrmWagonSvgWithMeta(
@@ -361,6 +370,19 @@ class EbiletWebViewScanner(
                 carriages[wNo] = seats
                 for ((sNo, tags) in perSeatTags) {
                     seatTags["${wNo}_$sNo"] = tags
+                }
+                if (!lastWagonLayouts.containsKey(wNo)) {
+                    try {
+                        val lay = GrmParser.parseGrmWagonLayout(
+                            svgXml = svgXml,
+                            ticketClass = ticketClass,
+                            carriageNo = wInt ?: 0
+                        )
+                        if (lay != null) {
+                            lastWagonLayouts[wNo] = lay
+                        }
+                    } catch (_: Exception) {
+                    }
                 }
             }
         }
@@ -1610,6 +1632,8 @@ class EbiletWebViewScanner(
         capturedGrmHeaders.clear()
         capturedGrmTemplate.set(null)
         directGrmPending.clear()
+        lastWagonLayouts.clear()
+        lastCarriageOrder.clear()
         val stopEpaByIdx: List<String?> = withContext(Dispatchers.IO) {
             stops.map { resolveStationEpa(it) }
         }
@@ -1707,6 +1731,8 @@ class EbiletWebViewScanner(
                             travelDate = travelDate,
                             fastPathUsed = true,
                             totalRouteSegments = numSegments,
+                            carriageOrder = lastCarriageOrder.toList(),
+                            wagonLayouts = HashMap(lastWagonLayouts),
                             segments = listOf(
                                 SegmentAvailabilityMap(
                                     segmentIndex = 0,
@@ -1872,6 +1898,8 @@ class EbiletWebViewScanner(
                                 travelDate = travelDate,
                                 fastPathUsed = true,
                                 totalRouteSegments = numSegments,
+                                carriageOrder = lastCarriageOrder.toList(),
+                                wagonLayouts = HashMap(lastWagonLayouts),
                                 segments = indexed
                             )
                         }
@@ -2268,6 +2296,8 @@ class EbiletWebViewScanner(
                 totalRouteSegments = finalSegments.size,
                 fullRouteStandingStatus = fpStandingStatus,
                 alternateClassAvailable = fpAltClassAvailable || finalSegments.any { it.alternateClassAvailable },
+                carriageOrder = lastCarriageOrder.toList(),
+                wagonLayouts = HashMap(lastWagonLayouts),
                 segments = finalSegments
             )
         } finally {

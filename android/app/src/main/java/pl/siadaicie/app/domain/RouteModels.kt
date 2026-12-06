@@ -74,6 +74,29 @@ data class SegmentAvailabilityMap(
     val alternateClassAvailable: Boolean = false
 )
 
+data class WagonSeatLayout(
+    val seatNo: String,
+    val x: Double,
+    val y: Double,
+    val compartment: Int? = null,
+    val tags: List<String> = emptyList(),
+    val neighbors: List<String> = emptyList()
+)
+
+data class WagonCorridorInfo(
+    val position: String = "bottom", // "middle", "bottom", "top"
+    val y1: Double? = null,
+    val y2: Double? = null
+)
+
+data class WagonLayout(
+    val carriageNo: Int,
+    val source: String = "grm_svg", // "grm_svg" | "synthesized"
+    val layoutType: String = "compartment", // "compartment" | "open"
+    val corridor: WagonCorridorInfo = WagonCorridorInfo(),
+    val seats: List<WagonSeatLayout> = emptyList()
+)
+
 data class FullTrainAvailabilityMap(
     val trainNumber: String,
     val travelDate: String,
@@ -82,6 +105,8 @@ data class FullTrainAvailabilityMap(
     val noSeatmapMode: Boolean = false,
     val fullRouteStandingStatus: String? = null,
     val alternateClassAvailable: Boolean = false,
+    val carriageOrder: List<Int> = emptyList(),
+    val wagonLayouts: Map<String, WagonLayout> = emptyMap(),
     val segments: List<SegmentAvailabilityMap> = emptyList()
 )
 

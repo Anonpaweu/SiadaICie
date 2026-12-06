@@ -123,6 +123,7 @@ fun SearchScreen(
     onOpenTime: () -> Unit,
     onResetTime: () -> Unit,
     onSelectClass: (Int) -> Unit,
+    onPassengerCountChange: (Int) -> Unit,
     onDirectOnlyChange: (Boolean) -> Unit,
     onSeatFiltersChange: (SeatFilterPrefs) -> Unit,
     onSearchTrains: () -> Unit,
@@ -513,6 +514,81 @@ fun SearchScreen(
                                             )
                                         }
                                     )
+                                }
+                            }
+                        }
+
+                        // Passenger count stepper (1..8)
+                        Surface(
+                            color = colors.cardTonal,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.hairline),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Liczba pasażerów",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.textPrimary
+                                    )
+                                    Text(
+                                        text = if (ui.passengerCount == 1) "1 osoba (pojedynczy fotel)" else "${ui.passengerCount} os. (tryb grupowy)",
+                                        fontSize = 11.sp,
+                                        color = colors.textSecondary
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        onClick = { onPassengerCountChange((ui.passengerCount - 1).coerceAtLeast(1)) },
+                                        enabled = ui.passengerCount > 1,
+                                        color = colors.card,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, colors.hairline),
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = "-",
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (ui.passengerCount > 1) colors.textPrimary else colors.textSecondary
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "${ui.passengerCount}",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textPrimary
+                                    )
+                                    Surface(
+                                        onClick = { onPassengerCountChange((ui.passengerCount + 1).coerceAtMost(8)) },
+                                        enabled = ui.passengerCount < 8,
+                                        color = colors.card,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, colors.hairline),
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = "+",
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (ui.passengerCount < 8) colors.textPrimary else colors.textSecondary
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1450,7 +1526,7 @@ internal fun SeatFilterChipsSection(
             val options = listOf(
                 Triple("Miejsce z rowerem", filters.allowBike) { on: Boolean -> filters.copy(allowBike = on) },
                 Triple("Kobieta w ciąży", filters.allowPregnant) { on: Boolean -> filters.copy(allowPregnant = on) },
-                Triple("Osoba z dzieckiem", filters.allowChild) { on: Boolean -> filters.copy(allowChild = on) },
+                Triple("Osoba z dzieckiem (do lat 6)", filters.allowChild) { on: Boolean -> filters.copy(allowChild = on) },
                 Triple("Senior", filters.allowElderly) { on: Boolean -> filters.copy(allowElderly = on) },
                 Triple("Niepełnosprawność (bez wózka)", filters.allowPrmAssist) { on: Boolean -> filters.copy(allowPrmAssist = on) },
                 Triple("Osoba na wózku", filters.allowWheelchair) { on: Boolean -> filters.copy(allowWheelchair = on) }

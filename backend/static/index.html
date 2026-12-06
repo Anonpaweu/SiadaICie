@@ -324,50 +324,111 @@
     /* Architectural Wagon Seat Map ("Podgląd wagonu") */
     .wagon-hull {
       position: relative;
-      border-radius: 20px;
-      border: 1.5px solid var(--hairline-strong);
+      border-radius: 26px;
+      border: 2px solid var(--hairline-strong);
       background-color: var(--card);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
       flex-shrink: 0;
     }
 
+    .wagon-window-strip {
+      position: absolute;
+      left: 26px;
+      right: 26px;
+      height: 5px;
+      border-radius: 999px;
+      background-image: repeating-linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--navy) 45%, transparent) 0px,
+        color-mix(in srgb, var(--navy) 45%, transparent) 44px,
+        transparent 44px,
+        transparent 58px
+      );
+      pointer-events: none;
+    }
+
+    .wagon-edge-tag {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+      background-color: var(--card);
+      padding: 0 8px;
+      line-height: 1;
+      pointer-events: none;
+    }
+
     .wagon-corridor-band {
       position: absolute;
-      left: 16px;
-      right: 16px;
-      height: 22px;
-      border-radius: 8px;
-      background-color: var(--tonal);
+      left: 18px;
+      right: 18px;
+      border-radius: 10px;
+      background-color: color-mix(in srgb, var(--tonal) 82%, transparent);
       border: 1px dashed var(--hairline-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .wagon-vestibule-zone {
+      position: absolute;
+      top: 16px;
+      bottom: 16px;
+      border-radius: 12px;
+      border: 1px dashed var(--hairline-strong);
+      background-color: color-mix(in srgb, var(--tonal) 42%, transparent);
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 10px;
       font-weight: 700;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--muted);
+      text-align: center;
+      padding: 4px;
+      pointer-events: none;
+    }
+
+    .wagon-table-pill {
+      position: absolute;
+      width: 14px;
+      height: 24px;
+      border-radius: 4px;
+      background-color: var(--tonal);
+      border: 1px solid var(--hairline-strong);
       pointer-events: none;
     }
 
     .wagon-comp-box {
       position: absolute;
       border-radius: 12px;
-      border: 1px solid var(--hairline);
-      background-color: color-mix(in srgb, var(--tonal) 35%, transparent);
+      border: 1.5px solid var(--hairline-strong);
+      background-color: color-mix(in srgb, var(--tonal) 26%, transparent);
       pointer-events: none;
     }
 
     .wagon-comp-box.is-empty {
       border: 1.5px solid var(--emerald);
-      background-color: color-mix(in srgb, var(--emerald-bg) 42%, transparent);
+      background-color: color-mix(in srgb, var(--emerald-bg) 38%, transparent);
     }
 
     .wagon-comp-label {
       position: absolute;
-      top: 4px;
-      left: 7px;
-      right: 7px;
+      top: 5px;
+      left: 8px;
+      right: 8px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -391,11 +452,21 @@
       align-items: center;
       justify-content: center;
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 800;
       font-variant-numeric: tabular-nums;
       cursor: pointer;
       transition: transform 0.12s var(--ease-out), box-shadow 0.12s var(--ease-out), border-color 0.12s var(--ease-out);
       user-select: none;
+    }
+
+    .wagon-seat-btn.back-left {
+      border-left-width: 4px;
+      border-radius: 5px 10px 10px 5px;
+    }
+
+    .wagon-seat-btn.back-right {
+      border-right-width: 4px;
+      border-radius: 10px 5px 5px 10px;
     }
 
     .wagon-seat-btn:hover {
@@ -438,12 +509,19 @@
 
     .wagon-seat-btn.is-occupied {
       background-color: var(--tonal);
-      color: color-mix(in srgb, var(--muted) 62%, transparent);
+      color: var(--muted);
       border: 1px solid var(--hairline);
+      opacity: 0.42;
+      font-weight: 600;
+    }
+
+    .wagon-seat-btn.is-occupied:hover {
+      opacity: 0.78;
     }
 
     .wagon-seat-btn.is-inspected {
       box-shadow: 0 0 0 2.5px var(--text);
+      opacity: 1;
       z-index: 8;
     }
 
@@ -2947,17 +3025,18 @@
         selectedWagonSegIdx = 'ALL';
       }
 
-      // Render carriage tabs in real train order
+      // Render carriage tabs in real train order with explicit car type label
       carriageTabsEl.innerHTML = orderedCarriages.map(cKey => {
         const lay = layouts[cKey];
         const seats = Array.isArray(lay.seats) ? lay.seats : [];
+        const isCarOpen = lay.layout_type === 'open';
         let freeCount = 0;
         const compAllFree = {};
         seats.forEach(st => {
           const uid = `${cKey}_${st.seat_no}`;
           const state = _isSeatFreeForWagonScope(availByUid[uid], selectedWagonSegIdx, totalSegs);
           if (state === 'full') freeCount++;
-          if (lay.layout_type === 'compartment' && st.compartment != null) {
+          if (!isCarOpen && st.compartment != null) {
             if (compAllFree[st.compartment] === undefined) compAllFree[st.compartment] = { total: 0, free: 0 };
             compAllFree[st.compartment].total++;
             if (state === 'full') compAllFree[st.compartment].free++;
@@ -2972,11 +3051,15 @@
         const stratMarker = isInStrat
           ? '<span class="w-2 h-2 rounded-full inline-block" style="background-color: var(--accent-solid);" title="Wagon w wybranym wariancie"></span>'
           : '';
-        return `<button type="button" onclick="selectWagonCarriage('${escapeHtml(cKey)}')" class="wagon-pill-btn ${isActive ? 'is-active' : ''} px-3.5 py-2 rounded-xl text-[13px] inline-flex items-center gap-2 tabular-nums">
-          ${stratMarker}
-          <span>Wagon ${escapeHtml(cKey)}</span>
-          <span class="text-[11px] opacity-80">(${freeCount})</span>
-          ${emptyDot}
+        const typeShort = isCarOpen ? 'Bezprzedziałowy' : 'Przedziałowy';
+        return `<button type="button" onclick="selectWagonCarriage('${escapeHtml(cKey)}')" class="wagon-pill-btn ${isActive ? 'is-active' : ''} px-3.5 py-2 rounded-xl text-left inline-flex flex-col items-start gap-0.5 tabular-nums">
+          <span class="inline-flex items-center gap-1.5 text-[13px] leading-tight">
+            ${stratMarker}
+            <span>Wagon ${escapeHtml(cKey)}</span>
+            <span class="text-[11px] opacity-80">(${freeCount})</span>
+            ${emptyDot}
+          </span>
+          <span class="text-[10px] font-medium opacity-75 leading-tight">${typeShort}</span>
         </button>`;
       }).join('');
 
@@ -2997,6 +3080,7 @@
       const layout = layouts[selectedWagonCarriage];
       const seats = Array.isArray(layout.seats) ? layout.seats : [];
       const isCompartment = layout.layout_type !== 'open';
+      const corridorInfo = layout.corridor || { position: isCompartment ? 'bottom' : 'middle' };
       if (metaBadgeEl) {
         const typeLabel = isCompartment ? 'Wagon przedziałowy' : 'Wagon bezprzedziałowy';
         const srcLabel = layout.source === 'grm_svg' ? 'geometria ze schematu e-IC' : 'układ poglądowy';
@@ -3008,7 +3092,7 @@
         return;
       }
 
-      // Normalize coordinates into a crisp, readable horizontal hull
+      // Normalize coordinates with uniform scale so PKP SVG proportions (aisle, facing rows, vestibule) stay 1:1
       const SEAT_W = 38;
       const SEAT_H = 32;
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -3021,7 +3105,6 @@
       const rawSpanX = Math.max(1, maxX - minX);
       const rawSpanY = Math.max(1, maxY - minY);
 
-      // Compute nearest-neighbor spacing in raw coords to pick a comfortable scale factor
       let minRawDx = Infinity;
       let minRawDy = Infinity;
       for (let i = 0; i < seats.length; i++) {
@@ -3032,28 +3115,100 @@
           if (dy > 1.5 && dx < 10 && dy < minRawDy) minRawDy = dy;
         }
       }
-      const targetStepX = 48;
-      const targetStepY = 40;
-      const scaleX = Number.isFinite(minRawDx) ? Math.min(2.4, Math.max(0.75, targetStepX / minRawDx)) : 1.0;
-      const scaleY = Number.isFinite(minRawDy) ? Math.min(2.4, Math.max(0.75, targetStepY / minRawDy)) : 1.0;
+      const scaleFromX = Number.isFinite(minRawDx) ? (48 / minRawDx) : 1.0;
+      const scaleFromY = Number.isFinite(minRawDy) ? (40 / minRawDy) : 1.0;
+      const uniformScale = Math.min(2.3, Math.max(0.8, Math.max(scaleFromX, scaleFromY)));
+
+      const corridorTop = isCompartment && corridorInfo.position === 'top';
+      const corridorBottom = isCompartment && corridorInfo.position !== 'top';
 
       const padLeft = 36;
       const padRight = 36;
-      const padTop = isCompartment ? 36 : 26;
-      const padBottom = isCompartment ? 44 : 28;
+      const padTop = corridorTop ? 52 : (isCompartment ? 42 : 28);
+      const padBottom = corridorBottom ? 52 : 28;
 
       const mappedSeats = seats.map(s => ({
         ...s,
-        px: Math.round(padLeft + (s.x - minX) * scaleX),
-        py: Math.round(padTop + (s.y - minY) * scaleY),
+        px: Math.round(padLeft + (s.x - minX) * uniformScale),
+        py: Math.round(padTop + (s.y - minY) * uniformScale),
       }));
 
-      const hullW = Math.max(220, Math.round(padLeft + rawSpanX * scaleX + SEAT_W + padRight));
-      const hullH = Math.max(180, Math.round(padTop + rawSpanY * scaleY + SEAT_H + padBottom));
+      const hullW = Math.max(220, Math.round(padLeft + rawSpanX * uniformScale + SEAT_W + padRight));
+      const hullH = Math.max(185, Math.round(padTop + rawSpanY * uniformScale + SEAT_H + padBottom));
 
-      // Compartment frames (for compartment carriages)
+      // Detect large horizontal vestibule / entrance gaps in open-saloon or multi-section cars
+      let vestibuleHtml = '';
+      const sortedXs = [...new Set(mappedSeats.map(s => s.px))].sort((a, b) => a - b);
+      for (let i = 0; i < sortedXs.length - 1; i++) {
+        const gapPx = sortedXs[i + 1] - (sortedXs[i] + SEAT_W);
+        if (gapPx >= 95) {
+          const vx = sortedXs[i] + SEAT_W + 10;
+          const vw = gapPx - 20;
+          vestibuleHtml += `<div class="wagon-vestibule-zone" style="left:${vx}px;width:${vw}px;">Wejście /<br>Przejście</div>`;
+        }
+      }
+
+      // Window strips along outer walls
+      let windowsHtml = '';
+      if (!isCompartment) {
+        windowsHtml += `<div class="wagon-window-strip" style="top: 6px;"></div>`;
+        windowsHtml += `<div class="wagon-window-strip" style="bottom: 6px;"></div>`;
+        windowsHtml += `<span class="wagon-edge-tag" style="top: 3px;">Okna</span>`;
+        windowsHtml += `<span class="wagon-edge-tag" style="bottom: 3px;">Okna</span>`;
+      } else if (corridorBottom) {
+        windowsHtml += `<div class="wagon-window-strip" style="top: 6px;"></div>`;
+        windowsHtml += `<span class="wagon-edge-tag" style="top: 3px;">Okna</span>`;
+      } else {
+        windowsHtml += `<div class="wagon-window-strip" style="bottom: 6px;"></div>`;
+        windowsHtml += `<span class="wagon-edge-tag" style="bottom: 3px;">Okna</span>`;
+      }
+
+      // Corridor band: middle for open-saloon, bottom/top for compartment
+      let corridorHtml = '';
+      if (!isCompartment) {
+        let cy1 = null;
+        let cy2 = null;
+        if (corridorInfo && typeof corridorInfo.y1 === 'number' && typeof corridorInfo.y2 === 'number') {
+          cy1 = Math.round(padTop + (corridorInfo.y1 - minY) * uniformScale) + SEAT_H;
+          cy2 = Math.round(padTop + (corridorInfo.y2 - minY) * uniformScale);
+        } else {
+          // Fallback: find largest vertical gap between mapped seat rows
+          const ysUnique = [...new Set(mappedSeats.map(s => s.py))].sort((a, b) => a - b);
+          let bestGap = 0;
+          for (let i = 0; i < ysUnique.length - 1; i++) {
+            const g = ysUnique[i + 1] - (ysUnique[i] + SEAT_H);
+            if (g > bestGap) {
+              bestGap = g;
+              cy1 = ysUnique[i] + SEAT_H;
+              cy2 = ysUnique[i + 1];
+            }
+          }
+        }
+        if (cy1 !== null && cy2 !== null && (cy2 - cy1) >= 16) {
+          const bandTop = cy1 + 4;
+          const bandH = Math.max(18, (cy2 - cy1) - 8);
+          corridorHtml = `<div class="wagon-corridor-band" style="top:${bandTop}px;height:${bandH}px;"><span>Korytarz</span></div>`;
+        }
+      } else if (corridorBottom) {
+        corridorHtml = `<div class="wagon-corridor-band" style="bottom: 12px; height: 24px;"><span>Korytarz</span></div>`;
+      } else {
+        corridorHtml = `<div class="wagon-corridor-band" style="top: 12px; height: 24px;"><span>Korytarz</span></div>`;
+      }
+
+      // Tables between facing seats (when present in layout)
+      let tablesHtml = '';
+      if (Array.isArray(layout.tables) && layout.tables.length) {
+        layout.tables.forEach(tb => {
+          const tx = Math.round(padLeft + (tb.x - minX) * uniformScale + (SEAT_W / 2) - 7);
+          const ty = Math.round(padTop + (tb.y - minY) * uniformScale + (SEAT_H / 2) - 12);
+          tablesHtml += `<div class="wagon-table-pill" style="left:${tx}px;top:${ty}px;" title="Stolik"></div>`;
+        });
+      }
+
+      // Compartment frames (ONLY for genuine compartment carriages)
       let compBoxesHtml = '';
       const compStats = {};
+      const seatBackDirByUid = {}; // 'back-left' | 'back-right'
       if (isCompartment) {
         const byComp = {};
         mappedSeats.forEach(s => {
@@ -3076,12 +3231,17 @@
               fullFreeCnt++;
             }
           });
+          const compMidX = (gx1 + gx2) / 2;
+          group.forEach(s => {
+            const uid = `${selectedWagonCarriage}_${s.seat_no}`;
+            seatBackDirByUid[uid] = (s.px + SEAT_W / 2) < compMidX ? 'back-left' : 'back-right';
+          });
           const isEmpty = fullFreeCnt === group.length;
           compStats[compKey] = { total: group.length, free: fullFreeCnt, isEmpty };
-          const bx = gx1 - 8;
+          const bx = gx1 - 7;
           const by = gy1 - 20;
-          const bw = (gx2 - gx1) + 16;
-          const bh = (gy2 - gy1) + 28;
+          const bw = (gx2 - gx1) + 14;
+          const bh = (gy2 - gy1) + 27;
           const emptyBadge = isEmpty ? '<span>Pusty</span>' : `<span>${fullFreeCnt}/${group.length}</span>`;
           compBoxesHtml += `<div class="wagon-comp-box ${isEmpty ? 'is-empty' : ''}" style="left:${bx}px;top:${by}px;width:${bw}px;height:${bh}px;">
             <div class="wagon-comp-label"><span>P.${escapeHtml(compKey)}</span>${emptyBadge}</div>
@@ -3103,6 +3263,7 @@
         );
         const isSolo = freeState === 'full' && _areNeighborsFreeForWagonScope(selectedWagonCarriage, s, availByUid, selectedWagonSegIdx, totalSegs);
         const isInspected = inspectedWagonSeatUid === uid;
+        const backCls = seatBackDirByUid[uid] || '';
 
         let cls = 'is-occupied';
         let titleParts = [`Wagon ${selectedWagonCarriage}, m. ${s.seat_no}`];
@@ -3127,19 +3288,18 @@
         }
 
         const soloDot = (isSolo && !isSelected) ? '<span class="wagon-seat-solo-dot"></span>' : '';
-        seatsHtml += `<button type="button" onclick="inspectWagonSeat('${escapeHtml(uid)}')" class="wagon-seat-btn ${cls} ${isInspected ? 'is-inspected' : ''}" style="left:${s.px}px;top:${s.py}px;" title="${escapeHtml(titleParts.join(' · '))}">
+        seatsHtml += `<button type="button" onclick="inspectWagonSeat('${escapeHtml(uid)}')" class="wagon-seat-btn ${backCls} ${cls} ${isInspected ? 'is-inspected' : ''}" style="left:${s.px}px;top:${s.py}px;" title="${escapeHtml(titleParts.join(' · '))}">
           <span>${escapeHtml(s.seat_no)}</span>${soloDot}
         </button>`;
       });
 
-      const corridorHtml = isCompartment
-        ? `<div class="wagon-corridor-band" style="bottom: 10px;">Korytarz</div>`
-        : '';
-
       canvasEl.innerHTML = `<div class="wagon-hull" style="width:${hullW}px;height:${hullH}px;">
+        ${windowsHtml}
+        ${vestibuleHtml}
         ${compBoxesHtml}
-        ${seatsHtml}
         ${corridorHtml}
+        ${tablesHtml}
+        ${seatsHtml}
       </div>`;
 
       // Render Seat Inspector

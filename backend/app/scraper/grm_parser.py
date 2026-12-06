@@ -743,16 +743,136 @@ def parse_grm_wagon_layout(
         return None
 
     sorted_seats = [seats_by_no[k] for k in sorted(seats_by_no.keys(), key=lambda x: int(x))]
+    return _finalize_grm_layout(sorted_seats, carriage_no, vb_min_x, vb_min_y, vb_w, vb_h)
 
-    # Infer layout_type: compartment cars have seats mostly in units 1..8 (6 or 8 seats per decade),
-    # whereas open-saloon cars have seats spanning 1..100+ with units 9, 0 commonly present.
+
+def _analyze_wagon_geometry(
+    sorted_seats: List[Dict[str, Any]],
+    vb_min_y: float,
+    vb_h: float,
+) -> Tuple[str, Dict[str, Any], List[Dict[str, float]]]:
+    """
+    Deterministically classifies a wagon as 'open' (central aisle) vs 'compartment' (side corridor)
+    directly from extracted (x, y) seat geometry and seat window/table tags, and detects table positions.
+    """
+    if not sorted_seats:
+        return "compartment", {"position": "bottom"}, []
+
+    # Check if coordinates are meaningfully spread
+    ys = [s["y"] for s in sorted_seats]
+    xs = [s["x"] for s in sorted_seats]
+    coords_valid = (max(ys) - min(ys) > 1.0) or (max(xs) - min(xs) > 1.0)
+
     units_9_0 = sum(1 for s in sorted_seats if int(s["seat_no"]) % 10 in (0, 9))
     has_table = any(TAG_TABLE in s["tags"] for s in sorted_seats)
-    layout_type = "open" if (units_9_0 >= 2 or has_table) else "compartment"
 
+    if not coords_valid:
+        l_type = "open" if (units_9_0 >= 2 or has_table) else "compartment"
+        corridor = {"position": "middle"} if l_type == "open" else {"position": "bottom"}
+        return l_type, corridor, []
+
+    # Cluster Y coordinates into distinct horizontal rows
+    sorted_ys = sorted(ys)
+    # Estimate characteristic vertical step from smallest non-trivial Y diffs
+    y_diffs = [sorted_ys[i + 1] - sorted_ys[i] for i in range(len(sorted_ys) - 1) if (sorted_ys[i + 1] - sorted_ys[i]) > 3.0]
+    row_tol = max(6.0, (min(y_diffs) * 0.45) if y_diffs else 8.0)
+
+    y_clusters: List[List[float]] = []
+    for y_val in sorted_ys:
+        if not y_clusters or abs(y_val - (sum(y_clusters[-1]) / len(y_clusters[-1]))) > row_tol:
+            y_clusters.append([y_val])
+        else:
+            y_clusters[-1].append(y_val)
+
+    y_levels = [round(sum(c) / len(c), 2) for c in y_clusters]
+    gaps = [round(y_levels[i + 1] - y_levels[i], 2) for i in range(len(y_levels) - 1)]
+
+    # Check if WINDOW seats exist on BOTH top and bottom edges (definitive proof of open-saloon car!)
+    top_y = y_levels[0]
+    bot_y = y_levels[-1]
+    top_has_window = any(abs(s["y"] - top_y) <= row_tol and TAG_WINDOW in s["tags"] for s in sorted_seats)
+    bot_has_window = any(abs(s["y"] - bot_y) <= row_tol and TAG_WINDOW in s["tags"] for s in sorted_seats)
+    windows_both_sides = top_has_window and bot_has_window and len(y_levels) >= 3
+
+    # Check for a central aisle gap between seat rows
+    middle_aisle_idx: Optional[int] = None
+    if len(gaps) >= 2:
+        min_gap = min(g for g in gaps if g > 0.1) if any(g > 0.1 for g in gaps) else 1.0
+        max_gap = max(gaps)
+        max_idx = gaps.index(max_gap)
+        if max_gap >= min_gap * 1.42:
+            middle_aisle_idx = max_idx
+
+    is_open = (middle_aisle_idx is not None) or windows_both_sides or (units_9_0 >= 2) or has_table
+
+    if is_open:
+        if middle_aisle_idx is not None:
+            corridor: Dict[str, Any] = {
+                "position": "middle",
+                "y1": y_levels[middle_aisle_idx],
+                "y2": y_levels[middle_aisle_idx + 1],
+            }
+        elif len(y_levels) >= 2:
+            mid_i = (len(y_levels) - 1) // 2
+            corridor = {
+                "position": "middle",
+                "y1": y_levels[mid_i],
+                "y2": y_levels[mid_i + 1],
+            }
+        else:
+            corridor = {"position": "middle"}
+        layout_type = "open"
+    else:
+        layout_type = "compartment"
+        # Detect whether side corridor sits at bottom or top of viewBox
+        space_top = (min(ys) - vb_min_y) if vb_h > 0 else 0.0
+        space_bottom = ((vb_min_y + vb_h) - max(ys)) if vb_h > 0 else 1.0
+        corridor = {"position": "top" if space_top > space_bottom * 1.25 else "bottom"}
+
+    # Detect table midpoints between facing seats that both carry TAG_TABLE
+    tables: List[Dict[str, float]] = []
+    table_seats = [s for s in sorted_seats if TAG_TABLE in s["tags"]]
+    if len(table_seats) >= 2:
+        used_pairs = set()
+        for i, a in enumerate(table_seats):
+            best_j = None
+            best_dx = float("inf")
+            for j, b in enumerate(table_seats):
+                if i == j:
+                    continue
+                if abs(a["y"] - b["y"]) > row_tol:
+                    continue
+                dx = abs(a["x"] - b["x"])
+                if 10.0 < dx < best_dx and dx < 180.0:
+                    best_dx = dx
+                    best_j = j
+            if best_j is not None:
+                pair_key = (min(i, best_j), max(i, best_j))
+                if pair_key not in used_pairs:
+                    used_pairs.add(pair_key)
+                    b = table_seats[best_j]
+                    tables.append({
+                        "x": round((a["x"] + b["x"]) / 2.0, 2),
+                        "y": round((a["y"] + b["y"]) / 2.0, 2),
+                    })
+
+    return layout_type, corridor, tables
+
+
+    # (helper ends here)
+
+
+def _finalize_grm_layout(
+    sorted_seats: List[Dict[str, Any]],
+    carriage_no: Optional[int],
+    vb_min_x: float,
+    vb_min_y: float,
+    vb_w: float,
+    vb_h: float,
+) -> Dict[str, Any]:
+    layout_type, corridor, tables = _analyze_wagon_geometry(sorted_seats, vb_min_y, vb_h)
     _compute_geometric_neighbors(sorted_seats, layout_type)
 
-    # Ensure bounding box wraps all seats cleanly
     xs = [s["x"] for s in sorted_seats]
     ys = [s["y"] for s in sorted_seats]
     if vb_w <= 0.0 or vb_h <= 0.0:
@@ -768,6 +888,8 @@ def parse_grm_wagon_layout(
         "carriage_no": carriage_no,
         "source": "grm_svg",
         "layout_type": layout_type,
+        "corridor": corridor,
+        "tables": tables,
         "view_box": {
             "min_x": vb_min_x,
             "min_y": vb_min_y,
@@ -865,6 +987,8 @@ def synthesize_fallback_wagon_layout(
         "carriage_no": carriage_no,
         "source": "synthesized",
         "layout_type": "compartment",
+        "corridor": {"position": "bottom"},
+        "tables": [],
         "view_box": {
             "min_x": 0.0,
             "min_y": 0.0,

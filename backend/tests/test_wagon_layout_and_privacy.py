@@ -61,6 +61,32 @@ def test_parse_grm_wagon_layout_extracts_free_and_occupied_with_neighbors():
     assert "WINDOW" in by_no["81"]["tags"]
     # Seat 81 is directly adjacent to 85 (dy=36) and across from 82 (dx=44)
     assert "85" in by_no["81"]["neighbors"]
+    assert layout["corridor"]["position"] in ("bottom", "top")
+
+
+def test_parse_grm_wagon_layout_detects_open_saloon_with_central_aisle_even_without_9_or_0():
+    # Mimics PKP open-saloon car (e.g. Wagon 7 on Wrocław-Warszawa) with 4 Y rows (2 top + central aisle + 2 bottom)
+    # and seat numbers 11..18 (no digits 9 or 0!)
+    open_svg = """
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 220">
+      <g aria-label="Miejsce 15 klasa 2 okno wolne" data-class="second class"><rect x="40" y="20" width="24" height="24" /><text x="52" y="36">15</text></g>
+      <g aria-label="Miejsce 17 klasa 2 korytarz zajęte" data-class="second class"><rect x="40" y="52" width="24" height="24" /><text x="52" y="68">17</text></g>
+      <g aria-label="Miejsce 13 klasa 2 korytarz zajęte" data-class="second class"><rect x="40" y="128" width="24" height="24" /><text x="52" y="144">13</text></g>
+      <g aria-label="Miejsce 11 klasa 2 okno wolne" data-class="second class"><rect x="40" y="160" width="24" height="24" /><text x="52" y="176">11</text></g>
+      <g aria-label="Miejsce 16 klasa 2 okno stolik wolne" data-class="second class"><rect x="96" y="20" width="24" height="24" /><text x="108" y="36">16</text></g>
+      <g aria-label="Miejsce 14 klasa 2 korytarz stolik wolne" data-class="second class"><rect x="96" y="52" width="24" height="24" /><text x="108" y="68">14</text></g>
+      <g aria-label="Miejsce 18 klasa 2 korytarz wolne" data-class="second class"><rect x="96" y="128" width="24" height="24" /><text x="108" y="144">18</text></g>
+      <g aria-label="Miejsce 12 klasa 2 okno zajęte" data-class="second class"><rect x="96" y="160" width="24" height="24" /><text x="108" y="176">12</text></g>
+    </svg>
+    """
+    layout = parse_grm_wagon_layout(open_svg, ticket_class=2, carriage_no=7)
+    assert layout is not None
+    assert layout["layout_type"] == "open"
+    assert layout["corridor"]["position"] == "middle"
+    by_no = {s["seat_no"]: s for s in layout["seats"]}
+    # Neighbor of 15 is 17 (same side of aisle), NOT 13 (across aisle)
+    assert by_no["15"]["neighbors"] == ["17"]
+    assert by_no["11"]["neighbors"] == ["13"]
 
 
 def test_synthesize_fallback_wagon_layout_builds_horizontal_compartments():

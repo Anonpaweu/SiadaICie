@@ -771,12 +771,23 @@ def _analyze_wagon_geometry(
         corridor = {"position": "middle"} if l_type == "open" else {"position": "bottom"}
         return l_type, corridor, []
 
-    # Cluster Y coordinates into distinct horizontal rows
-    sorted_ys = sorted(ys)
-    # Estimate characteristic vertical step from smallest non-trivial Y diffs
-    y_diffs = [sorted_ys[i + 1] - sorted_ys[i] for i in range(len(sorted_ys) - 1) if (sorted_ys[i + 1] - sorted_ys[i]) > 3.0]
-    row_tol = max(6.0, (min(y_diffs) * 0.45) if y_diffs else 8.0)
+    # Estimate characteristic nearest-neighbor seat spacing d_min (robust against 1-4px SVG rounding jitter)
+    nn_dists: List[float] = []
+    for i, a in enumerate(sorted_seats):
+        best = float("inf")
+        for j, b in enumerate(sorted_seats):
+            if i == j:
+                continue
+            d = ((a["x"] - b["x"]) ** 2 + (a["y"] - b["y"]) ** 2) ** 0.5
+            if d > 5.0 and d < best:
+                best = d
+        if best < float("inf"):
+            nn_dists.append(best)
+    nn_dists.sort()
+    d_min = nn_dists[len(nn_dists) // 2] if nn_dists else 32.0
+    row_tol = max(10.0, d_min * 0.42)
 
+    sorted_ys = sorted(ys)
     y_clusters: List[List[float]] = []
     for y_val in sorted_ys:
         if not y_clusters or abs(y_val - (sum(y_clusters[-1]) / len(y_clusters[-1]))) > row_tol:
@@ -800,7 +811,7 @@ def _analyze_wagon_geometry(
         min_gap = min(g for g in gaps if g > 0.1) if any(g > 0.1 for g in gaps) else 1.0
         max_gap = max(gaps)
         max_idx = gaps.index(max_gap)
-        if max_gap >= min_gap * 1.42:
+        if max_gap >= min_gap * 1.32:
             middle_aisle_idx = max_idx
 
     is_open = (middle_aisle_idx is not None) or windows_both_sides or (units_9_0 >= 2) or has_table

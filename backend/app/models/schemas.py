@@ -12,8 +12,10 @@ class AnalyzeRequest(BaseModel):
     train_no: str = "IC 3520"
     dep_time: Optional[str] = None
     mode: str = "mock_classic"  # "mock_classic", "mock_overlap", "mock_standing", "live"
-    profile: str = "BALANCED"  # "BALANCED", "MINIMAL_WALKING", "MINIMAL_TRANSFERS"
+    profile: str = "BALANCED"  # "BALANCED", "MINIMAL_WALKING", "MINIMAL_TRANSFERS", "MAX_PRIVACY"
     ticket_class: int = Field(default=2, ge=1, le=2)
+    passenger_count: int = Field(default=1, ge=1, le=8)
+    group_mode: str = "TOGETHER"  # "TOGETHER" | "SPLIT_ALLOWED"
     headless: Optional[bool] = None
     show_browser: Optional[bool] = None
     seat_filters: SeatFilterPrefs = Field(default_factory=SeatFilterPrefs)
@@ -38,6 +40,10 @@ class StepResponse(BaseModel):
     adjacent_free_ratio: Optional[float] = None
     compartment_free_ratio: Optional[float] = None
     privacy_label: Optional[str] = None
+    passenger_index: int = 1
+    group_seats: List[str] = []
+    group_seat_uids: List[str] = []
+    proximity_label: Optional[str] = None
 
 
 SeatBlockSchema = StepResponse
@@ -53,6 +59,10 @@ class StrategyResponse(BaseModel):
     steps: List[StepResponse]
     purchase_instructions: List[str] = []
     tickets_to_buy: List[str] = []
+    passenger_count: int = 1
+    group_mode: str = "TOGETHER"
+    group_summary: Optional[str] = None
+    passenger_plans: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 RouteRecommendationSchema = StrategyResponse
@@ -81,6 +91,8 @@ class AnalyzeResponse(BaseModel):
     bike_suggestion: Optional[str] = None
     carriage_order: List[int] = Field(default_factory=list)
     wagon_layouts: Dict[str, Any] = Field(default_factory=dict)
+    passenger_count: int = 1
+    group_mode: str = "TOGETHER"
 
 
 OptimizationResponse = AnalyzeResponse
@@ -89,6 +101,8 @@ OptimizationResponse = AnalyzeResponse
 class ManualMapRequest(BaseModel):
     raw_text: str
     profile: str = "BALANCED"
+    passenger_count: int = Field(default=1, ge=1, le=8)
+    group_mode: str = "TOGETHER"
     seat_filters: SeatFilterPrefs = Field(default_factory=SeatFilterPrefs)
 
 
@@ -100,6 +114,8 @@ class LiveOptimizeRequest(BaseModel):
     train_number: Optional[str] = "IC 3520"
     ticket_class: int = Field(default=2, ge=1, le=2)
     profile: str = "BALANCED"
+    passenger_count: int = Field(default=1, ge=1, le=8)
+    group_mode: str = "TOGETHER"
     headless: bool = True
     show_browser: Optional[bool] = None
     force_full_scan: bool = False
@@ -109,6 +125,8 @@ class LiveOptimizeRequest(BaseModel):
 
 class RecomputeRequest(BaseModel):
     profile: str = "BALANCED"
+    passenger_count: int = Field(default=1, ge=1, le=8)
+    group_mode: str = "TOGETHER"
     seat_filters: SeatFilterPrefs = Field(default_factory=SeatFilterPrefs)
 
 

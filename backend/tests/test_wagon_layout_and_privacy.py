@@ -183,3 +183,60 @@ def test_api_optimize_from_text_and_recompute_return_wagon_layouts_and_max_priva
     rec_body = rec.json()
     assert "5" in rec_body["wagon_layouts"]
     assert rec_body["strategies"][0]["steps"][0]["privacy_label"] == "Pusty przedział"
+
+
+def test_group_mode_together_vs_split_allowed_for_2_passengers():
+    client = TestClient(app)
+    # Segment 1: W7 m51+m55 (adjacent!) + W5 m21 (alone)
+    # Segment 2: W8 m31+m35 (adjacent!) + W7 m51 (alone) + W5 m21 (alone)
+    # In TOGETHER mode: pair prefers sitting together W7(51,55) -> W8(31,35) or similar grouped seats.
+    # In SPLIT_ALLOWED mode: Person 1 takes W7 m51 (0 transfers!), Person 2 takes W5 m21 (0 transfers!).
+    raw_text = (
+        "Wrocław - Opole 10:00\n"
+        "W7 m51/m55\n"
+        "W5 m21\n\n"
+        "Opole - Warszawa 11:00\n"
+        "W8 m31/m35\n"
+        "W7 m51\n"
+        "W5 m21\n"
+    )
+
+    res_together = client.post(
+        "/api/v1/optimize-from-text",
+        json={"raw_text": raw_text, "profile": "BALANCED", "passenger_count": 2, "group_mode": "TOGETHER"},
+    )
+    assert res_together.status_code == 200
+    b_tog = res_together.json()
+    assert b_tog["passenger_count"] == 2
+    assert b_tog["group_mode"] == "TOGETHER"
+    assert b_tog["strategies"]
+    top_tog = b_tog["strategies"][0]
+    assert len(top_tog["passenger_plans"]) == 2
+    assert top_tog["steps"][0]["proximity_label"] == "Obok siebie"
+
+    res_split = client.post(
+        "/api/v1/recompute",
+        json={"profile": "BALANCED", "passenger_count": 2, "group_mode": "SPLIT_ALLOWED"},
+    )
+    assert res_split.status_code == 200
+    b_spl = res_split.json()
+    assert b_spl["passenger_count"] == 2
+    assert b_spl["group_mode"] == "SPLIT_ALLOWED"
+    top_spl = b_spl["strategies"][0]
+    assert top_spl["transfers_count"] == 0
+    assert top_spl["total_standing_min"] == 0
+    assert len(top_spl["passenger_plans"]) == 2
+    # Disjoint seats for the 2 passengers
+    p1_seat = top_spl["passenger_plans"][0]["steps"][0]["seat_uid"]
+    p2_seat = top_spl["passenger_plans"][1]["steps"][0]["seat_uid"]
+    assert p1_seat != p2_seat
+    assert {p1_seat, p2_seat} == {"7_51", "5_21"}
+
+
+def test_group_mode_rejects_over_8_passengers():
+    client = TestClient(app)
+    res = client.post(
+        "/api/v1/recompute",
+        json={"profile": "BALANCED", "passenger_count": 9, "group_mode": "TOGETHER"},
+    )
+    assert res.status_code == 422

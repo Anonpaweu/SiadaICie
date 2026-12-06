@@ -48,7 +48,14 @@ from backend.app.models.schemas import (
     TrainRouteResponse,
     TrainStopItem,
 )
-from backend.app.optimizer.solver import OptimizerConfig, SeatMeta, format_transfers_pl, parse_profile, solve_top_strategies
+from backend.app.optimizer.solver import (
+    OptimizerConfig,
+    SeatMeta,
+    format_transfers_pl,
+    parse_profile,
+    solve_group_strategies,
+    solve_top_strategies,
+)
 from backend.app.scraper.ebilet_seat_scraper import LiveTrainScanner
 from backend.app.scraper.grm_parser import (
     TAG_BIKE,
@@ -306,6 +313,8 @@ def _build_optimization_response(
     full_route_standing_status: Optional[str] = None,
     wagon_layouts: Optional[Dict[str, Any]] = None,
     carriage_order: Optional[List[int]] = None,
+    passenger_count: int = 1,
+    group_mode: str = "TOGETHER",
 ) -> OptimizationResponse:
     """Shared helper to solve optimal strategies and build the standardized API response."""
     global _last_cached_analysis
@@ -356,14 +365,18 @@ def _build_optimization_response(
         "wagon_layouts": resolved_wagon_layouts,
         "carriage_order": resolved_carriage_order,
     }
+    resolved_passengers = max(1, min(8, int(passenger_count or 1)))
+    resolved_group_mode = "SPLIT_ALLOWED" if str(group_mode or "").strip().upper() == "SPLIT_ALLOWED" else "TOGETHER"
     config = OptimizerConfig(profile=parse_profile(profile), seat_filters=active_filters)
-    strategies = solve_top_strategies(
+    strategies = solve_group_strategies(
         avail,
         meta,
         station_names,
         segment_durations,
         config=config,
         wagon_layouts=resolved_wagon_layouts,
+        passenger_count=resolved_passengers,
+        group_mode=resolved_group_mode,
     )
 
     segments_info = []
@@ -474,6 +487,10 @@ def _build_optimization_response(
                 steps=steps_payload,
                 purchase_instructions=s.purchase_instructions,
                 tickets_to_buy=s.tickets_to_buy,
+                passenger_count=s.passenger_count,
+                group_mode=s.group_mode,
+                group_summary=s.group_summary,
+                passenger_plans=s.passenger_plans,
             )
         )
     top_purchase_instructions = strategy_responses[0].purchase_instructions if strategy_responses else []
@@ -517,6 +534,8 @@ def _build_optimization_response(
         bike_suggestion=bike_suggestion,
         carriage_order=resolved_carriage_order,
         wagon_layouts=resolved_wagon_layouts,
+        passenger_count=resolved_passengers,
+        group_mode=resolved_group_mode,
     )
 
 
@@ -617,6 +636,8 @@ async def analyze(request: AnalyzeRequest):
         departure_times=departure_times,
         travel_date=travel_date,
         station_evas=station_evas,
+        passenger_count=request.passenger_count,
+        group_mode=request.group_mode,
     )
 
 
@@ -672,6 +693,8 @@ def optimize_from_text(request: ManualMapRequest):
         departure_times=departure_times,
         raw_availability_report=request.raw_text,
         segment_statuses=segment_statuses,
+        passenger_count=request.passenger_count,
+        group_mode=request.group_mode,
     )
 
 
@@ -687,6 +710,8 @@ def recompute_cached_analysis(request: RecomputeRequest):
         **_last_cached_analysis,
         profile=request.profile,
         seat_filters=request.seat_filters,
+        passenger_count=request.passenger_count,
+        group_mode=request.group_mode,
     )
 
 
@@ -890,6 +915,8 @@ async def optimize_live(request: LiveOptimizeRequest):
         full_route_standing_status=getattr(avail_map, "full_route_standing_status", None),
         wagon_layouts=getattr(avail_map, "wagon_layouts", None),
         carriage_order=getattr(avail_map, "carriage_order", None),
+        passenger_count=request.passenger_count,
+        group_mode=request.group_mode,
     )
 
 

@@ -1215,7 +1215,7 @@
       <div class="hero-head">
         <h1>Usiądź w przepełnionym <span class="accent-word">pociągu.</span></h1>
         <p class="hero-copy">
-          SiadaICie to darmowa aplikacja na Androida, Windows i macOS, która znajduje wolne miejsca siedzące w przepełnionych pociągach PKP Intercity odcinek po odcinku.
+          Jedziesz PKP Intercity z biletem bez gwarancji miejsca? SiadaICie skanuje pociąg odcinek po odcinku i pokazuje konkretne wolne fotele, puste przedziały i miejsca z wolnym siedzeniem obok — a przed podróżą układa też plan z 2–3 biletów na wyprzedany skład.
         </p>
         <div class="hero-actions">
           <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link">
@@ -1295,34 +1295,34 @@
   <main class="container">
     <!-- Editorial Explanation & Key Capabilities -->
     <section id="jak-to-dziala" class="section reveal">
-      <h2>Jak znaleźć wolne miejsce siedzące w przepełnionym pociągu PKP Intercity?</h2>
+      <h2>Jak znaleźć wolny fotel w przepełnionym pociągu PKP Intercity?</h2>
       <div class="editorial-split">
         <div class="prose">
           <p>
-            Kolej to nie samolot: w niedzielne popołudnie ktoś wysiada w Koluszkach, a ktoś inny wsiada dopiero w Opolu. System PKP Intercity odrzuca zakup biletu z miejscówką, gdy żaden pojedynczy fotel nie jest wolny przez 100% trasy. Wystarczy kupić dwa bilety cząstkowe i przesiąść się w trakcie jazdy na sąsiedni fotel.
+            <strong>Masz bilet bez gwarancji miejsca i nie chcesz stać na korytarzu ani wstawać co stację?</strong> Kolej to nie samolot: ktoś wysiada w Koluszkach, ktoś wsiada w Opolu. SiadaICie sprawdza na żywo każdy odcinek trasy i pokazuje palcem konkretne numery foteli (w siatce odcinków i na mapie wagonu), na które nikt nie wykupił rezerwacji.
           </p>
           <p>
-            Prosty przykład: jedziesz ze stacji A do Z, a między przystankami G i H (jeden 20-minutowy odcinek) wycieczka zajmuje wszystkie miejsca. Zamiast stać całą podróż, od A do G oraz od H do Z możesz normalnie siedzieć.
+            <strong>Planujesz wyjazd wcześniej, a e-IC pokazuje brak miejsc?</strong> Gdy żaden pojedynczy fotel nie jest wolny przez 100% trasy, oficjalna wyszukiwarka blokuje sprzedaż miejscówki. SiadaICie układa optymalny plan z 2 lub 3 biletów cząstkowych (z jedną przesiadką między fotelami) — dla jednej osoby albo grupy do 8 podróżników.
           </p>
         </div>
 
         <div class="feature-rows">
           <div class="feature-row">
-            <h3>Siatka wolnych foteli w trakcie jazdy</h3>
+            <h3>Podgląd wagonu, puste przedziały i wolne miejsce obok</h3>
             <p>
-              Masz już bilet bez gwarancji miejsca? Wskaż najbliższą stację przed sobą i zobacz w siatce, na które numery miejsc nikt nie wykupił rezerwacji na resztę trasy.
+              Widzisz cały układ wagonu (przedziałowy i bezprzedziałowy) odcinek po odcinku. Aplikacja wyróżnia puste przedziały i fotele z wolnym sąsiadem, a profil „Więcej przestrzeni” sam wybiera najluźniejsze miejsca.
             </p>
           </div>
           <div class="feature-row">
-            <h3>Składy bez graficznej mapki wagonów</h3>
+            <h3>Skanowanie od najbliższej stacji w trakcie jazdy</h3>
             <p>
-              Pociągi takie jak IC Orzeszkowa nie mają schematu miejsc w e-IC. Aplikacja rozpoznaje je automatycznie i wyszukuje najdłuższe odcinki, na których e-IC sprzedaje jeszcze bilety z miejscówką.
+              Jedziesz już pociągiem? Kliknij najbliższy przystanek przed sobą, a skaner sprawdzi wolne fotele wyłącznie od tej stacji do celu — w kilkadziesiąt sekund, bez ręcznego przeklikiwania e-IC.
             </p>
           </div>
           <div class="feature-row">
-            <h3>Statusy e-IC, filtry i skanowanie w tle</h3>
+            <h3>Składy bez mapki, filtry specjalne i podróż w grupie</h3>
             <p>
-              Rozróżnia bilet bez gwarancji od puli wyłącznie miejsc specjalnych (podając konkretne kategorie w nawiasie), informuje o dostępnej 1. klasie, przekreśla przejechane już dziś przystanki i działa w tle z powiadomieniem.
+              Obsługuje pociągi bez graficznej mapki (jak IC Orzeszkowa), rozróżnia miejsca zwykłe, rowerowe, Strefę Ciszy i przedziały rodzinne, oraz potrafi ułożyć miejsca razem dla 2–8 osób.
             </p>
           </div>
         </div>
@@ -1474,6 +1474,13 @@
           <h3>Dlaczego PKP Intercity pokazuje brak miejsc siedzących, skoro po drodze są wolne fotele?</h3>
           <p class="faq-answer">
             System e-IC przy zakupie jednego biletu na całą relację szuka pojedynczego fotela wolnego bez przerwy od stacji początkowej do końcowej. Gdy każdy fotel jest zajęty choćby na jednym krótkim odcinku w środku trasy, e-IC oferuje wyłącznie bilet bez gwarancji miejsca, mimo że po podziale na dwa bilety cząstkowe można przejechać całą trasę na siedząco.
+          </p>
+        </article>
+
+        <article class="faq-item">
+          <h3>Dlaczego aplikacja lokalna do pobrania, a nie strona w przeglądarce?</h3>
+          <p class="faq-answer">
+            Skanowanie działa bezpośrednio z Twojego telefonu lub komputera. Centralny serwer kosztowałby miesięcznie za RAM i szybko dostałby blokadę IP od PKP, gdyby kilkadziesiąt osób skanowało pociągi jednocześnie. Dzięki działaniu lokalnemu aplikacja jest w 100% darmowa, bez reklam, kont i limitów skanów.
           </p>
         </article>
 

@@ -733,6 +733,14 @@
                 <option value="2" selected>Klasa 2</option>
                 <option value="1">Klasa 1</option>
               </select>
+
+              <!-- Passenger Count Stepper (1..8) -->
+              <div class="rail-tonal h-11 rounded-xl px-3 inline-flex items-center gap-2 text-[13px]" title="Liczba podróżników (maks. 8)">
+                <span style="color: var(--muted);">Osoby</span>
+                <button type="button" onclick="adjustPassengerCount(-1)" aria-label="Zmniejsz liczbę osób" class="w-7 h-7 rounded-lg flex items-center justify-center font-bold border rail-hairline hover:opacity-80" style="background-color: var(--card); color: var(--text);">&minus;</button>
+                <span data-passenger-count-display class="w-4 text-center font-bold tabular-nums">1</span>
+                <button type="button" onclick="adjustPassengerCount(1)" aria-label="Zwiększ liczbę osób" class="w-7 h-7 rounded-lg flex items-center justify-center font-bold border rail-hairline hover:opacity-80" style="background-color: var(--card); color: var(--text);">+</button>
+              </div>
             </div>
           </div>
 
@@ -838,7 +846,7 @@
               <div id="seatFilterButtons" class="flex flex-wrap gap-2 text-[13px]">
                 <button type="button" data-seat-filter="allow_bike" onclick="toggleSeatFilter('allow_bike')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-semibold border">Miejsce z rowerem</button>
                 <button type="button" data-seat-filter="allow_pregnant" onclick="toggleSeatFilter('allow_pregnant')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Kobieta w ciąży</button>
-                <button type="button" data-seat-filter="allow_child" onclick="toggleSeatFilter('allow_child')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Osoba z dzieckiem</button>
+                <button type="button" data-seat-filter="allow_child" onclick="toggleSeatFilter('allow_child')" title="Przedział rodzinny PKP dla opiekuna z dzieckiem do lat 6 (1 fotel) — liczbę pasażerów ustaw w polu Osoby" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Osoba z dzieckiem</button>
                 <button type="button" data-seat-filter="allow_elderly" onclick="toggleSeatFilter('allow_elderly')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Senior</button>
                 <button type="button" data-seat-filter="allow_prm_assist" onclick="toggleSeatFilter('allow_prm_assist')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Niepełnosprawność (bez wózka)</button>
                 <button type="button" data-seat-filter="allow_wheelchair" onclick="toggleSeatFilter('allow_wheelchair')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Osoba na wózku</button>
@@ -878,14 +886,22 @@
       <textarea id="rawMapInput" rows="9" class="rail-tonal w-full rounded-2xl p-4 text-[13px] font-mono focus:outline-none leading-relaxed scrollbar-thin placeholder:opacity-50" style="color: var(--text);" placeholder="Wklej zestawienie w formacie:&#10;Koluszki - Piotrków 14:45&#10;W5 m82&#10;W3 m84/m87/m91&#10;&#10;Piotrków - Radomsko 15:12&#10;W3 m91&#10;W5 m82/m88"></textarea>
 
       <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <div class="flex items-center gap-2.5 text-[13px]">
-          <label for="optProfileText" style="color: var(--muted);">Strategia:</label>
-          <select id="optProfileText" class="rail-tonal rounded-xl px-3.5 h-10 text-[13px] font-medium focus:outline-none">
-            <option value="BALANCED" selected>Zrównoważona</option>
-            <option value="MINIMAL_TRANSFERS">Najmniej przesiadek</option>
-            <option value="MINIMAL_WALKING">Najkrótsze spacery</option>
-            <option value="MAX_PRIVACY">Więcej przestrzeni</option>
-          </select>
+        <div class="flex flex-wrap items-center gap-3 text-[13px]">
+          <div class="flex items-center gap-2">
+            <label for="optProfileText" style="color: var(--muted);">Strategia:</label>
+            <select id="optProfileText" class="rail-tonal rounded-xl px-3.5 h-10 text-[13px] font-medium focus:outline-none">
+              <option value="BALANCED" selected>Zrównoważona</option>
+              <option value="MINIMAL_TRANSFERS">Najmniej przesiadek</option>
+              <option value="MINIMAL_WALKING">Najkrótsze spacery</option>
+              <option value="MAX_PRIVACY">Więcej przestrzeni</option>
+            </select>
+          </div>
+          <div class="rail-tonal h-10 rounded-xl px-3 inline-flex items-center gap-2">
+            <span style="color: var(--muted);">Osoby</span>
+            <button type="button" onclick="adjustPassengerCount(-1)" class="w-6 h-6 rounded-md flex items-center justify-center font-bold border rail-hairline" style="background-color: var(--card); color: var(--text);">&minus;</button>
+            <span data-passenger-count-display class="w-4 text-center font-bold tabular-nums">1</span>
+            <button type="button" onclick="adjustPassengerCount(1)" class="w-6 h-6 rounded-md flex items-center justify-center font-bold border rail-hairline" style="background-color: var(--card); color: var(--text);">+</button>
+          </div>
         </div>
         <button type="button" onclick="runTextOptimization()" class="btn-primary-cta h-11 px-5 rounded-xl font-bold text-[14px]">
           Oblicz najlepszą trasę
@@ -1065,6 +1081,23 @@
             <option value="MINIMAL_WALKING">Najkrótsze spacery</option>
             <option value="MAX_PRIVACY">Więcej przestrzeni</option>
           </select>
+        </div>
+      </div>
+
+      <!-- Group Mode Bar (visible only when passengerCount >= 2) -->
+      <div id="groupModeBar" class="hidden rail-tonal rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[13px]">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span class="font-bold">Podróż w grupie:</span>
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border rail-hairline" style="background-color: var(--card);">
+            <button type="button" onclick="adjustPassengerCount(-1, true)" class="w-6 h-6 rounded flex items-center justify-center font-bold hover:opacity-75">&minus;</button>
+            <span data-passenger-count-display class="w-4 text-center font-bold tabular-nums">2</span>
+            <span style="color: var(--muted);">os.</span>
+            <button type="button" onclick="adjustPassengerCount(1, true)" class="w-6 h-6 rounded flex items-center justify-center font-bold hover:opacity-75">+</button>
+          </div>
+        </div>
+        <div id="groupModeSwitcher" class="seg-control text-[13px]">
+          <button type="button" data-group-mode="TOGETHER" onclick="selectGroupMode('TOGETHER')" class="px-3.5 py-1.5 rounded-lg font-semibold whitespace-nowrap">Razem (obok siebie)</button>
+          <button type="button" data-group-mode="SPLIT_ALLOWED" onclick="selectGroupMode('SPLIT_ALLOWED')" class="px-3.5 py-1.5 rounded-lg font-medium whitespace-nowrap">Jak najdłużej (można osobno)</button>
         </div>
       </div>
 
@@ -1433,12 +1466,53 @@
 
     let recomputeRequestSeq = 0;
 
+    let currentPassengerCount = 1;
+    let currentGroupMode = 'TOGETHER'; // 'TOGETHER' | 'SPLIT_ALLOWED'
+
+    function updateGroupUi() {
+      document.querySelectorAll('[data-passenger-count-display]').forEach(el => {
+        el.textContent = String(currentPassengerCount);
+      });
+      const bar = document.getElementById('groupModeBar');
+      if (bar) {
+        bar.classList.toggle('hidden', currentPassengerCount < 2);
+      }
+      document.querySelectorAll('#groupModeSwitcher [data-group-mode]').forEach(btn => {
+        const isActive = btn.getAttribute('data-group-mode') === currentGroupMode;
+        btn.classList.toggle('is-active', isActive);
+        btn.classList.toggle('font-semibold', isActive);
+        btn.classList.toggle('font-medium', !isActive);
+        btn.style.backgroundColor = isActive ? 'var(--card)' : 'transparent';
+        btn.style.color = isActive ? 'var(--text)' : 'var(--muted)';
+        btn.style.boxShadow = isActive ? '0 1px 2px rgba(0, 0, 0, 0.14)' : 'none';
+      });
+    }
+
+    function adjustPassengerCount(delta, triggerRecompute = false) {
+      const next = Math.max(1, Math.min(8, currentPassengerCount + delta));
+      if (next === currentPassengerCount) return;
+      currentPassengerCount = next;
+      updateGroupUi();
+      if ((triggerRecompute || currentAnalysisData) && currentAnalysisData) {
+        recomputeCurrentWithFilters();
+      }
+    }
+
+    function selectGroupMode(mode) {
+      currentGroupMode = mode === 'SPLIT_ALLOWED' ? 'SPLIT_ALLOWED' : 'TOGETHER';
+      updateGroupUi();
+      if (currentAnalysisData) {
+        recomputeCurrentWithFilters();
+      }
+    }
+
     async function recomputeCurrentWithFilters() {
       if (!currentAnalysisData) return;
       const seq = ++recomputeRequestSeq;
       const profile = document.getElementById('optProfile')?.value || 'BALANCED';
       const statusEl = document.getElementById('resultFiltersStatus');
       updateProfileButtonsUi(profile);
+      updateGroupUi();
       if (statusEl) {
         statusEl.style.color = 'var(--muted)';
         statusEl.innerText = 'Przeliczanie wariantów...';
@@ -1449,6 +1523,8 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             profile: profile,
+            passenger_count: currentPassengerCount,
+            group_mode: currentGroupMode,
             seat_filters: { ...seatFiltersState },
           }),
         });
@@ -2108,6 +2184,8 @@
             train_number: trainNo,
             ticket_class: ticketClass,
             profile: profile,
+            passenger_count: currentPassengerCount,
+            group_mode: currentGroupMode,
             headless: true,
             force_full_scan: forceFullScan,
             scan_id: currentScanId,
@@ -2203,6 +2281,8 @@
           body: JSON.stringify({
             raw_text: rawText,
             profile: profile,
+            passenger_count: currentPassengerCount,
+            group_mode: currentGroupMode,
             seat_filters: { ...seatFiltersState },
           }),
         });
@@ -2678,20 +2758,28 @@
             const privacyBadgeHtml = step.privacy_label
               ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold" style="background-color: var(--card); border: 1px solid var(--emerald); color: var(--emerald);">${escapeHtml(step.privacy_label)}</span>`
               : '';
-            const stepTagsHtml = ((step.seat_tags && step.seat_tags.length) || privacyBadgeHtml)
-              ? `<div class="mt-1 flex flex-wrap gap-1">${privacyBadgeHtml}${renderSeatTagsBadges(step.seat_tags || [])}</div>`
+            const proximityBadgeHtml = step.proximity_label
+              ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold" style="background-color: var(--card); border: 1px solid var(--accent); color: var(--accent);">${escapeHtml(step.proximity_label)}</span>`
+              : '';
+            const personPrefix = (strat.passenger_count > 1 && step.passenger_index >= 1)
+              ? `<span class="font-bold mr-1" style="color: var(--accent);">Osoba ${escapeHtml(step.passenger_index)}:</span>`
+              : '';
+            const stepTagsHtml = ((step.seat_tags && step.seat_tags.length) || privacyBadgeHtml || proximityBadgeHtml)
+              ? `<div class="mt-1 flex flex-wrap gap-1">${proximityBadgeHtml}${privacyBadgeHtml}${renderSeatTagsBadges(step.seat_tags || [])}</div>`
               : '';
             stepsHtml += `
               <div class="text-xs flex items-start gap-2 p-2.5 rounded-xl my-1" style="background-color: var(--emerald-bg); color: var(--text);">
                 <span class="w-2 h-2 rounded-full mt-1.5 shrink-0" style="background-color: var(--emerald);"></span>
                 <div class="flex-1 min-w-0">
                   <div>
-                    <strong class="font-semibold">${escapeHtml(step.from_station_name)} &rarr; ${escapeHtml(step.to_station_name)}</strong>
+                    ${personPrefix}<strong class="font-semibold">${escapeHtml(step.from_station_name)} &rarr; ${escapeHtml(step.to_station_name)}</strong>
                   </div>
                   <div class="text-[11px] tabular-nums" style="color: var(--emerald);">
                     ${step.seat_no === 'AUTO'
                       ? `Miejsce siedzące — przydział automatyczny e-IC (${escapeHtml(step.duration_min)} min)`
-                      : `Wagon ${escapeHtml(step.carriage_no)}, m. ${escapeHtml(step.seat_no)}${compStr} (${escapeHtml(step.duration_min)} min)`}
+                      : (Array.isArray(step.group_seats) && step.group_seats.length > 1
+                        ? `Wagon ${escapeHtml(step.carriage_no)}, miejsca: ${escapeHtml(step.seat_no)}${compStr} (${escapeHtml(step.duration_min)} min)`
+                        : `Wagon ${escapeHtml(step.carriage_no)}, m. ${escapeHtml(step.seat_no)}${compStr} (${escapeHtml(step.duration_min)} min)`)}
                   </div>
                   ${stepTagsHtml}
                   ${transferText ? `<div class="text-[11px] mt-0.5" style="color: var(--amber);">${escapeHtml(transferText)}</div>` : ''}
@@ -2779,10 +2867,15 @@
       if (activeStrategy) {
         activeStrategy.steps.forEach(step => {
           if (!step.is_standing) {
-            selectedSeatUids.add(step.seat_uid);
-            for (let i = step.from_station_idx; i < step.to_station_idx; i++) {
-              selectedCells.add(`${step.seat_uid}_${i}`);
-            }
+            const uids = (Array.isArray(step.group_seat_uids) && step.group_seat_uids.length)
+              ? step.group_seat_uids
+              : [step.seat_uid];
+            uids.forEach(u => {
+              selectedSeatUids.add(u);
+              for (let i = step.from_station_idx; i < step.to_station_idx; i++) {
+                selectedCells.add(`${u}_${i}`);
+              }
+            });
           }
         });
       }
@@ -3129,12 +3222,17 @@
       if (activeStrategy && Array.isArray(activeStrategy.steps)) {
         activeStrategy.steps.forEach(step => {
           if (!step.is_standing) {
-            const cStr = String(step.carriage_no);
-            if (!strategyCarriages.includes(cStr)) strategyCarriages.push(cStr);
-            if (!selectedSeatSegs[step.seat_uid]) selectedSeatSegs[step.seat_uid] = new Set();
-            for (let i = step.from_station_idx; i < step.to_station_idx; i++) {
-              selectedSeatSegs[step.seat_uid].add(i);
-            }
+            const uids = (Array.isArray(step.group_seat_uids) && step.group_seat_uids.length)
+              ? step.group_seat_uids
+              : [step.seat_uid];
+            uids.forEach(u => {
+              const cStr = String(u.split('_')[0] || step.carriage_no);
+              if (!strategyCarriages.includes(cStr)) strategyCarriages.push(cStr);
+              if (!selectedSeatSegs[u]) selectedSeatSegs[u] = new Set();
+              for (let i = step.from_station_idx; i < step.to_station_idx; i++) {
+                selectedSeatSegs[u].add(i);
+              }
+            });
           }
         });
       }
@@ -4184,6 +4282,7 @@ W6 m14/m16`;
       initWagonDragScroll();
       switchMatrixView('gantt');
       updateGanttScopeUi();
+      updateGroupUi();
       renderRecentScans();
       checkMaintenanceWindow();
       setInterval(() => {

@@ -57,6 +57,10 @@ class PathStep(BaseModel):
     adjacent_free_ratio: Optional[float] = None
     compartment_free_ratio: Optional[float] = None
     privacy_label: Optional[str] = None
+    passenger_index: int = 1
+    group_seats: List[str] = []
+    group_seat_uids: List[str] = []
+    proximity_label: Optional[str] = None
 
 
 class OptimizationStrategy(BaseModel):
@@ -69,6 +73,10 @@ class OptimizationStrategy(BaseModel):
     steps: List[PathStep]
     tickets_to_buy: List[str] = []
     purchase_instructions: List[str] = []
+    passenger_count: int = 1
+    group_mode: str = "TOGETHER"
+    group_summary: Optional[str] = None
+    passenger_plans: List[Dict[str, Any]] = []
 
 
 class OptimizerConfig(BaseModel):
@@ -843,3 +851,806 @@ def solve_top_strategies(
         )
 
     return strategies
+
+
+def _format_passengers_pl(count: int) -> str:
+    n = int(count)
+    if n == 1:
+        return "1 osoba"
+    if 2 <= (n % 10) <= 4 and not (12 <= (n % 100) <= 14):
+        return f"{n} osoby"
+    return f"{n} osób"
+
+
+def _build_neighbor_uid_map(
+    seats_meta: Dict[str, SeatMeta],
+    wagon_layouts: Optional[Dict[str, Any]],
+) -> Dict[str, Set[str]]:
+    nbr_map: Dict[str, Set[str]] = {}
+    layouts = wagon_layouts or {}
+    for c_key, lay in layouts.items():
+        if not isinstance(lay, dict):
+            continue
+        try:
+            c_no = int(lay.get("carriage_no") if lay.get("carriage_no") is not None else c_key)
+        except (TypeError, ValueError):
+            continue
+        for s_entry in lay.get("seats") or []:
+            if not isinstance(s_entry, dict):
+                continue
+            s_no = str(s_entry.get("seat_no") or "").strip()
+            if not s_no:
+                continue
+            uid = f"{c_no}_{s_no}"
+            nbrs = {f"{c_no}_{n}" for n in (s_entry.get("neighbors") or []) if str(n).strip()}
+            nbr_map[uid] = nbrs
+
+    # Fallback compartment neighbors for any seat missing from wagon_layouts
+    by_comp: Dict[Tuple[int, int], List[str]] = {}
+    for uid, meta in seats_meta.items():
+        comp = meta.compartment_no
+        if comp is None and meta.seat_no.isdigit():
+            n = int(meta.seat_no)
+            comp = n // 10 if n >= 10 else 1
+        if comp is not None:
+            by_comp.setdefault((meta.carriage_no, comp), []).append(meta.seat_no)
+
+    for uid, meta in seats_meta.items():
+        if uid in nbr_map:
+            continue
+        comp = meta.compartment_no
+        if comp is None and meta.seat_no.isdigit():
+            n = int(meta.seat_no)
+            comp = n // 10 if n >= 10 else 1
+        if comp is not None:
+            comp_nos = by_comp.get((meta.carriage_no, comp), [])
+            nbr_map[uid] = {f"{meta.carriage_no}_{n}" for n in _pkp_compartment_neighbors(meta.seat_no, comp_nos)}
+        else:
+            nbr_map[uid] = set()
+    return nbr_map
+
+
+def _seat_sort_key(uid: str, seats_meta: Dict[str, SeatMeta]) -> Tuple[int, int, str]:
+    m = seats_meta[uid]
+    return (m.carriage_no, int(m.seat_no) if m.seat_no.isdigit() else 999, m.seat_no)
+
+
+def _evaluate_cluster_proximity(
+    uids: List[str],
+    seats_meta: Dict[str, SeatMeta],
+    nbr_map: Dict[str, Set[str]],
+) -> Tuple[int, float, str]:
+    """
+    Returns (proximity_tier, bonus_points, Polish proximity_label) for a K-seat group:
+      tier 0: directly adjacent / connected neighbors in same carriage ("Obok siebie")
+      tier 1: all seats in the same compartment ("Ten sam przedział")
+      tier 2: all seats in the same carriage ("Ten sam wagon")
+      tier 3: adjacent/nearby carriages ("Sąsiednie wagony" / "Różne wagony")
+    """
+    metas = [seats_meta[u] for u in uids]
+    carriages = {m.carriage_no for m in metas}
+    comps = {
+        (m.compartment_no if m.compartment_no is not None else (int(m.seat_no) // 10 if m.seat_no.isdigit() and int(m.seat_no) >= 10 else 1))
+        for m in metas
+    }
+    uid_set = set(uids)
+
+    if len(carriages) == 1:
+        # Count how many seats in the cluster have at least one direct neighbor inside the cluster
+        connected = sum(1 for u in uids if bool(nbr_map.get(u, set()) & uid_set))
+        if len(uids) == 2 and connected == 2:
+            return 0, 1650.0, "Obok siebie"
+        if len(uids) >= 3 and connected >= len(uids) - 1 and len(comps) <= 2:
+            if len(comps) == 1:
+                return 0, 1650.0, "Obok siebie (1 przedział)"
+            return 0, 1500.0, "Obok siebie"
+        if len(comps) == 1:
+            return 1, 1350.0, "Ten sam przedział"
+        return 2, 900.0, "Ten sam wagon"
+
+    span = max(carriages) - min(carriages)
+    if span <= 1:
+        return 3, 120.0, "Sąsiednie wagony"
+    return 3, -400.0, "Różne wagony"
+
+
+def _pick_best_cluster_in_pool(
+    pool_uids: List[str],
+    k: int,
+    seats_meta: Dict[str, SeatMeta],
+    nbr_map: Dict[str, Set[str]],
+) -> Optional[Tuple[List[str], int, float, str]]:
+    """
+    Finds the tightest K-seat cluster inside pool_uids (typically seats in one carriage).
+    Fast greedy expansion from distinct compartment/neighbor seeds (<1 ms).
+    """
+    if len(pool_uids) < k:
+        return None
+    pool_set = set(pool_uids)
+    ordered_pool = sorted(pool_uids, key=lambda u: (seat_priority_tier(seats_meta[u].seat_tags), _seat_sort_key(u, seats_meta)))
+
+    # Pick up to 16 diverse seeds (one per compartment + first few)
+    seeds: List[str] = []
+    seen_comp = set()
+    for u in ordered_pool:
+        m = seats_meta[u]
+        comp = m.compartment_no if m.compartment_no is not None else (int(m.seat_no) // 10 if m.seat_no.isdigit() and int(m.seat_no) >= 10 else 1)
+        if (m.carriage_no, comp) not in seen_comp or len(seeds) < 4:
+            seen_comp.add((m.carriage_no, comp))
+            seeds.append(u)
+        if len(seeds) >= 16:
+            break
+
+    best_choice: Optional[Tuple[Tuple[int, float, float], List[str], int, float, str]] = None
+    for seed in seeds:
+        chosen = [seed]
+        chosen_set = {seed}
+        seed_m = seats_meta[seed]
+        seed_comp = seed_m.compartment_no if seed_m.compartment_no is not None else (int(seed_m.seat_no) // 10 if seed_m.seat_no.isdigit() and int(seed_m.seat_no) >= 10 else 1)
+
+        while len(chosen) < k:
+            # Prefer direct neighbor of any already-chosen seat, then same compartment, then closest seat number in same carriage
+            best_next = None
+            best_next_rank = (99, 99, 9999, 9999)
+            for cand in ordered_pool:
+                if cand in chosen_set:
+                    continue
+                cm = seats_meta[cand]
+                c_comp = cm.compartment_no if cm.compartment_no is not None else (int(cm.seat_no) // 10 if cm.seat_no.isdigit() and int(cm.seat_no) >= 10 else 1)
+                is_direct_nbr = 0 if (nbr_map.get(cand, set()) & chosen_set) else 1
+                same_comp = 0 if (cm.carriage_no == seed_m.carriage_no and c_comp == seed_comp) else 1
+                car_diff = abs(cm.carriage_no - seed_m.carriage_no)
+                seat_diff = abs((int(cm.seat_no) if cm.seat_no.isdigit() else 999) - (int(seed_m.seat_no) if seed_m.seat_no.isdigit() else 0))
+                tier_pen = seat_priority_tier(cm.seat_tags)
+                rank_tuple = (is_direct_nbr, same_comp, car_diff * 100 + tier_pen * 10, seat_diff)
+                if rank_tuple < best_next_rank:
+                    best_next_rank = rank_tuple
+                    best_next = cand
+            if best_next is None:
+                break
+            chosen.append(best_next)
+            chosen_set.add(best_next)
+
+        if len(chosen) < k:
+            continue
+        chosen.sort(key=lambda u: _seat_sort_key(u, seats_meta))
+        tier, bonus, label = _evaluate_cluster_proximity(chosen, seats_meta, nbr_map)
+        avg_tier_pen = sum(seat_tier_penalty(seats_meta[u].seat_tags) for u in chosen) / k
+        score_key = (-tier, bonus - avg_tier_pen, -sum(int(seats_meta[u].seat_no) if seats_meta[u].seat_no.isdigit() else 999 for u in chosen))
+        if best_choice is None or score_key > best_choice[0]:
+            best_choice = (score_key, chosen, tier, bonus, label)
+
+    if best_choice is None:
+        return None
+    return best_choice[1], best_choice[2], best_choice[3], best_choice[4]
+
+
+def _solve_group_together(
+    availability_matrix: Dict[str, List[int]],
+    seats_meta: Dict[str, SeatMeta],
+    station_names: List[str],
+    segment_durations: List[int],
+    config: OptimizerConfig,
+    passenger_count: int,
+    top_k: int,
+    wagon_layouts: Optional[Dict[str, Any]],
+) -> List[OptimizationStrategy]:
+    num_segments = len(segment_durations)
+    total_trip_min = max(1, sum(segment_durations))
+    nbr_map = _build_neighbor_uid_map(seats_meta, wagon_layouts)
+
+    allowed_uids = [
+        uid for uid in availability_matrix
+        if uid in seats_meta and is_seat_allowed(seats_meta[uid].seat_tags, config.seat_filters)
+    ]
+    if availability_matrix and not allowed_uids:
+        return []
+
+    strategies: List[OptimizationStrategy] = []
+    excluded_uids: Set[str] = set()
+    seen_sigs: Set[Tuple[Any, ...]] = set()
+
+    for rank in range(1, top_k + 1):
+        # Generate group candidate blocks for each [i, j)
+        group_blocks: List[Dict[str, Any]] = []
+        for i in range(num_segments):
+            dur = 0
+            for j in range(i + 1, num_segments + 1):
+                dur += segment_durations[j - 1]
+                free_here = [
+                    u for u in allowed_uids
+                    if u not in excluded_uids
+                    and all(k_seg < len(availability_matrix[u]) and availability_matrix[u][k_seg] == 1 for k_seg in range(i, j))
+                ]
+                if len(free_here) < passenger_count:
+                    continue
+
+                by_car: Dict[int, List[str]] = {}
+                for u in free_here:
+                    by_car.setdefault(seats_meta[u].carriage_no, []).append(u)
+
+                found_same_car = False
+                for c_no, c_uids in sorted(by_car.items()):
+                    if len(c_uids) >= passenger_count:
+                        cl = _pick_best_cluster_in_pool(c_uids, passenger_count, seats_meta, nbr_map)
+                        if cl is not None:
+                            uids_cl, tier, bonus, label = cl
+                            found_same_car = True
+                            group_blocks.append({
+                                "id": f"G_{c_no}_{'_'.join(uids_cl)}_{i}_{j}",
+                                "uids": uids_cl,
+                                "carriage_no": c_no,
+                                "start_seg": i,
+                                "end_seg": j,
+                                "duration_min": dur,
+                                "is_standing": False,
+                                "proximity_tier": tier,
+                                "proximity_bonus": bonus,
+                                "proximity_label": label,
+                            })
+                if not found_same_car:
+                    cl = _pick_best_cluster_in_pool(free_here, passenger_count, seats_meta, nbr_map)
+                    if cl is not None:
+                        uids_cl, tier, bonus, label = cl
+                        lead_car = seats_meta[uids_cl[0]].carriage_no
+                        group_blocks.append({
+                            "id": f"GM_{'_'.join(uids_cl)}_{i}_{j}",
+                            "uids": uids_cl,
+                            "carriage_no": lead_car,
+                            "start_seg": i,
+                            "end_seg": j,
+                            "duration_min": dur,
+                            "is_standing": False,
+                            "proximity_tier": tier,
+                            "proximity_bonus": bonus,
+                            "proximity_label": label,
+                        })
+
+        # Standing fallback for single segments
+        for i in range(num_segments):
+            group_blocks.append({
+                "id": f"GSTAND_{i}_{i+1}",
+                "uids": [],
+                "carriage_no": 0,
+                "start_seg": i,
+                "end_seg": i + 1,
+                "duration_min": segment_durations[i],
+                "is_standing": True,
+                "proximity_tier": 9,
+                "proximity_bonus": 0.0,
+                "proximity_label": None,
+            })
+
+        by_start: Dict[int, List[Dict[str, Any]]] = {i: [] for i in range(num_segments)}
+        bmap: Dict[str, Dict[str, Any]] = {}
+        for gb in group_blocks:
+            by_start[gb["start_seg"]].append(gb)
+            bmap[gb["id"]] = gb
+
+        def _score_gb(gb: Dict[str, Any]) -> float:
+            if gb["is_standing"]:
+                return -config.p_standing_per_min * gb["duration_min"]
+            ratio = gb["duration_min"] / float(total_trip_min)
+            sc = config.w_duration * (ratio ** 1.6)
+            if gb["end_seg"] == num_segments:
+                sc += config.w_final_bonus * ratio
+            sc += gb["proximity_bonus"] * ratio
+            avg_pen = sum(seat_tier_penalty(seats_meta[u].seat_tags) for u in gb["uids"]) / max(1, len(gb["uids"]))
+            sc -= avg_pen
+            return sc
+
+        def _gb_transfer_pen(a: Dict[str, Any], b: Dict[str, Any]) -> float:
+            if a["is_standing"] and b["is_standing"]:
+                return 0.0
+            if a["is_standing"] or b["is_standing"]:
+                return config.p_base_transfer + 100.0
+            if a["uids"] == b["uids"]:
+                return 0.0
+            lead_a = seats_meta[a["uids"][0]]
+            lead_b = seats_meta[b["uids"][0]]
+            return calculate_transfer_penalty(lead_a, lead_b, False, config)
+
+        dp: Dict[str, Tuple[float, Optional[str]]] = {}
+        for s_idx in range(num_segments - 1, -1, -1):
+            for gb in by_start[s_idx]:
+                sc = _score_gb(gb)
+                if gb["end_seg"] == num_segments:
+                    dp[gb["id"]] = (sc, None)
+                    continue
+                best_val = -1e12
+                best_nxt = None
+                for nxt in by_start[gb["end_seg"]]:
+                    if not gb["is_standing"] and not nxt["is_standing"] and gb["uids"] == nxt["uids"]:
+                        continue
+                    if nxt["id"] in dp:
+                        val = sc - _gb_transfer_pen(gb, nxt) + dp[nxt["id"]][0]
+                        if val > best_val:
+                            best_val = val
+                            best_nxt = nxt["id"]
+                if best_nxt is not None:
+                    dp[gb["id"]] = (best_val, best_nxt)
+
+        best_total = -1e12
+        best_start_id = None
+        for gb in by_start[0]:
+            if gb["id"] in dp and dp[gb["id"]][0] > best_total:
+                best_total = dp[gb["id"]][0]
+                best_start_id = gb["id"]
+        if best_start_id is None:
+            break
+
+        raw_path: List[Dict[str, Any]] = []
+        curr = best_start_id
+        while curr is not None:
+            raw_path.append(bmap[curr])
+            curr = dp[curr][1]
+
+        # Merge consecutive standing blocks
+        path: List[Dict[str, Any]] = []
+        for gb in raw_path:
+            if gb["is_standing"] and path and path[-1]["is_standing"]:
+                path[-1] = {
+                    **path[-1],
+                    "end_seg": gb["end_seg"],
+                    "duration_min": path[-1]["duration_min"] + gb["duration_min"],
+                }
+            else:
+                path.append(gb)
+
+        sig = tuple((tuple(g["uids"]), g["start_seg"], g["end_seg"]) for g in path)
+        if sig in seen_sigs:
+            break
+        seen_sigs.add(sig)
+
+        steps: List[PathStep] = []
+        carriages_used: List[int] = []
+        standing_min = 0
+        passenger_steps_map: Dict[int, List[Dict[str, Any]]] = {p: [] for p in range(1, passenger_count + 1)}
+        purchase_instructions: List[str] = []
+        tickets_to_buy: List[str] = []
+        ticket_nr = 1
+
+        for idx, gb in enumerate(path):
+            from_name = station_names[gb["start_seg"]]
+            to_name = station_names[gb["end_seg"]]
+            if gb["is_standing"]:
+                standing_min += gb["duration_min"]
+                steps.append(
+                    PathStep(
+                        seat_uid="STANDING",
+                        carriage_no=0,
+                        seat_no="KORYTARZ",
+                        from_station_idx=gb["start_seg"],
+                        to_station_idx=gb["end_seg"],
+                        from_station_name=from_name,
+                        to_station_name=to_name,
+                        duration_min=gb["duration_min"],
+                        is_standing=True,
+                        passenger_index=0,
+                    )
+                )
+                for p in range(1, passenger_count + 1):
+                    passenger_steps_map[p].append({
+                        "carriage_no": 0,
+                        "seat_no": "KORYTARZ",
+                        "seat_uid": "STANDING",
+                        "from_station_name": from_name,
+                        "to_station_name": to_name,
+                        "duration_min": gb["duration_min"],
+                        "is_standing": True,
+                    })
+                purchase_instructions.append(
+                    f"Odcinek {from_name} -> {to_name}: brak {passenger_count} wolnych miejsc razem – korytarz ({gb['duration_min']} min)"
+                )
+                continue
+
+            uids = gb["uids"]
+            metas = [seats_meta[u] for u in uids]
+            distinct_cars = sorted({m.carriage_no for m in metas})
+            for c in distinct_cars:
+                if c not in carriages_used:
+                    carriages_used.append(c)
+
+            if len(distinct_cars) == 1:
+                seat_no_label = ", ".join(m.seat_no for m in metas)
+                car_no = distinct_cars[0]
+            else:
+                seat_no_label = ", ".join(f"W{m.carriage_no} m.{m.seat_no}" for m in metas)
+                car_no = distinct_cars[0]
+
+            merged_tags: List[str] = []
+            for m in metas:
+                for t in m.seat_tags:
+                    if t not in merged_tags:
+                        merged_tags.append(t)
+
+            comps = {
+                (m.compartment_no if m.compartment_no is not None else (int(m.seat_no) // 10 if m.seat_no.isdigit() and int(m.seat_no) >= 10 else 1))
+                for m in metas
+            }
+            comp_no = next(iter(comps)) if len(comps) == 1 else None
+
+            transfer_instr = None
+            if idx > 0 and not path[idx - 1]["is_standing"]:
+                prev_car = path[idx - 1]["carriage_no"]
+                if prev_car == car_no:
+                    transfer_instr = f"Na stacji {from_name} przesiądźcie się razem w wagonie {car_no} na miejsca: {seat_no_label}."
+                else:
+                    transfer_instr = f"Na stacji {from_name} przejdźcie razem do wagonu {car_no} na miejsca: {seat_no_label}."
+
+            steps.append(
+                PathStep(
+                    seat_uid=uids[0],
+                    carriage_no=car_no,
+                    seat_no=seat_no_label,
+                    from_station_idx=gb["start_seg"],
+                    to_station_idx=gb["end_seg"],
+                    from_station_name=from_name,
+                    to_station_name=to_name,
+                    duration_min=gb["duration_min"],
+                    is_standing=False,
+                    transfer_instruction=transfer_instr,
+                    compartment=comp_no,
+                    seat_tags=merged_tags,
+                    passenger_index=0,
+                    group_seats=[m.seat_no for m in metas],
+                    group_seat_uids=list(uids),
+                    proximity_label=gb["proximity_label"],
+                )
+            )
+            for p_idx, m in enumerate(metas, start=1):
+                passenger_steps_map[p_idx].append({
+                    "carriage_no": m.carriage_no,
+                    "seat_no": m.seat_no,
+                    "seat_uid": m.seat_uid,
+                    "from_station_name": from_name,
+                    "to_station_name": to_name,
+                    "duration_min": gb["duration_min"],
+                    "is_standing": False,
+                })
+
+            prox_suffix = f" ({gb['proximity_label']})" if gb["proximity_label"] else ""
+            if len(distinct_cars) == 1:
+                tickets_to_buy.append(
+                    f"Krok {ticket_nr} ({passenger_count} bilety): {from_name} -> {to_name} (Wagon {car_no}, miejsca: {seat_no_label}){prox_suffix}"
+                )
+                purchase_instructions.append(
+                    f"Krok {ticket_nr} ({passenger_count} osoby razem): {from_name} -> {to_name}: Wagon {car_no}, miejsca {seat_no_label}{prox_suffix}"
+                )
+            else:
+                tickets_to_buy.append(
+                    f"Krok {ticket_nr} ({passenger_count} bilety): {from_name} -> {to_name} ({seat_no_label}){prox_suffix}"
+                )
+                purchase_instructions.append(
+                    f"Krok {ticket_nr} ({passenger_count} osoby): {from_name} -> {to_name}: {seat_no_label}{prox_suffix}"
+                )
+            ticket_nr += 1
+
+        seated_blocks = [g for g in path if not g["is_standing"]]
+        transfers_count = max(0, len(seated_blocks) - 1)
+        if seated_blocks:
+            longest_gb = max(seated_blocks, key=lambda g: g["duration_min"])
+            for u in longest_gb["uids"]:
+                excluded_uids.add(u)
+        else:
+            break
+
+        best_prox = seated_blocks[0]["proximity_label"] if seated_blocks else "Korytarz"
+        if transfers_count == 0 and standing_min == 0:
+            title = f"{_format_passengers_pl(passenger_count)} razem · bez przesiadek"
+        elif standing_min == 0:
+            title = f"{_format_passengers_pl(passenger_count)} razem · {format_transfers_pl(transfers_count)}"
+        else:
+            title = f"{_format_passengers_pl(passenger_count)} razem · {format_transfers_pl(transfers_count)}, korytarz {standing_min} min"
+
+        passenger_plans = [
+            {
+                "passenger_index": p,
+                "transfers_count": transfers_count,
+                "standing_min": standing_min,
+                "steps": passenger_steps_map[p],
+            }
+            for p in range(1, passenger_count + 1)
+        ]
+
+        strategies.append(
+            OptimizationStrategy(
+                rank=rank,
+                title=title,
+                total_score=round(best_total, 2),
+                transfers_count=transfers_count,
+                total_standing_min=standing_min,
+                carriages_used=carriages_used,
+                steps=steps,
+                tickets_to_buy=tickets_to_buy,
+                purchase_instructions=purchase_instructions,
+                passenger_count=passenger_count,
+                group_mode="TOGETHER",
+                group_summary=f"{_format_passengers_pl(passenger_count)} · {best_prox}",
+                passenger_plans=passenger_plans,
+            )
+        )
+
+    return strategies
+
+
+def _solve_group_split_allowed(
+    availability_matrix: Dict[str, List[int]],
+    seats_meta: Dict[str, SeatMeta],
+    station_names: List[str],
+    segment_durations: List[int],
+    config: OptimizerConfig,
+    passenger_count: int,
+    top_k: int,
+    wagon_layouts: Optional[Dict[str, Any]],
+) -> List[OptimizationStrategy]:
+    """
+    Finds longest-seat individual paths for K passengers (disjoint seats per segment),
+    giving a gentle proximity tie-breaker toward Passenger 1 without ever adding extra transfers.
+    """
+    num_segments = len(segment_durations)
+    total_trip_min = max(1, sum(segment_durations))
+    nbr_map = _build_neighbor_uid_map(seats_meta, wagon_layouts)
+
+    strategies: List[OptimizationStrategy] = []
+    banned_first_seats: Set[str] = set()
+
+    for rank in range(1, top_k + 1):
+        # Deep-copy mutable availability matrix for sequential disjoint allocation
+        rem_matrix: Dict[str, List[int]] = {
+            uid: list(vec) for uid, vec in availability_matrix.items()
+            if uid not in banned_first_seats
+        }
+
+        all_steps: List[PathStep] = []
+        passenger_plans: List[Dict[str, Any]] = []
+        carriages_used: List[int] = []
+        total_transfers = 0
+        total_standing = 0
+        total_score_acc = 0.0
+        tickets_to_buy: List[str] = []
+        purchase_instructions: List[str] = []
+
+        # Track seats chosen by earlier passengers per segment for proximity tie-breaker
+        anchor_by_seg: Dict[int, List[str]] = {i: [] for i in range(num_segments)}
+        first_person_primary_uid: Optional[str] = None
+
+        for p_idx in range(1, passenger_count + 1):
+            # Prune and solve for this passenger with proximity tie-breaker
+            pruned = _prune_equivalent_seats(
+                rem_matrix,
+                seats_meta,
+                set(),
+                set(),
+                config.seat_filters,
+                preserve_privacy_distinct=(p_idx > 1),
+            )
+            blocks = generate_candidate_blocks(pruned, seats_meta, segment_durations)
+            # Run lightweight DP with gentle proximity bonus (max +90 << p_base_transfer 1000)
+            blocks_by_start: Dict[int, List[AvailabilityBlock]] = {i: [] for i in range(num_segments)}
+            block_map: Dict[str, AvailabilityBlock] = {}
+            for b in blocks:
+                blocks_by_start[b.start_seg].append(b)
+                block_map[b.block_id] = b
+
+            def _score_p_block(b: AvailabilityBlock) -> float:
+                sc = score_single_block(b, total_trip_min, num_segments, config)
+                if b.is_standing or p_idx == 1:
+                    return sc
+                prox_bonus = 0.0
+                b_nbrs = nbr_map.get(b.seat.seat_uid, set())
+                b_comp = b.seat.compartment_no if b.seat.compartment_no is not None else (
+                    int(b.seat.seat_no) // 10 if b.seat.seat_no.isdigit() and int(b.seat.seat_no) >= 10 else 1
+                )
+                seg_cnt = max(1, b.end_seg - b.start_seg)
+                for s_k in range(b.start_seg, b.end_seg):
+                    anchors = anchor_by_seg[s_k]
+                    if not anchors:
+                        continue
+                    if any(a_uid in b_nbrs for a_uid in anchors):
+                        prox_bonus += 90.0 / seg_cnt
+                    elif any(
+                        seats_meta[a_uid].carriage_no == b.seat.carriage_no
+                        and (seats_meta[a_uid].compartment_no or (int(seats_meta[a_uid].seat_no) // 10 if seats_meta[a_uid].seat_no.isdigit() else 1)) == b_comp
+                        for a_uid in anchors
+                    ):
+                        prox_bonus += 60.0 / seg_cnt
+                    elif any(seats_meta[a_uid].carriage_no == b.seat.carriage_no for a_uid in anchors):
+                        prox_bonus += 30.0 / seg_cnt
+                return sc + prox_bonus
+
+            dp: Dict[str, Tuple[float, Optional[str]]] = {}
+            for s_idx in range(num_segments - 1, -1, -1):
+                for b in blocks_by_start[s_idx]:
+                    sc = _score_p_block(b)
+                    if b.end_seg == num_segments:
+                        dp[b.block_id] = (sc, None)
+                        continue
+                    best_v = -1e12
+                    best_n = None
+                    for nb in blocks_by_start[b.end_seg]:
+                        if not b.is_standing and b.seat.seat_uid == nb.seat.seat_uid:
+                            continue
+                        if nb.block_id in dp:
+                            v = sc - calculate_transfer_penalty(b.seat, nb.seat, nb.is_standing, config) + dp[nb.block_id][0]
+                            if v > best_v:
+                                best_v = v
+                                best_n = nb.block_id
+                    if best_n is not None:
+                        dp[b.block_id] = (best_v, best_n)
+
+            best_tot = -1e12
+            best_sid = None
+            for b in blocks_by_start[0]:
+                if b.block_id in dp and dp[b.block_id][0] > best_tot:
+                    best_tot = dp[b.block_id][0]
+                    best_sid = b.block_id
+            if best_sid is None:
+                break
+
+            p_path: List[AvailabilityBlock] = []
+            c_id = best_sid
+            while c_id is not None:
+                p_path.append(block_map[c_id])
+                c_id = dp[c_id][1]
+            p_path = _merge_consecutive_standing_blocks(p_path)
+            total_score_acc += best_tot
+
+            p_seated = [b for b in p_path if not b.is_standing]
+            p_transfers = max(0, len(p_seated) - 1)
+            p_standing = sum(b.duration_min for b in p_path if b.is_standing)
+            total_transfers += p_transfers
+            total_standing += p_standing
+
+            if p_idx == 1 and p_seated:
+                first_person_primary_uid = max(p_seated, key=lambda x: x.duration_min).seat.seat_uid
+
+            p_plan_steps: List[Dict[str, Any]] = []
+            for b in p_path:
+                from_name = station_names[b.start_seg]
+                to_name = station_names[b.end_seg]
+                if not b.is_standing:
+                    if b.seat.carriage_no not in carriages_used:
+                        carriages_used.append(b.seat.carriage_no)
+                    # Reserve seat on [start_seg, end_seg) so subsequent passengers cannot take it
+                    for s_k in range(b.start_seg, b.end_seg):
+                        if b.seat.seat_uid in rem_matrix and s_k < len(rem_matrix[b.seat.seat_uid]):
+                            rem_matrix[b.seat.seat_uid][s_k] = 0
+                        anchor_by_seg[s_k].append(b.seat.seat_uid)
+
+                comp_no = b.seat.compartment_no
+                if comp_no is None and b.seat.seat_no.isdigit():
+                    s_int = int(b.seat.seat_no)
+                    comp_no = s_int // 10 if s_int >= 10 else 1
+
+                step_obj = PathStep(
+                    seat_uid=b.seat.seat_uid,
+                    carriage_no=b.seat.carriage_no,
+                    seat_no=b.seat.seat_no,
+                    from_station_idx=b.start_seg,
+                    to_station_idx=b.end_seg,
+                    from_station_name=from_name,
+                    to_station_name=to_name,
+                    duration_min=b.duration_min,
+                    is_standing=b.is_standing,
+                    compartment=comp_no,
+                    seat_tags=list(b.seat.seat_tags),
+                    passenger_index=p_idx,
+                    group_seats=[] if b.is_standing else [b.seat.seat_no],
+                    group_seat_uids=[] if b.is_standing else [b.seat.seat_uid],
+                )
+                all_steps.append(step_obj)
+                p_plan_steps.append({
+                    "carriage_no": b.seat.carriage_no,
+                    "seat_no": b.seat.seat_no,
+                    "seat_uid": b.seat.seat_uid,
+                    "from_station_name": from_name,
+                    "to_station_name": to_name,
+                    "duration_min": b.duration_min,
+                    "is_standing": b.is_standing,
+                })
+                if not b.is_standing:
+                    tickets_to_buy.append(
+                        f"Osoba {p_idx}: {from_name} -> {to_name} (Wagon {b.seat.carriage_no}, Miejsce {b.seat.seat_no})"
+                    )
+                    purchase_instructions.append(
+                        f"Osoba {p_idx}: {from_name} -> {to_name}: Wagon {b.seat.carriage_no}, Miejsce {b.seat.seat_no}"
+                    )
+                else:
+                    purchase_instructions.append(
+                        f"Osoba {p_idx}: {from_name} -> {to_name}: korytarz ({b.duration_min} min)"
+                    )
+
+            passenger_plans.append({
+                "passenger_index": p_idx,
+                "transfers_count": p_transfers,
+                "standing_min": p_standing,
+                "steps": p_plan_steps,
+            })
+
+        if len(passenger_plans) < passenger_count or not all_steps:
+            break
+
+        if first_person_primary_uid:
+            banned_first_seats.add(first_person_primary_uid)
+
+        if total_transfers == 0 and total_standing == 0:
+            title = f"{_format_passengers_pl(passenger_count)} · bez przesiadek (indywidualnie)"
+        elif total_standing == 0:
+            title = f"{_format_passengers_pl(passenger_count)} · łącznie {format_transfers_pl(total_transfers)}"
+        else:
+            title = f"{_format_passengers_pl(passenger_count)} · {format_transfers_pl(total_transfers)}, korytarz {total_standing} min"
+
+        strategies.append(
+            OptimizationStrategy(
+                rank=rank,
+                title=title,
+                total_score=round(total_score_acc / passenger_count, 2),
+                transfers_count=total_transfers,
+                total_standing_min=total_standing,
+                carriages_used=carriages_used,
+                steps=all_steps,
+                tickets_to_buy=tickets_to_buy,
+                purchase_instructions=purchase_instructions,
+                passenger_count=passenger_count,
+                group_mode="SPLIT_ALLOWED",
+                group_summary=f"{_format_passengers_pl(passenger_count)} · najdłuższe fotele (można osobno)",
+                passenger_plans=passenger_plans,
+            )
+        )
+
+    return strategies
+
+
+def solve_group_strategies(
+    availability_matrix: Dict[str, List[int]],
+    seats_meta: Dict[str, SeatMeta],
+    station_names: List[str],
+    segment_durations: List[int],
+    config: Optional[OptimizerConfig] = None,
+    top_k: int = 3,
+    wagon_layouts: Optional[Dict[str, Any]] = None,
+    passenger_count: int = 1,
+    group_mode: str = "TOGETHER",
+) -> List[OptimizationStrategy]:
+    """
+    Unified entrypoint supporting 1..8 passengers:
+      - passenger_count == 1: delegates directly to solve_top_strategies (unchanged single-passenger behavior).
+      - passenger_count 2..8 + group_mode == 'TOGETHER': finds compact adjacent/same-compartment/same-carriage group blocks.
+      - passenger_count 2..8 + group_mode == 'SPLIT_ALLOWED': finds longest-seat disjoint paths per passenger with proximity tie-breaker.
+    """
+    k = max(1, min(8, int(passenger_count or 1)))
+    if k == 1:
+        return solve_top_strategies(
+            availability_matrix=availability_matrix,
+            seats_meta=seats_meta,
+            station_names=station_names,
+            segment_durations=segment_durations,
+            config=config,
+            top_k=top_k,
+            wagon_layouts=wagon_layouts,
+        )
+
+    cfg = config or OptimizerConfig()
+    mode = "SPLIT_ALLOWED" if str(group_mode or "").strip().upper() == "SPLIT_ALLOWED" else "TOGETHER"
+    if mode == "SPLIT_ALLOWED":
+        return _solve_group_split_allowed(
+            availability_matrix=availability_matrix,
+            seats_meta=seats_meta,
+            station_names=station_names,
+            segment_durations=segment_durations,
+            config=cfg,
+            passenger_count=k,
+            top_k=top_k,
+            wagon_layouts=wagon_layouts,
+        )
+    return _solve_group_together(
+        availability_matrix=availability_matrix,
+        seats_meta=seats_meta,
+        station_names=station_names,
+        segment_durations=segment_durations,
+        config=cfg,
+        passenger_count=k,
+        top_k=top_k,
+        wagon_layouts=wagon_layouts,
+    )

@@ -759,7 +759,18 @@
                 <span id="trainCardsHeader" class="font-bold">Połączenia</span>
                 <span style="color: var(--muted);">Wybierz pociąg albo kliknij „Skanuj”</span>
               </div>
-              <div id="trainCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-80 overflow-y-auto pr-1 scrollbar-thin"></div>
+              <div class="relative">
+                <div id="trainCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-80 overflow-y-auto pr-1 scrollbar-thin transition-opacity"></div>
+                <div id="trainCardsLoadingOverlay" class="hidden absolute inset-0 z-20 rounded-2xl backdrop-blur-[2px] flex items-center justify-center p-4" style="background-color: color-mix(in srgb, var(--card) 72%, transparent);">
+                  <div class="rail-card rounded-xl px-4 py-2.5 inline-flex items-center gap-2.5 text-[13px] font-semibold">
+                    <svg class="w-4 h-4 animate-spin shrink-0" style="color: var(--accent);" fill="none" viewBox="0 0 24 24">
+                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                      <path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                    </svg>
+                    <span id="trainCardsLoadingText">Pobieranie połączeń...</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1823,6 +1834,44 @@
       }
     }
 
+    let latestTrainsFetchSeq = 0;
+
+    function setTrainCardsLoadingState(isLoading, dateStr = '') {
+      const cardsWrap = document.getElementById('trainCardsContainer');
+      const cardsGrid = document.getElementById('trainCardsGrid');
+      const overlay = document.getElementById('trainCardsLoadingOverlay');
+      const loadingText = document.getElementById('trainCardsLoadingText');
+      const scanBtn = document.getElementById('btnScanSeats');
+      const routeCard = document.getElementById('routePreviewCard');
+
+      if (isLoading) {
+        if (routeCard) routeCard.classList.add('hidden');
+        if (scanBtn) scanBtn.disabled = true;
+        if (loadingText) {
+          let label = 'Pobieranie rozkładu połączeń...';
+          if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+            const [y, m, d] = dateStr.split('-');
+            label = `Pobieranie połączeń na ${d}.${m}.${y}...`;
+          }
+          loadingText.textContent = label;
+        }
+        if (cardsWrap && cardsGrid && overlay) {
+          cardsWrap.classList.remove('hidden');
+          if (!cardsGrid.children.length) {
+            cardsGrid.innerHTML = Array.from({ length: 3 }).map(() => (
+              `<div class="rail-tonal rounded-2xl p-3.5 h-[76px] opacity-40"></div>`
+            )).join('');
+          }
+          cardsGrid.classList.add('pointer-events-none', 'opacity-40');
+          overlay.classList.remove('hidden');
+        }
+      } else {
+        if (scanBtn) scanBtn.disabled = false;
+        if (cardsGrid) cardsGrid.classList.remove('pointer-events-none', 'opacity-40');
+        if (overlay) overlay.classList.add('hidden');
+      }
+    }
+
     async function loadAvailableTrains() {
       const fromSt = document.getElementById('fromStation').value.trim();
       const toSt = document.getElementById('toStation').value.trim();
@@ -1831,19 +1880,25 @@
       const select = document.getElementById('trainSelect');
       if (!fromSt || !toSt) return;
 
+      const reqSeq = ++latestTrainsFetchSeq;
       window.selectedTrainDepTime = null;
       window.latestRouteStops = [];
       clearSelectedScanStartStop();
+      setTrainCardsLoadingState(true, date);
       select.innerHTML = '<option value="">Wyszukiwanie połączeń w rozkładzie PKP...</option>';
       try {
         const url = `/api/v1/trains?from_station=${encodeURIComponent(fromSt)}&to_station=${encodeURIComponent(toSt)}&date=${encodeURIComponent(date)}&time=${encodeURIComponent(depTime)}&direct_only=false`;
         const res = await fetch(url);
         if (!res.ok) throw new Error('Błąd API');
         const trains = await res.json();
+        if (reqSeq !== latestTrainsFetchSeq) return;
         window.allFetchedTrains = Array.isArray(trains) ? trains : [];
+        setTrainCardsLoadingState(false);
         renderTrainSelect();
       } catch (e) {
+        if (reqSeq !== latestTrainsFetchSeq) return;
         window.allFetchedTrains = [];
+        setTrainCardsLoadingState(false);
         const cardsWrap = document.getElementById('trainCardsContainer');
         if (cardsWrap) cardsWrap.classList.add('hidden');
         select.innerHTML = '<option value="">Nie udało się pobrać połączeń (wpisz numer ręcznie)</option>';

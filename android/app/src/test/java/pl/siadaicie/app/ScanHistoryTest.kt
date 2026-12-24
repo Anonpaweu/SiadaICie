@@ -41,7 +41,7 @@ class ScanHistoryTest {
             trainNumber = "IC 100$idx",
             ticketClass = 2,
             savedAtEpochMs = savedAtMs,
-            topStrategyTitle = "Zloty Strzal $idx",
+            topStrategyTitle = "100% trasy bez przesiadek $idx",
             transfersCount = 0,
             totalStandingMin = 0,
             availabilityMap = map
@@ -102,5 +102,33 @@ class ScanHistoryTest {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun repositoryPreservesGroupSettingsAndDefaultClockLogicWorks() {
+        val tempDir = Files.createTempDirectory("siadaicie_hist_group_test").toFile()
+        val nowMs = 1_700_000_000_000L + 100L
+        val repo = ScanHistoryRepository(tempDir.resolve("scan_history.json")) { nowMs }
+        try {
+            val groupItem = makeItem(1).copy(passengerCount = 3, groupMode = "SPLIT_ALLOWED")
+            repo.saveItem(groupItem)
+            val loaded = repo.loadHistory()
+            assertEquals(1, loaded.size)
+            assertEquals(3, loaded[0].passengerCount)
+            assertEquals("SPLIT_ALLOWED", loaded[0].groupMode)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+
+        val today = java.time.LocalDate.of(2026, 12, 25)
+        val nowTime = java.time.LocalTime.of(13, 44)
+        assertEquals(
+            "00:00",
+            pl.siadaicie.app.ui.resolveDefaultDepartureTimeForDate("2026-12-26", today, nowTime)
+        )
+        assertEquals(
+            "13:44",
+            pl.siadaicie.app.ui.resolveDefaultDepartureTimeForDate("2026-12-25", today, nowTime)
+        )
     }
 }

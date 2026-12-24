@@ -58,12 +58,26 @@ object GrmParser {
     private val SEAT_ARIA_REGEX = Regex("miejsce\\s+(\\d+)", RegexOption.IGNORE_CASE)
     private val TIME_HH_MM_REGEX = Regex("^(\\d{1,2}):(\\d{2})$")
     private val DATE_YYYY_MM_DD_REGEX = Regex("^(\\d{4})-(\\d{2})-(\\d{2})$")
-    private val GRM_TEMPLATE_REGEX = Regex("^(https?://[^/]+)/grm/(?:sklad|wagon/svg)/wbnet/([^/]+)/([^/]+)/")
+    private val GRM_TEMPLATE_REGEX = Regex("^(https?://[^/]+)/grm/(?:sklad/wbnet|wagon/svg/wbnet(?:_v2)?)/([^/]+)/([^/]+)/")
+    private val IFRAME_DATETIME_REGEX = Regex("^(\\d{4})-(\\d{2})-(\\d{2})[T\\s+](\\d{2}):(\\d{2})")
 
     data class GrmUrlTemplate(
         val host: String,
         val category: String,
-        val trainNo: String
+        val trainNo: String,
+        val useV2: Boolean = false
+    )
+
+    data class GrmIframeParams(
+        val apiHost: String,
+        val category: String,
+        val trainNo: String,
+        val fromEpa: String,
+        val toEpa: String,
+        val depDt: String,
+        val arrDt: String,
+        val parlament: String = "false",
+        val apiKey: String? = null
     )
 
     fun isPrmWheelchairLabel(ariaLabel: String?): Boolean {
@@ -443,14 +457,81 @@ object GrmParser {
             if (trimmed.isEmpty()) continue
             val m = GRM_TEMPLATE_REGEX.find(trimmed)
             if (m != null) {
+                val low = trimmed.lowercase()
+                val isV2 = "/wbnet_v2/" in low || low.endsWith("/false") || low.endsWith("/true")
                 return GrmUrlTemplate(
                     host = m.groupValues[1],
                     category = m.groupValues[2],
-                    trainNo = m.groupValues[3]
+                    trainNo = m.groupValues[3],
+                    useV2 = isV2
                 )
             }
         }
         return null
+    }
+
+    fun parseGrmIframeUrl(iframeUrl: String?): GrmIframeParams? {
+        val raw = iframeUrl?.trim().orEmpty()
+        if (raw.isEmpty() || "grm" !in raw.lowercase()) return null
+        val qIdx = raw.indexOf('?')
+        if (qIdx < 0 || qIdx >= raw.length - 1) return null
+        val query = raw.substring(qIdx + 1).substringBefore('#')
+        val params = HashMap<String, String>()
+        for (pair in query.split('&')) {
+            if (pair.isEmpty()) continue
+            val eq = pair.indexOf('=')
+            val rawKey = if (eq >= 0) pair.substring(0, eq) else pair
+            val rawVal = if (eq >= 0) pair.substring(eq + 1) else ""
+            val key = try {
+                java.net.URLDecoder.decode(rawKey, "UTF-8")
+            } catch (_: Exception) {
+                rawKey
+            }
+            val value = try {
+                java.net.URLDecoder.decode(rawVal, "UTF-8")
+            } catch (_: Exception) {
+                rawVal
+            }
+            if (key.isNotEmpty() && !params.containsKey(key)) {
+                params[key] = value.trim()
+            }
+        }
+
+        fun pick(name: String): String =
+            params[name].orEmpty().ifBlank { params["trains[0].$name"].orEmpty() }.trim()
+
+        val category = pick("category")
+        val trainNo = pick("number").ifBlank { pick("trainNumber") }
+        val fromEpa = pick("fromStationCode")
+        val toEpa = pick("toStationCode")
+        val depRaw = pick("firstStationDateTime")
+        val arrRaw = pick("lastStationDateTime")
+        if (category.isEmpty() || trainNo.isEmpty() || fromEpa.isEmpty() || toEpa.isEmpty()) {
+            return null
+        }
+
+        fun compactDt(value: String): String? {
+            val m = IFRAME_DATETIME_REGEX.find(value.trim()) ?: return null
+            return m.groupValues[1] + m.groupValues[2] + m.groupValues[3] + m.groupValues[4] + m.groupValues[5]
+        }
+
+        val depDt = compactDt(depRaw) ?: return null
+        val arrDt = compactDt(arrRaw) ?: return null
+        val parlRaw = pick("parlament").lowercase()
+        val parlament = if (parlRaw == "true" || parlRaw == "false") parlRaw else "false"
+        val apiKey = pick("apiKey").ifBlank { null }
+
+        return GrmIframeParams(
+            apiHost = "https://api-gateway.intercity.pl",
+            category = category,
+            trainNo = trainNo,
+            fromEpa = fromEpa,
+            toEpa = toEpa,
+            depDt = depDt,
+            arrDt = arrDt,
+            parlament = parlament,
+            apiKey = apiKey
+        )
     }
 
     fun buildGrmSkladUrl(
@@ -460,8 +541,13 @@ object GrmParser {
         depDt: String,
         arrDt: String
     ): String {
-        return "${template.host}/grm/sklad/wbnet/${template.category}/${template.trainNo}/" +
-            "$arrDt/${fromEpa.trim()}/$depDt/${toEpa.trim()}"
+        return if (template.useV2) {
+            "${template.host}/grm/sklad/wbnet/${template.category}/${template.trainNo}/" +
+                "$depDt/${fromEpa.trim()}/$arrDt/${toEpa.trim()}/false"
+        } else {
+            "${template.host}/grm/sklad/wbnet/${template.category}/${template.trainNo}/" +
+                "$arrDt/${fromEpa.trim()}/$depDt/${toEpa.trim()}"
+        }
     }
 
     fun buildGrmSvgUrl(
@@ -473,8 +559,13 @@ object GrmParser {
         depDt: String,
         arrDt: String
     ): String {
-        return "${template.host}/grm/wagon/svg/wbnet/${template.category}/${template.trainNo}/" +
-            "${wagonNo.trim()}/${schemaId.trim()}/$depDt/$arrDt/${fromEpa.trim()}/${toEpa.trim()}"
+        return if (template.useV2) {
+            "${template.host}/grm/wagon/svg/wbnet_v2/${template.category}/${template.trainNo}/" +
+                "${wagonNo.trim()}/${schemaId.trim()}/$depDt/$arrDt/${fromEpa.trim()}/${toEpa.trim()}/false"
+        } else {
+            "${template.host}/grm/wagon/svg/wbnet/${template.category}/${template.trainNo}/" +
+                "${wagonNo.trim()}/${schemaId.trim()}/$depDt/$arrDt/${fromEpa.trim()}/${toEpa.trim()}"
+        }
     }
 
     private val TRANSFORM_TRANSLATE_REGEX = Regex("translate\\(\\s*(-?\\d+(?:\\.\\d+)?)(?:[\\s,]+(-?\\d+(?:\\.\\d+)?))?\\s*\\)", RegexOption.IGNORE_CASE)

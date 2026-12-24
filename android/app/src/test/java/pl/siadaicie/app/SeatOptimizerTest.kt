@@ -8,6 +8,9 @@ import org.junit.Test
 import pl.siadaicie.app.domain.FullTrainAvailabilityMap
 import pl.siadaicie.app.domain.SeatFilterPrefs
 import pl.siadaicie.app.domain.SegmentAvailabilityMap
+import pl.siadaicie.app.domain.WagonCorridorInfo
+import pl.siadaicie.app.domain.WagonLayout
+import pl.siadaicie.app.domain.WagonSeatLayout
 import pl.siadaicie.app.optimizer.OptimizationProfile
 import pl.siadaicie.app.optimizer.OptimizerConfig
 import pl.siadaicie.app.optimizer.SeatMeta
@@ -97,7 +100,7 @@ class SeatOptimizerTest {
             defaultTravelDate = "2026-11-30"
         )
         assertTrue(strategies.isNotEmpty())
-        assertEquals("100% Trasy bez przesiadek (Złoty Strzał)", strategies[0].title)
+        assertEquals("100% trasy bez przesiadek", strategies[0].title)
         assertEquals(0, strategies[0].transfersCount)
         assertTrue(strategies[0].steps[0].bookingUrl?.contains("swyj=5100065") == true)
         assertTrue(strategies[0].steps[0].bookingUrl?.contains("time=15:10") == true)
@@ -409,5 +412,277 @@ class SeatOptimizerTest {
         assertEquals(2, resElderly[0].steps.size)
         assertTrue(!resElderly[0].steps[1].isStanding)
         assertEquals("15", resElderly[0].steps[1].seatNo)
+    }
+
+    @Test
+    fun opoleLubliniecKoluszkiPrefersAdjacentSameCarriageSeatAcrossAllProfiles() {
+        val stations = listOf("Opole Główne", "Lubliniec", "Koluszki")
+        val durations = listOf(45, 95)
+        val avail = mapOf(
+            "11_89" to listOf(1, 0),
+            "11_81" to listOf(0, 1),
+            "11_85" to listOf(0, 1),
+            "10_65" to listOf(0, 1)
+        )
+        val meta = mapOf(
+            "11_89" to SeatMeta("11_89", 11, "89", 8),
+            "11_81" to SeatMeta("11_81", 11, "81", 8),
+            "11_85" to SeatMeta("11_85", 11, "85", 8),
+            "10_65" to SeatMeta("10_65", 10, "65", 6)
+        )
+        for (profile in listOf(
+            OptimizationProfile.BALANCED,
+            OptimizationProfile.MINIMAL_WALKING,
+            OptimizationProfile.MINIMAL_TRANSFERS
+        )) {
+            val strategies = SeatOptimizer.solveTopStrategies(
+                availabilityMatrix = avail,
+                seatsMeta = meta,
+                stationNames = stations,
+                segmentDurations = durations,
+                config = OptimizerConfig(profile = profile),
+                topK = 1
+            )
+            assertTrue("Expected strategy for $profile", strategies.isNotEmpty())
+            val best = strategies.first()
+            assertEquals("Profile $profile should use 2 seated steps", 2, best.steps.size)
+            assertEquals("Profile $profile step 0", "11_89", best.steps[0].seatUid)
+            assertEquals("Profile $profile step 1 should pick 11_85", "11_85", best.steps[1].seatUid)
+        }
+
+        val pairedLayout = mapOf(
+            "11" to WagonLayout(
+                carriageNo = 11,
+                source = "grm_svg",
+                layoutType = "open",
+                corridor = WagonCorridorInfo("middle"),
+                seats = listOf(
+                    WagonSeatLayout("81", 40.0, 20.0, 8, neighbors = listOf("82")),
+                    WagonSeatLayout("82", 40.0, 56.0, 8, neighbors = listOf("81")),
+                    WagonSeatLayout("85", 84.0, 56.0, 8, neighbors = listOf("89")),
+                    WagonSeatLayout("89", 84.0, 20.0, 8, neighbors = listOf("85"))
+                )
+            )
+        )
+        val maxPriv = SeatOptimizer.solveTopStrategies(
+            availabilityMatrix = avail,
+            seatsMeta = meta,
+            stationNames = stations,
+            segmentDurations = durations,
+            config = OptimizerConfig(profile = OptimizationProfile.MAX_PRIVACY),
+            wagonLayouts = pairedLayout,
+            topK = 1
+        )
+        assertTrue(maxPriv.isNotEmpty())
+        assertEquals("11_89", maxPriv.first().steps[0].seatUid)
+        assertEquals("11_85", maxPriv.first().steps[1].seatUid)
+    }
+
+    @Test
+    fun opoleLubliniecKoluszkiWithPruningPressureKeepsHandoffBoundarySeat() {
+        val stations = listOf("Opole Główne", "Lubliniec", "Koluszki")
+        val durations = listOf(45, 95)
+        val avail = mapOf(
+            "11_81" to listOf(0, 1),
+            "11_82" to listOf(0, 1),
+            "11_83" to listOf(0, 1),
+            "11_85" to listOf(0, 1),
+            "11_89" to listOf(1, 0)
+        )
+        val meta = avail.keys.associateWith { uid ->
+            val no = uid.substringAfter("_")
+            SeatMeta(uid, 11, no, 8)
+        }
+        val layout11 = WagonLayout(
+            carriageNo = 11,
+            source = "grm_svg",
+            layoutType = "compartment",
+            corridor = WagonCorridorInfo("bottom"),
+            seats = listOf(
+                WagonSeatLayout("81", 10.0, 10.0, 8, neighbors = listOf("82")),
+                WagonSeatLayout("82", 10.0, 40.0, 8, neighbors = listOf("81")),
+                WagonSeatLayout("83", 40.0, 10.0, 8, neighbors = listOf("85")),
+                WagonSeatLayout("85", 40.0, 40.0, 8, neighbors = listOf("89")),
+                WagonSeatLayout("89", 40.0, 70.0, 8, neighbors = listOf("85"))
+            )
+        )
+        val strategies = SeatOptimizer.solveTopStrategies(
+            availabilityMatrix = avail,
+            seatsMeta = meta,
+            stationNames = stations,
+            segmentDurations = durations,
+            config = OptimizerConfig(profile = OptimizationProfile.BALANCED),
+            topK = 1,
+            wagonLayouts = mapOf("11" to layout11)
+        )
+        assertTrue(strategies.isNotEmpty())
+        assertEquals("11_89", strategies.first().steps[0].seatUid)
+        assertEquals("11_85", strategies.first().steps[1].seatUid)
+    }
+
+    @Test
+    fun carriageOrderPhysicalAdjacencyPreferred() {
+        val stations = listOf("A", "B", "C")
+        val durations = listOf(40, 80)
+        val avail = mapOf(
+            "11_21" to listOf(1, 0),
+            "14_21" to listOf(0, 1),
+            "10_21" to listOf(0, 1)
+        )
+        val meta = mapOf(
+            "11_21" to SeatMeta("11_21", 11, "21", 2),
+            "14_21" to SeatMeta("14_21", 14, "21", 2),
+            "10_21" to SeatMeta("10_21", 10, "21", 2)
+        )
+
+        // Composition [14, 11, 10]: both 14 and 10 are distance 1 from 11;
+        // Composition [14, 10, 11]: 10 is distance 1 from 11 while 14 is distance 2 -> prefers 10.
+        // Composition [11, 14, 10]: 14 is distance 1 from 11 while 10 is distance 2 -> prefers 14!
+        val order14Adjacent = SeatOptimizer.solveTopStrategies(
+            availabilityMatrix = avail,
+            seatsMeta = meta,
+            stationNames = stations,
+            segmentDurations = durations,
+            topK = 1,
+            carriageOrder = listOf(11, 14, 10)
+        )
+        assertTrue(order14Adjacent.isNotEmpty())
+        assertEquals("14_21", order14Adjacent.first().steps[1].seatUid)
+
+        val order10Adjacent = SeatOptimizer.solveTopStrategies(
+            availabilityMatrix = avail,
+            seatsMeta = meta,
+            stationNames = stations,
+            segmentDurations = durations,
+            topK = 1,
+            carriageOrder = listOf(14, 10, 11)
+        )
+        assertTrue(order10Adjacent.isNotEmpty())
+        assertEquals("10_21", order10Adjacent.first().steps[1].seatUid)
+    }
+
+    @Test
+    fun maxPrivacyDoesNotJumpCarriageOnPartialLegWhenSameCarriageSeatAvailable() {
+        val stations = listOf("Opole Główne", "Lubliniec", "Koluszki")
+        val durations = listOf(50, 50)
+        val avail = mapOf(
+            "11_89" to listOf(1, 0),
+            "11_85" to listOf(0, 1),
+            "10_61" to listOf(0, 1),
+            "10_62" to listOf(0, 1),
+            "10_63" to listOf(0, 1),
+            "10_64" to listOf(0, 1),
+            "10_65" to listOf(0, 1),
+            "10_66" to listOf(0, 1)
+        )
+        val meta = avail.keys.associateWith { uid ->
+            val parts = uid.split("_")
+            SeatMeta(uid, parts[0].toInt(), parts[1], parts[1].toInt() / 10)
+        }
+        val strategies = SeatOptimizer.solveTopStrategies(
+            availabilityMatrix = avail,
+            seatsMeta = meta,
+            stationNames = stations,
+            segmentDurations = durations,
+            config = OptimizerConfig(profile = OptimizationProfile.MAX_PRIVACY),
+            topK = 1
+        )
+        assertTrue(strategies.isNotEmpty())
+        val best = strategies.first()
+        assertEquals("11_89", best.steps[0].seatUid)
+        assertEquals("11_85", best.steps[1].seatUid)
+    }
+
+    @Test
+    fun minimalTransfersNeverForcesStandingWhenAllLegsSeatedInSameCarriage() {
+        val stations = listOf("A", "B", "C", "D")
+        val avail = mapOf(
+            "11_89" to listOf(1, 0, 0),
+            "11_85" to listOf(0, 1, 0),
+            "11_91" to listOf(0, 0, 1)
+        )
+        val meta = mapOf(
+            "11_89" to SeatMeta("11_89", 11, "89", 8),
+            "11_85" to SeatMeta("11_85", 11, "85", 8),
+            "11_91" to SeatMeta("11_91", 11, "91", 9)
+        )
+
+        for (durations in listOf(listOf(60, 60, 60), listOf(40, 40, 40), listOf(10, 10, 10))) {
+            val strategies = SeatOptimizer.solveTopStrategies(
+                availabilityMatrix = avail,
+                seatsMeta = meta,
+                stationNames = stations,
+                segmentDurations = durations,
+                config = OptimizerConfig(profile = OptimizationProfile.MINIMAL_TRANSFERS),
+                topK = 1
+            )
+            assertTrue("Expected strategy for durations=$durations", strategies.isNotEmpty())
+            val best = strategies.first()
+            assertEquals("Expected 0 standing min for durations=$durations", 0, best.totalStandingMin)
+            assertEquals(listOf("11_89", "11_85", "11_91"), best.steps.map { it.seatUid })
+        }
+    }
+
+    @Test
+    fun sharedGoldenOptimizerCasesMatchBackend() {
+        val candidates = listOf(
+            java.io.File("../shared/golden_optimizer_cases.json"),
+            java.io.File("../../shared/golden_optimizer_cases.json"),
+            java.io.File("shared/golden_optimizer_cases.json")
+        )
+        val fixtureFile = candidates.firstOrNull { it.exists() }
+            ?: error("Could not locate shared/golden_optimizer_cases.json from ${java.io.File(".").absolutePath}")
+        val root = org.json.JSONObject(fixtureFile.readText(Charsets.UTF_8))
+        val cases = root.getJSONArray("cases")
+        assertTrue(cases.length() >= 4)
+
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val name = c.getString("name")
+            val stationsArr = c.getJSONArray("station_names")
+            val stations = (0 until stationsArr.length()).map { stationsArr.getString(it) }
+            val durArr = c.getJSONArray("segment_durations")
+            val durations = (0 until durArr.length()).map { durArr.getInt(it) }
+            val profile = OptimizationProfile.valueOf(c.getString("profile"))
+
+            val availObj = c.getJSONObject("availability_matrix")
+            val avail = LinkedHashMap<String, List<Int>>()
+            val meta = LinkedHashMap<String, SeatMeta>()
+            val keys = availObj.keys()
+            while (keys.hasNext()) {
+                val uid = keys.next()
+                val arr = availObj.getJSONArray(uid)
+                avail[uid] = (0 until arr.length()).map { arr.getInt(it) }
+                val parts = uid.split("_")
+                val cNo = parts[0].toInt()
+                val sNo = parts[1]
+                val comp = if (sNo.toInt() >= 10) sNo.toInt() / 10 else 1
+                meta[uid] = SeatMeta(uid, cNo, sNo, comp)
+            }
+
+            val orderArr = c.optJSONArray("carriage_order")
+            val carriageOrder = if (orderArr != null) {
+                (0 until orderArr.length()).map { orderArr.getInt(it) }
+            } else {
+                emptyList()
+            }
+
+            val strategies = SeatOptimizer.solveTopStrategies(
+                availabilityMatrix = avail,
+                seatsMeta = meta,
+                stationNames = stations,
+                segmentDurations = durations,
+                config = OptimizerConfig(profile = profile),
+                carriageOrder = carriageOrder,
+                topK = 1
+            )
+            assertTrue("Golden case $name returned no strategies", strategies.isNotEmpty())
+            val best = strategies.first()
+            val expectedArr = c.getJSONArray("expected_seat_uids")
+            val expectedUids = (0 until expectedArr.length()).map { expectedArr.getString(it) }
+            assertEquals("Golden case $name seat_uids", expectedUids, best.steps.map { it.seatUid })
+            assertEquals("Golden case $name transfers", c.getInt("expected_transfers"), best.transfersCount)
+            assertEquals("Golden case $name standing", c.getInt("expected_standing_min"), best.totalStandingMin)
+        }
     }
 }

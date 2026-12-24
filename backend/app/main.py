@@ -92,6 +92,8 @@ app = FastAPI(
     title="SiadaICie API",
     version="0.2.0",
     description="System optymalizacji miejsc siedzących i przesiadek w pociągach dalekobieżnych.",
+    contact={"name": "Anonpaweu", "url": "https://siadaicie.pl/"},
+    license_info={"name": "MIT", "url": "https://github.com/Anonpaweu/SiadaICie/blob/main/LICENSE"},
     lifespan=lifespan,
 )
 
@@ -244,6 +246,8 @@ def _compute_bike_suggestion(
     profile: str,
     active_filters: SeatFilterPrefs,
     current_strategies: list,
+    wagon_layouts: Optional[Dict[str, Any]] = None,
+    carriage_order: Optional[List[int]] = None,
 ) -> Optional[str]:
     """
     Suggests enabling `allow_bike` (strictly for BIKE seats only, never other special categories)
@@ -264,7 +268,14 @@ def _compute_bike_suggestion(
     )
     bike_cfg = OptimizerConfig(profile=parse_profile(profile), seat_filters=bike_filters)
     bike_strategies = solve_top_strategies(
-        avail, meta, station_names, segment_durations, config=bike_cfg, top_k=1
+        avail,
+        meta,
+        station_names,
+        segment_durations,
+        config=bike_cfg,
+        top_k=1,
+        wagon_layouts=wagon_layouts,
+        carriage_order=carriage_order,
     )
     if not bike_strategies:
         return None
@@ -377,6 +388,7 @@ def _build_optimization_response(
         wagon_layouts=resolved_wagon_layouts,
         passenger_count=resolved_passengers,
         group_mode=resolved_group_mode,
+        carriage_order=carriage_order if carriage_order else None,
     )
 
     segments_info = []
@@ -518,6 +530,8 @@ def _build_optimization_response(
         profile=profile,
         active_filters=active_filters,
         current_strategies=strategies,
+        wagon_layouts=resolved_wagon_layouts,
+        carriage_order=carriage_order if carriage_order else None,
     )
 
     return OptimizationResponse(

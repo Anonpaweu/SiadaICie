@@ -1,6 +1,13 @@
 [project]
 name = "pkp-seat-optimizer"
 version = "0.1.0"
+description = "Wyszukiwarka wolnych miejsc i optymalizator przesiadek w pociągach PKP Intercity."
+authors = [{ name = "Anonpaweu" }]
+license = { text = "MIT" }
+
+[project.urls]
+Homepage = "https://siadaicie.pl/"
+Repository = "https://github.com/Anonpaweu/SiadaICie"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

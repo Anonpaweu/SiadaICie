@@ -22,7 +22,9 @@ data class ScanHistoryItem(
     val topStrategyTitle: String,
     val transfersCount: Int,
     val totalStandingMin: Int,
-    val availabilityMap: FullTrainAvailabilityMap
+    val availabilityMap: FullTrainAvailabilityMap,
+    val passengerCount: Int = 1,
+    val groupMode: String = "TOGETHER"
 )
 
 object ScanHistorySerializer {
@@ -89,6 +91,8 @@ object ScanHistorySerializer {
                     put("topStrategyTitle", item.topStrategyTitle)
                     put("transfersCount", item.transfersCount)
                     put("totalStandingMin", item.totalStandingMin)
+                    put("passengerCount", item.passengerCount)
+                    put("groupMode", item.groupMode)
                     put("availabilityMap", mapObj)
                 }
             )
@@ -175,7 +179,9 @@ object ScanHistorySerializer {
                         topStrategyTitle = obj.optString("topStrategyTitle", ""),
                         transfersCount = obj.optInt("transfersCount", 0),
                         totalStandingMin = obj.optInt("totalStandingMin", 0),
-                        availabilityMap = map
+                        availabilityMap = map,
+                        passengerCount = obj.optInt("passengerCount", 1).coerceIn(1, 8),
+                        groupMode = obj.optString("groupMode", "TOGETHER").ifBlank { "TOGETHER" }
                     )
                 )
             }
@@ -262,7 +268,9 @@ object ScanHistoryStore {
         trainNumber: String,
         ticketClass: Int,
         map: FullTrainAvailabilityMap,
-        strategies: List<OptimizationStrategy>
+        strategies: List<OptimizationStrategy>,
+        passengerCount: Int = 1,
+        groupMode: String = "TOGETHER"
     ) {
         val top = strategies.firstOrNull() ?: return
         val item = ScanHistoryItem(
@@ -276,7 +284,9 @@ object ScanHistoryStore {
             topStrategyTitle = top.title,
             transfersCount = top.transfersCount,
             totalStandingMin = top.totalStandingMin,
-            availabilityMap = map
+            availabilityMap = map,
+            passengerCount = passengerCount.coerceIn(1, 8),
+            groupMode = groupMode.ifBlank { "TOGETHER" }
         )
         _history.value = ScanHistoryRepository(context.applicationContext).saveItem(item)
     }

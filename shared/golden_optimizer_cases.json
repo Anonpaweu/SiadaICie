@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "description": "Shared golden optimizer test cases verified identically by Python backend (pytest) and Android (JUnit).",
+  "cases": [
+    {
+      "name": "opole_lubliniec_koluszki_same_carriage_proximity",
+      "station_names": ["Opole Główne", "Lubliniec", "Koluszki"],
+      "segment_durations": [40, 80],
+      "profile": "BALANCED",
+      "availability_matrix": {
+        "11_89": [1, 0],
+        "11_81": [0, 1],
+        "11_85": [0, 1],
+        "10_65": [0, 1]
+      },
+      "expected_seat_uids": ["11_89", "11_85"],
+      "expected_transfers": 1,
+      "expected_standing_min": 0
+    },
+    {
+      "name": "short_hops_minimal_transfers_stays_seated",
+      "station_names": ["A", "B", "C", "D"],
+      "segment_durations": [10, 10, 10],
+      "profile": "MINIMAL_TRANSFERS",
+      "availability_matrix": {
+        "11_89": [1, 0, 0],
+        "11_85": [0, 1, 0],
+        "11_91": [0, 0, 1]
+      },
+      "expected_seat_uids": ["11_89", "11_85", "11_91"],
+      "expected_transfers": 2,
+      "expected_standing_min": 0
+    },
+    {
+      "name": "direct_seat_beats_split_transfers",
+      "station_names": ["Wrocław Główny", "Opole Główne", "Warszawa Centralna"],
+      "segment_durations": [50, 170],
+      "profile": "BALANCED",
+      "availability_matrix": {
+        "5_21": [1, 1],
+        "6_11": [1, 0],
+        "6_12": [0, 1]
+      },
+      "expected_seat_uids": ["5_21"],
+      "expected_transfers": 0,
+      "expected_standing_min": 0
+    },
+    {
+      "name": "carriage_order_prefers_adjacent_physical_wagon",
+      "station_names": ["Kraków Główny", "Włoszczowa Północ", "Warszawa Centralna"],
+      "segment_durations": [65, 85],
+      "profile": "MINIMAL_WALKING",
+      "carriage_order": [11, 14, 10],
+      "availability_matrix": {
+        "11_41": [1, 0],
+        "14_42": [0, 1],
+        "10_43": [0, 1]
+      },
+      "expected_seat_uids": ["11_41", "14_42"],
+      "expected_transfers": 1,
+      "expected_standing_min": 0
+    }
+  ]
+}

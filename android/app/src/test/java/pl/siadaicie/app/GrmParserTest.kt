@@ -186,4 +186,71 @@ class GrmParserTest {
             GrmParser.classifyStandingStatusFromCardText("Połączenie Klasa 1 99 zł Klasa 2 59 zł KUP BILET", 2)
         )
     }
+
+    @Test
+    fun parseGrmIframeUrlAndWbnetV2BuildersWorkProperly() {
+        val iframeUrl = "https://grm-bb.intercity.pl/?clientAppUrl=https%3A%2F%2Febilet.intercity.pl" +
+            "&apiGatewayUrl=https%3A%2F%2Fgrm-bb.intercity.pl" +
+            "&apiKey=f584e198-fd77-4367-ab8e-50f5a4dc0c80" +
+            "&category=IC&number=61120&class=2&parlament=false" +
+            "&firstStationDateTime=2026-12-25+21%3A40%3A00" +
+            "&lastStationDateTime=2026-12-25+21%3A59%3A00" +
+            "&fromStationCode=5100773&toStationCode=5100570"
+
+        val parsed = GrmParser.parseGrmIframeUrl(iframeUrl)
+        assertEquals(
+            GrmParser.GrmIframeParams(
+                apiHost = "https://api-gateway.intercity.pl",
+                category = "IC",
+                trainNo = "61120",
+                fromEpa = "5100773",
+                toEpa = "5100570",
+                depDt = "202612252140",
+                arrDt = "202612252159",
+                parlament = "false",
+                apiKey = "f584e198-fd77-4367-ab8e-50f5a4dc0c80"
+            ),
+            parsed
+        )
+        assertNull(GrmParser.parseGrmIframeUrl("https://example.com/?foo=bar"))
+
+        val svgV2 = "https://api-gateway.intercity.pl/grm/wagon/svg/wbnet_v2/IC/61120/7/" +
+            "1326,WITHOUT_COMPARTMENTS/202612252140/202612252159/5100773/5100570/false"
+        val skladV2 = "https://api-gateway.intercity.pl/grm/sklad/wbnet/IC/61120/" +
+            "202612252140/5100773/202612252159/5100570/false"
+
+        val tmplFromSvg = GrmParser.parseGrmUrlTemplate(null, svgV2)
+        val tmplFromSklad = GrmParser.parseGrmUrlTemplate(skladV2, null)
+        val expectedV2 = GrmParser.GrmUrlTemplate(
+            host = "https://api-gateway.intercity.pl",
+            category = "IC",
+            trainNo = "61120",
+            useV2 = true
+        )
+        assertEquals(expectedV2, tmplFromSvg)
+        assertEquals(expectedV2, tmplFromSklad)
+
+        assertEquals(
+            skladV2,
+            GrmParser.buildGrmSkladUrl(
+                template = expectedV2,
+                fromEpa = "5100773",
+                toEpa = "5100570",
+                depDt = "202612252140",
+                arrDt = "202612252159"
+            )
+        )
+        assertEquals(
+            svgV2,
+            GrmParser.buildGrmSvgUrl(
+                template = expectedV2,
+                wagonNo = "7",
+                schemaId = "1326,WITHOUT_COMPARTMENTS",
+                fromEpa = "5100773",
+                toEpa = "5100570",
+                depDt = "202612252140",
+                arrDt = "202612252159"
+            )
+        )
+    }
 }

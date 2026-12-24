@@ -4,6 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import pl.siadaicie.app.domain.FullTrainAvailabilityMap
+import pl.siadaicie.app.domain.SegmentAvailabilityMap
+import pl.siadaicie.app.domain.WagonCorridorInfo
+import pl.siadaicie.app.domain.WagonLayout
+import pl.siadaicie.app.domain.WagonSeatLayout
 import pl.siadaicie.app.optimizer.GroupMode
 import pl.siadaicie.app.optimizer.OptimizationProfile
 import pl.siadaicie.app.optimizer.OptimizerConfig
@@ -105,5 +110,37 @@ class WagonLayoutAndGroupTest {
         assertEquals(0, split.first().totalStandingMin)
         val assignedSeats = split.first().steps.map { it.seatUid }.toSet()
         assertEquals(setOf("7_51", "5_21"), assignedSeats)
+    }
+
+    @Test
+    fun availabilityMapToMatrixResolvesCompartmentFromWagonLayout() {
+        val layout11 = WagonLayout(
+            carriageNo = 11,
+            source = "grm_svg",
+            layoutType = "open",
+            corridor = WagonCorridorInfo("middle"),
+            seats = listOf(
+                WagonSeatLayout("89", 100.0, 20.0, compartment = 9),
+                WagonSeatLayout("91", 100.0, 50.0, compartment = 9)
+            )
+        )
+        val availMap = FullTrainAvailabilityMap(
+            trainNumber = "IC 6120",
+            travelDate = "2026-12-24",
+            wagonLayouts = mapOf("11" to layout11),
+            segments = listOf(
+                SegmentAvailabilityMap(
+                    segmentIndex = 0,
+                    fromStation = "Opole Główne",
+                    toStation = "Koluszki",
+                    departureTime = "10:00",
+                    durationMin = 120,
+                    carriages = mapOf("11" to listOf("89", "91"))
+                )
+            )
+        )
+        val matrix = SeatOptimizer.availabilityMapToMatrix(availMap)
+        assertEquals(9, matrix.seatsMeta["11_89"]?.compartmentNo)
+        assertEquals(9, matrix.seatsMeta["11_91"]?.compartmentNo)
     }
 }

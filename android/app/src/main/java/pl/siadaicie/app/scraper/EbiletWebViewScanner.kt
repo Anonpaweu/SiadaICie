@@ -107,7 +107,7 @@ class EbiletWebViewScanner(
         )
 
         private val GRM_SVG_URL_REGEX = Regex(
-            "^(https?://[^/]+/grm/wagon/svg/wbnet/[^/]+/[^/]+)/([^/]+)/([^/]+)(/.*)$"
+            "^(https?://[^/]+/grm/wagon/svg/wbnet(?:_v2)?/[^/]+/[^/]+)/([^/]+)/([^/]+)(/.*)$"
         )
 
         private val TRAIN_DIGITS_REGEX = Regex("\\b(\\d{3,5})\\b")
@@ -165,10 +165,10 @@ class EbiletWebViewScanner(
 
                 const isSafeGrmHeader = (k) => {
                     const kl = String(k || '').toLowerCase();
-                    return kl === 'authorization' || kl === 'accept' || kl === 'accept-language' || kl.startsWith('x-');
+                    return kl === 'authorization' || kl === 'accept' || kl === 'accept-language' || kl === 'api_key' || kl.startsWith('x-');
                 };
 
-                const isGrmUrl = (low) => low.includes('/grm/sklad/wbnet/') || low.includes('/grm/wagon/svg/wbnet/');
+                const isGrmUrl = (low) => low.includes('/grm/sklad/wbnet/') || low.includes('/grm/wagon/svg/wbnet/') || low.includes('/grm/wagon/svg/wbnet_v2/');
                 const isIntercityApi = (low) => low.includes('intercity.pl') && !low.endsWith('.js') && !low.endsWith('.css');
 
                 const notifyHeaders = () => {
@@ -1417,8 +1417,9 @@ class EbiletWebViewScanner(
                     Log.i(TAG, "[$fromStation -> $toStation] Seatmap button clicked OK")
                 }
 
-                // Wait for GRM API (/grm/sklad/wbnet/ + SVG)
+                // Wait for GRM API (/grm/sklad/wbnet/ + SVG) OR embedded grm-bb.intercity.pl iframe
                 val grmWaitStart = System.currentTimeMillis()
+                var iframeResolved = false
                 while (System.currentTimeMillis() - grmWaitStart < 10_000L) {
                     coroutineScope { ensureActive() }
                     val sklad = freshState.skladJson
@@ -1426,6 +1427,96 @@ class EbiletWebViewScanner(
                     if (sklad != null) {
                         val (targetsChk, hasKeyChk) = GrmParser.selectGrmTargetWagons(sklad, ticketClass)
                         if (hasKeyChk && targetsChk.isEmpty()) break
+                    }
+
+                    // PKP e-IC 2.0 embeds GRM in a cross-origin iframe (https://grm-bb.intercity.pl/?...)
+                    // whose internal fetch() calls bypass top-level window.fetch hooks. Read iframe.src
+                    // from the top-level ebilet.intercity.pl DOM and fetch /grm/sklad/wbnet/ directly.
+                    if (!iframeResolved && freshState.skladJson == null) {
+                        val iframeSrc = decodeJsString(
+                            evalJs(
+                                worker.webView,
+                                """
+                                (function() {
+                                    const frames = Array.from(document.querySelectorAll('iframe'));
+                                    for (const f of frames) {
+                                        const s = f.getAttribute('src') || f.src || '';
+                                        if (s && s.toLowerCase().includes('grm') && s.includes('fromStationCode=')) {
+                                            return s;
+                                        }
+                                    }
+                                    return '';
+                                })();
+                                """.trimIndent()
+                            )
+                        )
+                        val iframeParams = GrmParser.parseGrmIframeUrl(iframeSrc)
+                        if (iframeParams != null) {
+                            iframeResolved = true
+                            Log.i(
+                                TAG,
+                                "[$fromStation -> $toStation] Detected GRM iframe: cat=${iframeParams.category} num=${iframeParams.trainNo} ${iframeParams.fromEpa}->${iframeParams.toEpa} ${iframeParams.depDt}->${iframeParams.arrDt}"
+                            )
+                            iframeParams.apiKey?.let { capturedGrmHeaders["api_key"] = it }
+                            val tmpl = GrmParser.GrmUrlTemplate(
+                                host = iframeParams.apiHost,
+                                category = iframeParams.category,
+                                trainNo = iframeParams.trainNo,
+                                useV2 = true
+                            )
+                            capturedGrmTemplate.set(tmpl)
+                            val skladUrl = "${iframeParams.apiHost}/grm/sklad/wbnet/${iframeParams.category}/${iframeParams.trainNo}/" +
+                                "${iframeParams.depDt}/${iframeParams.fromEpa}/${iframeParams.arrDt}/${iframeParams.toEpa}/${iframeParams.parlament}"
+                            val skladRaw = awaitDirectJs(worker.webView, timeoutMs = 8_000L) { reqId, hdrsJson ->
+                                """
+                                (async function(reqId, targetUrl, extraHdrs) {
+                                    const reply = (obj) => {
+                                        try {
+                                            if (window.AndroidGrmBridge && window.AndroidGrmBridge.onDirectGrmResult) {
+                                                window.AndroidGrmBridge.onDirectGrmResult(reqId, JSON.stringify(obj));
+                                            }
+                                        } catch (e) {}
+                                    };
+                                    try {
+                                        const hdrs = Object.assign({}, extraHdrs || {}, window.__iccGrmHeaders || {});
+                                        const ctrl = new AbortController();
+                                        const timer = setTimeout(() => ctrl.abort(), 6500);
+                                        const r = await fetch(targetUrl, {
+                                            method: 'GET',
+                                            credentials: 'include',
+                                            headers: hdrs,
+                                            signal: ctrl.signal
+                                        });
+                                        clearTimeout(timer);
+                                        const txt = await r.text();
+                                        reply({ ok: r.ok, status: r.status, text: txt });
+                                    } catch (e) {
+                                        reply({ ok: false, status: 0, text: '', err: String(e) });
+                                    }
+                                })(${JSONObject.quote(reqId)}, ${JSONObject.quote(skladUrl)}, $hdrsJson);
+                                """.trimIndent()
+                            }
+                            if (skladRaw != null) {
+                                try {
+                                    val respObj = JSONObject(skladRaw)
+                                    val bodyTxt = respObj.optString("text", "")
+                                    if (respObj.optBoolean("ok", false) && bodyTxt.isNotBlank()) {
+                                        val skladObj = JSONObject(bodyTxt)
+                                        if (skladObj.has("klasa1") || skladObj.has("klasa2") || skladObj.has("wagonySchemat")) {
+                                            freshState.skladJson = skladObj
+                                            freshState.skladUrl = skladUrl
+                                            freshState.svgPrefix = "${iframeParams.apiHost}/grm/wagon/svg/wbnet_v2/${iframeParams.category}/${iframeParams.trainNo}"
+                                            freshState.svgSuffix = "/${iframeParams.depDt}/${iframeParams.arrDt}/${iframeParams.fromEpa}/${iframeParams.toEpa}/${iframeParams.parlament}"
+                                            break
+                                        }
+                                    } else {
+                                        Log.w(TAG, "[$fromStation -> $toStation] Direct sklad fetch from iframe failed: status=${respObj.optInt("status", 0)} err=${respObj.optString("err", "")}")
+                                    }
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "[$fromStation -> $toStation] Direct sklad parse failed: ${e.message}")
+                                }
+                            }
+                        }
                     }
                     delay(120)
                 }
@@ -1453,10 +1544,14 @@ class EbiletWebViewScanner(
                                 val url = "$prefix/$wNo/$schemaId$suffix"
                                 reqArr.put(JSONObject().put("wNo", wNo).put("url", url))
                             }
+                            val extraHdrObj = JSONObject()
+                            for ((k, v) in capturedGrmHeaders) {
+                                extraHdrObj.put(k, v)
+                            }
                             val fetchJs = """
-                                (async function(items) {
+                                (async function(items, extraHdrs) {
                                     window.__iccSvgBatch = null;
-                                    const hdrs = window.__iccGrmHeaders || {};
+                                    const hdrs = Object.assign({}, extraHdrs || {}, window.__iccGrmHeaders || {});
                                     const okList = [];
                                     const failList = [];
                                     let idx = 0;
@@ -1506,7 +1601,7 @@ class EbiletWebViewScanner(
 
                                     window.__iccSvgBatch = JSON.stringify({ done: true, ok: okList, fail: failList });
                                     return true;
-                                })(${reqArr});
+                                })(${reqArr}, ${extraHdrObj});
                             """.trimIndent()
                             evalJs(worker.webView, fetchJs)
 
@@ -1545,18 +1640,23 @@ class EbiletWebViewScanner(
                 }
 
                 // Secondary DOM fallback: extract visible SVG <g> elements directly if API template wasn't caught
+                var domSeatmapDetected = false
                 val domSvgRaw = decodeJsString(
                     evalJs(
                         worker.webView,
                         """
                         (function() {
-                            const svg = document.querySelector("svg[viewBox], div[class*='SeatMap'] svg, div[class*='Wagon'] svg");
+                            const svg = document.querySelector("svg[schema], div[class*='SeatMap'] svg, div[class*='Wagon'] svg");
                             return svg ? svg.outerHTML : "";
                         })();
                         """.trimIndent()
                     )
                 )
                 if (domSvgRaw.isNotBlank() && "<svg" in domSvgRaw.lowercase()) {
+                    val domLow = domSvgRaw.lowercase()
+                    if ("schema=" in domLow || "miejsce " in domLow || "data-class=" in domLow) {
+                        domSeatmapDetected = true
+                    }
                     val (seats, perSeatTags) = GrmParser.parseGrmWagonSvgWithMeta(domSvgRaw, ticketClass, includeWheelchair = true)
                     val activeWagon = decodeJsString(
                         evalJs(
@@ -1587,6 +1687,7 @@ class EbiletWebViewScanner(
                 val errMsg = when {
                     !schemaClicked -> "SCRAPE_ERROR: Brak przycisku otwarcia schematu dla $fromStation -> $toStation."
                     incompleteGrmStatus != null -> "SCRAPE_ERROR: Niepełny odczyt schematu GRM ($incompleteGrmStatus wagonów) dla $fromStation -> $toStation."
+                    sklad == null && !domSeatmapDetected -> "SCRAPE_ERROR: Nie udało się odczytać schematu GRM dla $fromStation -> $toStation."
                     else -> "BRAK_MIEJSC_KLASA_$ticketClass: Brak wolnych miejsc na schemacie."
                 }
                 throw GraphicReservationException(errMsg)

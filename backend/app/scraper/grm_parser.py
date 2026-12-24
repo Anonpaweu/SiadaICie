@@ -1100,9 +1100,9 @@ def build_eic_search_url(
 def parse_grm_url_template(sklad_url: str, svg_url: str = "") -> Optional[Dict[str, str]]:
     """
     Extracts host, train category (e.g. IC/EIP/EIC/TLK), and train number from a captured
-    /grm/sklad/wbnet/ or /grm/wagon/svg/wbnet/ URL.
+    /grm/sklad/wbnet/ or /grm/wagon/svg/wbnet(_v2)/ URL.
     """
-    pattern = re.compile(r"^(https?://[^/]+)/grm/(?:sklad|wagon/svg)/wbnet/([^/]+)/([^/]+)/")
+    pattern = re.compile(r"^(https?://[^/]+)/grm/(?:sklad/wbnet|wagon/svg/wbnet(?:_v2)?)/([^/]+)/([^/]+)/")
     for candidate in (sklad_url or "", svg_url or ""):
         m = pattern.match(candidate.strip())
         if m:
@@ -1112,6 +1112,62 @@ def parse_grm_url_template(sklad_url: str, svg_url: str = "") -> Optional[Dict[s
                 "train_no": m.group(3),
             }
     return None
+
+
+def parse_grm_iframe_url(iframe_url: str) -> Optional[Dict[str, str]]:
+    """
+    Extracts GRM API parameters from an embedded grm-bb.intercity.pl iframe URL.
+    """
+    from urllib.parse import parse_qs, urlparse
+
+    raw = (iframe_url or "").strip()
+    if not raw or "grm" not in raw.lower():
+        return None
+    try:
+        parsed = urlparse(raw)
+        qs = parse_qs(parsed.query)
+    except Exception:
+        return None
+
+    def _first(key: str) -> str:
+        vals = qs.get(key) or qs.get(f"trains[0].{key}") or []
+        return str(vals[0]).strip() if vals else ""
+
+    category = _first("category")
+    train_no = _first("number") or _first("trainNumber")
+    from_epa = _first("fromStationCode")
+    to_epa = _first("toStationCode")
+    dep_raw = _first("firstStationDateTime")
+    arr_raw = _first("lastStationDateTime")
+    if not (category and train_no and from_epa and to_epa and dep_raw and arr_raw):
+        return None
+
+    def _compact_dt(val: str) -> Optional[str]:
+        m = re.match(r"^(\d{4})-(\d{2})-(\d{2})[T\s]+(\d{2}):(\d{2})", val.strip())
+        if not m:
+            return None
+        return "".join(m.groups())
+
+    dep_dt = _compact_dt(dep_raw)
+    arr_dt = _compact_dt(arr_raw)
+    if not dep_dt or not arr_dt:
+        return None
+
+    parlament = _first("parlament").lower()
+    if parlament not in ("true", "false"):
+        parlament = "false"
+
+    return {
+        "api_host": "https://api-gateway.intercity.pl",
+        "category": category,
+        "train_no": train_no,
+        "from_epa": from_epa,
+        "to_epa": to_epa,
+        "dep_dt": dep_dt,
+        "arr_dt": arr_dt,
+        "parlament": parlament,
+        "api_key": _first("apiKey"),
+    }
 
 
 def format_grm_datetime(date_yyyy_mm_dd: str, hh_mm: str) -> Optional[str]:
@@ -1137,11 +1193,19 @@ def build_grm_sklad_url(
     to_epa: str,
     dep_dt: str,
     arr_dt: str,
+    use_v2: bool = False,
+    parlament: str = "false",
 ) -> str:
     """
-    Builds /grm/sklad/wbnet/{category}/{train_no}/{arr_dt}/{from_epa}/{dep_dt}/{to_epa}.
-    Note: GRM sklad places arrival datetime before departure station EPA, then dep_dt/to_epa.
+    Builds /grm/sklad/wbnet/{category}/{train_no}/... URL.
+    Legacy (use_v2=False): /{arr_dt}/{from_epa}/{dep_dt}/{to_epa}
+    V2 (use_v2=True): /{dep_dt}/{from_epa}/{arr_dt}/{to_epa}/{parlament}
     """
+    if use_v2:
+        return (
+            f"{template['host']}/grm/sklad/wbnet/{template['category']}/{template['train_no']}/"
+            f"{dep_dt}/{from_epa}/{arr_dt}/{to_epa}/{parlament}"
+        )
     return (
         f"{template['host']}/grm/sklad/wbnet/{template['category']}/{template['train_no']}/"
         f"{arr_dt}/{from_epa}/{dep_dt}/{to_epa}"
@@ -1156,11 +1220,17 @@ def build_grm_svg_url(
     to_epa: str,
     dep_dt: str,
     arr_dt: str,
+    use_v2: bool = False,
+    parlament: str = "false",
 ) -> str:
     """
-    Builds /grm/wagon/svg/wbnet/{category}/{train_no}/{wagon_no}/{schema_id}/{dep_dt}/{arr_dt}/{from_epa}/{to_epa}.
-    Note: GRM svg places dep_dt before arr_dt, followed by from_epa/to_epa.
+    Builds /grm/wagon/svg/wbnet(_v2)/{category}/{train_no}/{wagon_no}/{schema_id}/{dep_dt}/{arr_dt}/{from_epa}/{to_epa}[/{parlament}].
     """
+    if use_v2:
+        return (
+            f"{template['host']}/grm/wagon/svg/wbnet_v2/{template['category']}/{template['train_no']}/"
+            f"{wagon_no}/{schema_id}/{dep_dt}/{arr_dt}/{from_epa}/{to_epa}/{parlament}"
+        )
     return (
         f"{template['host']}/grm/wagon/svg/wbnet/{template['category']}/{template['train_no']}/"
         f"{wagon_no}/{schema_id}/{dep_dt}/{arr_dt}/{from_epa}/{to_epa}"

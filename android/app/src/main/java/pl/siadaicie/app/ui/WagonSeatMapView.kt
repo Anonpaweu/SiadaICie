@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -28,7 +29,9 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,7 +52,6 @@ import pl.siadaicie.app.optimizer.OptimizationStrategy
 import pl.siadaicie.app.scraper.GrmParser
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -56,6 +59,7 @@ import kotlin.math.roundToInt
 fun WagonSeatMapView(
     map: FullTrainAvailabilityMap,
     selectedStrategy: OptimizationStrategy?,
+    initialCarriage: String? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalRailColors.current
@@ -137,11 +141,16 @@ fun WagonSeatMapView(
         selectedStrategy?.carriagesUsed?.map { it.toString() }.orEmpty()
     }
 
-    var selectedCarriage by remember(orderedCarriages, strategyCarriages) {
-        mutableStateOf(strategyCarriages.firstOrNull { it in resolvedLayouts } ?: orderedCarriages.firstOrNull())
+    var selectedCarriage by remember(orderedCarriages, strategyCarriages, initialCarriage) {
+        mutableStateOf(
+            initialCarriage?.takeIf { it in resolvedLayouts }
+                ?: strategyCarriages.firstOrNull { it in resolvedLayouts }
+                ?: orderedCarriages.firstOrNull()
+        )
     }
     var selectedSegIdx by remember(segments.size) { mutableStateOf<Int?>(null) } // null = Cała trasa
     var inspectedSeatUid by remember(selectedCarriage) { mutableStateOf<String?>(null) }
+    var fitToWidth by remember { mutableStateOf(false) }
 
     if (orderedCarriages.isEmpty() || selectedCarriage == null) {
         Box(
@@ -197,6 +206,13 @@ fun WagonSeatMapView(
                 val lay = resolvedLayouts[cKey] ?: return@forEach
                 val isOpen = lay.layoutType == "open"
                 val freeCnt = lay.seats.count { seatState("${cKey}_${it.seatNo}") == "full" }
+                val hasEmptyComp = !isOpen && lay.seats
+                    .filter { it.compartment != null }
+                    .groupBy { it.compartment }
+                    .values
+                    .any { group ->
+                        group.size >= 2 && group.all { seatState("${cKey}_${it.seatNo}") == "full" }
+                    }
                 val isActive = cKey == selectedCarriage
                 val inStrat = cKey in strategyCarriages
                 Surface(
@@ -230,6 +246,14 @@ fun WagonSeatMapView(
                                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
                                 color = if (isActive) colors.accent else colors.textPrimary
                             )
+                            if (hasEmptyComp) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.seatEmerald)
+                                )
+                            }
                         }
                         Text(
                             text = if (isOpen) "Bezprzedziałowy" else "Przedziałowy",
@@ -276,7 +300,7 @@ fun WagonSeatMapView(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             WagonLegendDot(colors.accent, "Wybrane")
-            WagonLegendDot(colors.seatEmerald, "Wolne / pusto obok")
+            WagonLegendDot(colors.seatEmerald, "Wolne / pusty przedział")
             WagonLegendDot(colors.corridorAmber, "Częściowo / Specjalne")
             WagonLegendDot(colors.textSecondary.copy(alpha = 0.4f), "Zajęte")
         }
@@ -288,8 +312,8 @@ fun WagonSeatMapView(
         val isOpen = layout.layoutType == "open"
 
         if (seats.isNotEmpty()) {
-            val seatW = 40f
-            val seatH = 34f
+            val baseSeatW = 40f
+            val baseSeatH = 34f
             val minX = seats.minOf { it.x }
             val maxX = seats.maxOf { it.x }
             val minY = seats.minOf { it.y }
@@ -313,18 +337,18 @@ fun WagonSeatMapView(
 
             var extraMiddleAisle = 0f
             val middleSplitY = if (isOpen && layout.corridor.y1 != null && layout.corridor.y2 != null && layout.corridor.y2 > layout.corridor.y1) {
-                val scaledGap = ((layout.corridor.y2 - layout.corridor.y1) * scale - seatH).toFloat()
+                val scaledGap = ((layout.corridor.y2 - layout.corridor.y1) * scale - baseSeatH).toFloat()
                 if (scaledGap < 36f) extraMiddleAisle = 36f - scaledGap
                 (layout.corridor.y1 + layout.corridor.y2) / 2.0
             } else null
 
             val padLeft = 24f
             val padRight = 24f
-            val padTop = if (corridorTop) 48f else if (!isOpen) 40f else 26f
-            val padBottom = if (corridorBottom) 48f else 26f
+            val padTop = if (corridorTop) 50f else if (!isOpen) 40f else 28f
+            val padBottom = if (corridorBottom) 50f else 28f
 
             data class MappedSeat(val seat: WagonSeatLayout, val px: Float, val py: Float)
-            val mapped = seats.map { s ->
+            val baseMapped = seats.map { s ->
                 val yBoost = if (middleSplitY != null && s.y > middleSplitY) extraMiddleAisle else 0f
                 MappedSeat(
                     seat = s,
@@ -333,13 +357,33 @@ fun WagonSeatMapView(
                 )
             }
 
-            val hullW = max(240f, padLeft + ((maxX - minX) * scale).toFloat() + seatW + padRight)
-            val hullH = max(185f, padTop + ((maxY - minY) * scale).toFloat() + extraMiddleAisle + seatH + padBottom)
+            val baseHullW = max(240f, padLeft + ((maxX - minX) * scale).toFloat() + baseSeatW + padRight)
+            val baseHullH = max(190f, padTop + ((maxY - minY) * scale).toFloat() + extraMiddleAisle + baseSeatH + padBottom)
 
-            val compStats = remember(mapped, selectedSegIdx, availByUid) {
+            // Detect horizontal vestibule/entrance gaps >= 95.dp in unscaled coordinates
+            val vestibuleRanges = remember(baseMapped) {
+                val xs = baseMapped.map { it.px }.sorted()
+                val cols = ArrayList<Float>()
+                for (x in xs) {
+                    if (cols.isEmpty() || x - cols.last() > baseSeatW * 0.65f) {
+                        cols.add(x)
+                    }
+                }
+                val gaps = ArrayList<Pair<Float, Float>>()
+                for (i in 0 until (cols.size - 1)) {
+                    val gapStart = cols[i] + baseSeatW
+                    val gapEnd = cols[i + 1]
+                    if (gapEnd - gapStart >= 95f) {
+                        gaps.add((gapStart + 8f) to (gapEnd - 8f))
+                    }
+                }
+                gaps
+            }
+
+            val compStats = remember(baseMapped, selectedSegIdx, availByUid) {
                 val stats = HashMap<Int, Pair<Int, Int>>() // comp -> (free, total)
                 if (!isOpen) {
-                    mapped.groupBy { it.seat.compartment }.forEach { (comp, group) ->
+                    baseMapped.groupBy { it.seat.compartment }.forEach { (comp, group) ->
                         if (comp != null && group.size >= 2) {
                             val free = group.count { seatState("${activeKey}_${it.seat.seatNo}") == "full" }
                             stats[comp] = free to group.size
@@ -349,201 +393,412 @@ fun WagonSeatMapView(
                 stats
             }
 
+            // Zoom toggle + scroll hint row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (fitToWidth) {
+                        "Widok dopasowany do szerokości"
+                    } else {
+                        "Przesuń schemat w bok, aby obejrzeć cały wagon"
+                    },
+                    fontSize = 11.sp,
+                    color = colors.textSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    onClick = { fitToWidth = !fitToWidth },
+                    color = if (fitToWidth) colors.brandNavy else colors.cardTonal,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, if (fitToWidth) colors.brandNavy else colors.hairline)
+                ) {
+                    Text(
+                        text = if (fitToWidth) "Skala 1:1" else "Dopasuj",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (fitToWidth) Color.White else colors.textPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
             Surface(
                 color = colors.canvas,
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, colors.hairline),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Box(
-                    modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(12.dp)
-                ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val availHullW = max(180f, maxWidth.value - 24f)
+                    val zoom = if (fitToWidth && baseHullW > availHullW) {
+                        (availHullW / baseHullW).coerceIn(0.32f, 1f)
+                    } else {
+                        1f
+                    }
+                    val seatW = baseSeatW * zoom
+                    val seatH = baseSeatH * zoom
+                    val hullW = baseHullW * zoom
+                    val hullH = baseHullH * zoom
+                    val mapped = remember(baseMapped, zoom) {
+                        if (zoom == 1f) baseMapped
+                        else baseMapped.map { it.copy(px = it.px * zoom, py = it.py * zoom) }
+                    }
+
+                    val wagonHScroll = key(activeKey) { rememberScrollState() }
+                    val density = LocalDensity.current
+                    val viewportPx = with(density) { maxWidth.toPx() }
+                    var lastAutoScrollKey by remember { mutableStateOf<String?>(null) }
+                    val autoScrollKey = "$activeKey|${selectedStrategy?.rank}|$fitToWidth"
+
+                    LaunchedEffect(autoScrollKey, wagonHScroll.maxValue) {
+                        if (!fitToWidth && wagonHScroll.maxValue > 0 && lastAutoScrollKey != autoScrollKey) {
+                            val targetSeat = mapped.firstOrNull { ms ->
+                                val uid = "${activeKey}_${ms.seat.seatNo}"
+                                val segs = selectedSeatSegs[uid]
+                                segs != null && (selectedSegIdx == null || selectedSegIdx in segs)
+                            }
+                            if (targetSeat != null) {
+                                val centerPx = with(density) { (targetSeat.px + seatW / 2f + 12f).dp.toPx() }
+                                val targetOffset = (centerPx - viewportPx / 2f)
+                                    .roundToInt()
+                                    .coerceIn(0, wagonHScroll.maxValue)
+                                wagonHScroll.animateScrollTo(targetOffset)
+                            }
+                            lastAutoScrollKey = autoScrollKey
+                        }
+                    }
+
                     Box(
                         modifier = Modifier
-                            .width(hullW.dp)
-                            .height(hullH.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(colors.card)
-                            .border(1.5.dp, colors.hairline, RoundedCornerShape(22.dp))
+                            .then(
+                                if (fitToWidth) Modifier.fillMaxWidth()
+                                else Modifier.horizontalScroll(wagonHScroll)
+                            )
+                            .padding(12.dp),
+                        contentAlignment = if (fitToWidth) Alignment.Center else Alignment.CenterStart
                     ) {
-                        // Outer window label
-                        if (isOpen) {
-                            Text(
-                                text = "OKNA",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textSecondary,
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp)
-                            )
-                            Text(
-                                text = "OKNA",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textSecondary,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
-                            )
-                        } else if (corridorBottom) {
-                            Text(
-                                text = "OKNA",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textSecondary,
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp)
-                            )
-                        } else {
-                            Text(
-                                text = "OKNA",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textSecondary,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
-                            )
-                        }
+                        Box(
+                            modifier = Modifier
+                                .width(hullW.dp)
+                                .height(hullH.dp)
+                                .clip(RoundedCornerShape((22f * zoom).coerceAtLeast(10f).dp))
+                                .background(colors.card)
+                                .border(
+                                    1.5.dp,
+                                    colors.hairline,
+                                    RoundedCornerShape((22f * zoom).coerceAtLeast(10f).dp)
+                                )
+                        ) {
+                            // Outer window strips + labels
+                            val winBarColor = colors.brandNavy.copy(alpha = 0.22f)
+                            val winStripHorizPad = (20f * zoom).dp
+                            if (isOpen) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .padding(top = 2.dp, start = winStripHorizPad, end = winStripHorizPad)
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(winBarColor)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 2.dp, start = winStripHorizPad, end = winStripHorizPad)
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(winBarColor)
+                                )
+                                if (zoom >= 0.65f) {
+                                    Text(
+                                        text = "OKNA",
+                                        fontSize = (9f * zoom).coerceAtLeast(7f).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textSecondary,
+                                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
+                                    )
+                                    Text(
+                                        text = "OKNA",
+                                        fontSize = (9f * zoom).coerceAtLeast(7f).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textSecondary,
+                                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
+                                    )
+                                }
+                            } else if (corridorBottom) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .padding(top = 2.dp, start = winStripHorizPad, end = winStripHorizPad)
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(winBarColor)
+                                )
+                                if (zoom >= 0.65f) {
+                                    Text(
+                                        text = "OKNA",
+                                        fontSize = (9f * zoom).coerceAtLeast(7f).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textSecondary,
+                                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
+                                    )
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 2.dp, start = winStripHorizPad, end = winStripHorizPad)
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(winBarColor)
+                                )
+                                if (zoom >= 0.65f) {
+                                    Text(
+                                        text = "OKNA",
+                                        fontSize = (9f * zoom).coerceAtLeast(7f).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textSecondary,
+                                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
+                                    )
+                                }
+                            }
 
-                        // Corridor band
-                        if (isOpen && layout.corridor.y1 != null && layout.corridor.y2 != null) {
-                            val cy1 = padTop + ((layout.corridor.y1 - minY) * scale).toFloat() + seatH + 3f
-                            val cy2 = padTop + ((layout.corridor.y2 - minY) * scale).toFloat() + extraMiddleAisle - 3f
-                            val ch = max(18f, cy2 - cy1)
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = 14.dp, y = cy1.dp)
-                                    .width((hullW - 28f).dp)
-                                    .height(ch.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(colors.cardTonal),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("KORYTARZ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
+                            // Corridor band
+                            if (isOpen && layout.corridor.y1 != null && layout.corridor.y2 != null) {
+                                val cy1 = (padTop + ((layout.corridor.y1 - minY) * scale).toFloat() + baseSeatH + 3f) * zoom
+                                val cy2 = (padTop + ((layout.corridor.y2 - minY) * scale).toFloat() + extraMiddleAisle - 3f) * zoom
+                                val ch = max(14f * zoom, cy2 - cy1)
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = (14f * zoom).dp, y = cy1.dp)
+                                        .width((hullW - 28f * zoom).dp)
+                                        .height(ch.dp)
+                                        .clip(RoundedCornerShape((8f * zoom).dp))
+                                        .background(colors.cardTonal),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (zoom >= 0.6f) {
+                                        Text(
+                                            "KORYTARZ",
+                                            fontSize = (9f * zoom).coerceAtLeast(7f).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
+                            } else if (corridorBottom) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = (10f * zoom).dp, start = (14f * zoom).dp, end = (14f * zoom).dp)
+                                        .fillMaxWidth()
+                                        .height((22f * zoom).coerceAtLeast(12f).dp)
+                                        .clip(RoundedCornerShape((8f * zoom).dp))
+                                        .background(colors.cardTonal),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (zoom >= 0.6f) {
+                                        Text(
+                                            "KORYTARZ",
+                                            fontSize = (9f * zoom).coerceAtLeast(7f).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .padding(top = (10f * zoom).dp, start = (14f * zoom).dp, end = (14f * zoom).dp)
+                                        .fillMaxWidth()
+                                        .height((22f * zoom).coerceAtLeast(12f).dp)
+                                        .clip(RoundedCornerShape((8f * zoom).dp))
+                                        .background(colors.cardTonal),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (zoom >= 0.6f) {
+                                        Text(
+                                            "KORYTARZ",
+                                            fontSize = (9f * zoom).coerceAtLeast(7f).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
                             }
-                        } else if (corridorBottom) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 10.dp, start = 14.dp, end = 14.dp)
-                                    .fillMaxWidth()
-                                    .height(22.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(colors.cardTonal),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("KORYTARZ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .padding(top = 10.dp, start = 14.dp, end = 14.dp)
-                                    .fillMaxWidth()
-                                    .height(22.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(colors.cardTonal),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("KORYTARZ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
-                            }
-                        }
 
-                        // Compartment boxes (for compartment cars)
-                        if (!isOpen) {
-                            mapped.groupBy { it.seat.compartment }.forEach { (comp, group) ->
-                                if (comp != null && group.size >= 2) {
-                                    val gx1 = group.minOf { it.px } - 6f
-                                    val gy1 = group.minOf { it.py } - 18f
-                                    val gx2 = group.maxOf { it.px } + seatW + 6f
-                                    val gy2 = group.maxOf { it.py } + seatH + 6f
-                                    val (freeCnt, totCnt) = compStats[comp] ?: (0 to group.size)
-                                    val isEmpty = freeCnt == totCnt
-                                    Box(
-                                        modifier = Modifier
-                                            .offset(x = gx1.dp, y = gy1.dp)
-                                            .width((gx2 - gx1).dp)
-                                            .height((gy2 - gy1).dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(if (isEmpty) colors.seatEmerald.copy(alpha = 0.08f) else colors.cardTonal.copy(alpha = 0.35f))
-                                            .border(
-                                                width = if (isEmpty) 1.5.dp else 1.dp,
-                                                color = if (isEmpty) colors.seatEmerald else colors.hairline,
-                                                shape = RoundedCornerShape(10.dp)
-                                            )
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                            // Vestibule / Entrance bands for gaps >= 95.dp
+                            vestibuleRanges.forEach { (gxStart, gxEnd) ->
+                                val vx = gxStart * zoom
+                                val vw = max(18f * zoom, (gxEnd - gxStart) * zoom)
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = vx.dp, y = (16f * zoom).dp)
+                                        .width(vw.dp)
+                                        .height((hullH - 32f * zoom).coerceAtLeast(40f).dp)
+                                        .clip(RoundedCornerShape((8f * zoom).dp))
+                                        .background(colors.cardTonal.copy(alpha = 0.55f))
+                                        .border(1.dp, colors.hairline.copy(alpha = 0.7f), RoundedCornerShape((8f * zoom).dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (zoom >= 0.65f) {
+                                        Text(
+                                            text = "Wejście",
+                                            fontSize = (9f * zoom).coerceAtLeast(7f).sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Compartment boxes (for compartment cars)
+                            if (!isOpen) {
+                                mapped.groupBy { it.seat.compartment }.forEach { (comp, group) ->
+                                    if (comp != null && group.size >= 2) {
+                                        val gx1 = group.minOf { it.px } - 6f * zoom
+                                        val gy1 = group.minOf { it.py } - 18f * zoom
+                                        val gx2 = group.maxOf { it.px } + seatW + 6f * zoom
+                                        val gy2 = group.maxOf { it.py } + seatH + 6f * zoom
+                                        val (freeCnt, totCnt) = compStats[comp] ?: (0 to group.size)
+                                        val isEmpty = freeCnt == totCnt
+                                        Box(
+                                            modifier = Modifier
+                                                .offset(x = gx1.dp, y = gy1.dp)
+                                                .width((gx2 - gx1).dp)
+                                                .height((gy2 - gy1).dp)
+                                                .clip(RoundedCornerShape((10f * zoom).dp))
+                                                .background(
+                                                    if (isEmpty) colors.seatEmerald.copy(alpha = 0.08f)
+                                                    else colors.cardTonal.copy(alpha = 0.35f)
+                                                )
+                                                .border(
+                                                    width = if (isEmpty) 1.5.dp else 1.dp,
+                                                    color = if (isEmpty) colors.seatEmerald else colors.hairline,
+                                                    shape = RoundedCornerShape((10f * zoom).dp)
+                                                )
                                         ) {
-                                            Text("P.$comp", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (isEmpty) colors.seatEmerald else colors.textSecondary)
-                                            Text(if (isEmpty) "Pusty" else "$freeCnt/$totCnt", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (isEmpty) colors.seatEmerald else colors.textSecondary)
+                                            if (zoom >= 0.55f) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = (6f * zoom).dp, vertical = 2.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        "P.$comp",
+                                                        fontSize = (9f * zoom).coerceAtLeast(7f).sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isEmpty) colors.seatEmerald else colors.textSecondary
+                                                    )
+                                                    Text(
+                                                        if (isEmpty) "Pusty" else "$freeCnt/$totCnt",
+                                                        fontSize = (9f * zoom).coerceAtLeast(7f).sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isEmpty) colors.seatEmerald else colors.textSecondary
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        // Seats
-                        mapped.forEach { ms ->
-                            val uid = "${activeKey}_${ms.seat.seatNo}"
-                            val state = seatState(uid)
-                            val selSet = selectedSeatSegs[uid]
-                            val isSelected = selSet != null && (selectedSegIdx == null || selectedSegIdx in selSet)
-                            val isSpecial = ms.seat.tags.any { GrmParser.isRestrictedTag(it) }
-                            val isSolo = state == "full" && neighborsAllFree(activeKey, ms.seat)
-                            val isInspected = inspectedSeatUid == uid
+                            // Seats
+                            mapped.forEach { ms ->
+                                val uid = "${activeKey}_${ms.seat.seatNo}"
+                                val state = seatState(uid)
+                                val selSet = selectedSeatSegs[uid]
+                                val isSelected = selSet != null && (selectedSegIdx == null || selectedSegIdx in selSet)
+                                val isSpecial = ms.seat.tags.any { GrmParser.isRestrictedTag(it) }
+                                val hasTable = GrmParser.TAG_TABLE in ms.seat.tags
+                                val isSolo = state == "full" && neighborsAllFree(activeKey, ms.seat)
+                                val isInspected = inspectedSeatUid == uid
 
-                            val bgColor = when {
-                                isSelected -> colors.accent
-                                state == "full" && isSpecial -> colors.corridorAmber.copy(alpha = 0.2f)
-                                state == "full" -> colors.seatEmerald.copy(alpha = 0.18f)
-                                state == "partial" -> colors.corridorAmber.copy(alpha = 0.16f)
-                                else -> colors.cardTonal
-                            }
-                            val borderColor = when {
-                                isInspected -> colors.textPrimary
-                                isSelected -> colors.accent
-                                state == "full" && isSpecial -> colors.corridorAmber
-                                state == "full" -> colors.seatEmerald
-                                state == "partial" -> colors.corridorAmber
-                                else -> colors.hairline
-                            }
-                            val textColor = when {
-                                isSelected -> Color.White
-                                state == "full" && isSpecial -> colors.corridorAmber
-                                state == "full" -> colors.seatEmerald
-                                state == "partial" -> colors.corridorAmber
-                                else -> colors.textSecondary
-                            }
-                            val alphaVal = if (state == "occupied" && !isSelected && !isInspected) 0.42f else 1f
+                                val bgColor = when {
+                                    isSelected -> colors.accent
+                                    state == "full" && isSpecial -> colors.corridorAmber.copy(alpha = 0.2f)
+                                    state == "full" -> colors.seatEmerald.copy(alpha = 0.18f)
+                                    state == "partial" -> colors.corridorAmber.copy(alpha = 0.16f)
+                                    else -> colors.cardTonal
+                                }
+                                val borderColor = when {
+                                    isInspected -> colors.textPrimary
+                                    isSelected -> colors.accent
+                                    state == "full" && isSpecial -> colors.corridorAmber
+                                    state == "full" -> colors.seatEmerald
+                                    state == "partial" -> colors.corridorAmber
+                                    else -> colors.hairline
+                                }
+                                val textColor = when {
+                                    isSelected -> Color.White
+                                    state == "full" && isSpecial -> colors.corridorAmber
+                                    state == "full" -> colors.seatEmerald
+                                    state == "partial" -> colors.corridorAmber
+                                    else -> colors.textSecondary
+                                }
+                                val alphaVal = if (state == "occupied" && !isSelected && !isInspected) 0.42f else 1f
+                                val cornerDp = (8f * zoom).coerceAtLeast(4f).dp
 
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = ms.px.dp, y = ms.py.dp)
-                                    .width(seatW.dp)
-                                    .height(seatH.dp)
-                                    .alpha(alphaVal)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(bgColor)
-                                    .border(if (isInspected || isSelected) 2.dp else 1.dp, borderColor, RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        inspectedSeatUid = if (inspectedSeatUid == uid) null else uid
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = ms.seat.seatNo,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textColor
-                                )
-                                if (isSolo && !isSelected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(3.dp)
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(colors.seatEmerald)
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = ms.px.dp, y = ms.py.dp)
+                                        .width(seatW.dp)
+                                        .height(seatH.dp)
+                                        .alpha(alphaVal)
+                                        .clip(RoundedCornerShape(cornerDp))
+                                        .background(bgColor)
+                                        .border(if (isInspected || isSelected) 2.dp else 1.dp, borderColor, RoundedCornerShape(cornerDp))
+                                        .clickable {
+                                            inspectedSeatUid = if (inspectedSeatUid == uid) null else uid
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = ms.seat.seatNo,
+                                        fontSize = (11f * zoom).coerceAtLeast(7.5f).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textColor
                                     )
+                                    if (isSolo && !isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding((3f * zoom).coerceAtLeast(1.5f).dp)
+                                                .size((6f * zoom).coerceAtLeast(3.5f).dp)
+                                                .clip(CircleShape)
+                                                .background(colors.seatEmerald)
+                                        )
+                                    }
+                                    if (isSpecial) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding((3f * zoom).coerceAtLeast(1.5f).dp)
+                                                .size((5f * zoom).coerceAtLeast(3f).dp)
+                                                .clip(RoundedCornerShape(1.5.dp))
+                                                .background(if (isSelected) Color.White else colors.corridorAmber)
+                                        )
+                                    }
+                                    if (hasTable && zoom >= 0.6f) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .padding(bottom = 2.dp)
+                                                .width((14f * zoom).dp)
+                                                .height(2.5.dp)
+                                                .clip(RoundedCornerShape(1.dp))
+                                                .background(if (isSelected) Color.White.copy(alpha = 0.85f) else colors.brandNavy.copy(alpha = 0.65f))
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -563,12 +818,24 @@ fun WagonSeatMapView(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (inspectedEntry == null) {
-                    Text(
-                        text = "Kliknij dowolny fotel na schemacie, aby sprawdzić status miejsca obok, obłożenie przedziału i dostępność odcinek po odcinku.",
-                        fontSize = 12.sp,
-                        color = colors.textSecondary,
-                        modifier = Modifier.padding(12.dp)
-                    )
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Kliknij dowolny fotel na schemacie, aby sprawdzić tagi miejsca (okno, korytarz, stolik), status miejsca obok i obłożenie przedziału.",
+                            fontSize = 12.sp,
+                            color = colors.textSecondary
+                        )
+                        if (layout.source == "synthesized") {
+                            Text(
+                                text = "Układ poglądowy (brak pełnego schematu e-IC) — miejsca zajęte mogą nie być widoczne.",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.corridorAmber
+                            )
+                        }
+                    }
                 } else {
                     val uid = "${activeKey}_${inspectedEntry.seatNo}"
                     val arr = availByUid[uid]
@@ -616,11 +883,44 @@ fun WagonSeatMapView(
                                 )
                             }
                         }
+                        if (inspectedEntry.tags.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                inspectedEntry.tags.distinct().forEach { tag ->
+                                    val restricted = GrmParser.isRestrictedTag(tag)
+                                    Surface(
+                                        color = if (restricted) colors.corridorAmberContainer else colors.card,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (restricted) colors.corridorAmber.copy(alpha = 0.5f) else colors.hairline
+                                        )
+                                    ) {
+                                        Text(
+                                            text = GrmParser.formatSeatTagPl(tag),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (restricted) colors.corridorAmber else colors.textPrimary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Text(
                             text = nbrText,
                             fontSize = 12.sp,
                             color = if (freeNbrSegs == segments.size && nbrs.isNotEmpty()) colors.seatEmerald else colors.textSecondary
                         )
+                        if (layout.source == "synthesized") {
+                            Text(
+                                text = "Układ poglądowy (brak pełnego schematu e-IC) — miejsca zajęte mogą nie być widoczne.",
+                                fontSize = 11.sp,
+                                color = colors.corridorAmber
+                            )
+                        }
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)

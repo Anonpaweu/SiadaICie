@@ -5,18 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="google-site-verification" content="vimjqFCOdLy2mAlX7SfXWdhsaqG98T1G3XeJiL_IiAA" />
   <meta name="google-site-verification" content="-V-KKX1i-HTUMc6Nf0Pb0AajljKzUTE3MSaf889DSyk" />
-  <title>SiadaICie: Wolne miejsca siedzące w przepełnionych pociągach PKP Intercity</title>
-  <meta name="description" content="Darmowa aplikacja na Androida, Windows i macOS. Skanuje wagony PKP Intercity odcinek po odcinku, układa bilety cząstkowe na siedząco i pokazuje mapę niezarezerwowanych foteli." />
+  <title>SiadaICie — Wolne miejsca w pociągach PKP Intercity</title>
+  <meta name="description" content="Znajdź wolne miejsca w pociągach PKP Intercity odcinek po odcinku. Darmowa aplikacja na Androida, Windows i macOS dla biletów bez gwarancji miejsca." />
+  <meta name="author" content="Anonpaweu" />
   <link rel="canonical" href="https://siadaicie.pl/" />
   <link rel="icon" type="image/jpeg" href="logo.jpg" />
 
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="pl_PL" />
-  <meta property="og:title" content="SiadaICie: Usiądź w przepełnionym pociągu PKP Intercity" />
-  <meta property="og:description" content="Koniec z koczowaniem na korytarzu przy toalecie. Sprawdź wolne fotele odcinek po odcinku lub w trakcie jazdy z biletem bez gwarancji miejsca." />
+  <meta property="og:site_name" content="SiadaICie" />
+  <meta property="og:title" content="SiadaICie — Wolne miejsca w pociągach PKP Intercity" />
+  <meta property="og:description" content="Znajdź wolne miejsca w pociągach PKP Intercity odcinek po odcinku. Darmowa aplikacja na Androida, Windows i macOS dla biletów bez gwarancji miejsca." />
   <meta property="og:url" content="https://siadaicie.pl/" />
   <meta property="og:image" content="https://siadaicie.pl/logo.jpg" />
   <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="SiadaICie — Wolne miejsca w pociągach PKP Intercity" />
+  <meta name="twitter:description" content="Znajdź wolne miejsca w pociągach PKP Intercity odcinek po odcinku. Darmowa aplikacja na Androida, Windows i macOS dla biletów bez gwarancji miejsca." />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -27,10 +31,23 @@
     "@context": "https://schema.org",
     "@graph": [
       {
+        "@type": "WebSite",
+        "name": "SiadaICie",
+        "url": "https://siadaicie.pl/",
+        "inLanguage": "pl-PL"
+      },
+      {
         "@type": "SoftwareApplication",
         "name": "SiadaICie",
+        "softwareVersion": "1.0.5",
         "operatingSystem": "Android 10+, Windows, Linux, macOS",
         "applicationCategory": "TravelApplication",
+        "author": {
+          "@type": "Person",
+          "name": "Anonpaweu",
+          "url": "https://github.com/Anonpaweu"
+        },
+        "license": "https://opensource.org/licenses/MIT",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -346,6 +363,102 @@
       margin-top: 14px;
       font-size: var(--text-sm);
       color: var(--muted);
+    }
+
+    .whats-new {
+      max-width: 640px;
+      margin: 18px auto 0;
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      transition: border-color 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .whats-new:hover,
+    .whats-new[open] {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+    }
+
+    .whats-new summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      cursor: pointer;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--text);
+      user-select: none;
+    }
+
+    .whats-new summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .whats-new-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .whats-new-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .whats-new-chevron {
+      color: var(--muted);
+      flex-shrink: 0;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .whats-new[open] .whats-new-chevron {
+      transform: rotate(180deg);
+      color: var(--accent);
+    }
+
+    .whats-new-body {
+      padding: 0 16px 15px;
+      border-top: 1px solid var(--line);
+      text-align: left;
+    }
+
+    .whats-new-list {
+      list-style: disc;
+      padding-left: 18px;
+      margin: 12px 0 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      text-align: left;
+      font-size: var(--text-sm);
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .whats-new-list strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .whats-new-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .whats-new-link:hover {
+      text-decoration: underline;
     }
 
     .btn-primary {
@@ -1063,6 +1176,32 @@
       color: var(--accent);
     }
 
+    .footer-routes {
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+    }
+
+    .footer-routes-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .footer-routes-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      font-size: 0.84rem;
+    }
+
+    .footer-routes-list a:hover {
+      color: var(--accent);
+    }
+
     /* Reveal Motion */
     .reveal {
       opacity: 0;
@@ -1241,6 +1380,30 @@
           </div>
         </div>
         <p class="hero-platforms">Android 10+ (APK) &middot; Windows 10/11 (ZIP) &middot; macOS Apple Silicon (ZIP)</p>
+
+        <details class="whats-new">
+          <summary>
+            <span class="whats-new-title">
+              <span class="whats-new-dot" aria-hidden="true"></span>
+              <span>Co nowego w wersji 1.0.5?</span>
+            </span>
+            <svg class="whats-new-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
+            </svg>
+          </summary>
+          <div class="whats-new-body">
+            <ul class="whats-new-list">
+              <li><strong>Naprawiony odczyt schematów PKP e-IC:</strong> aplikacja obsługuje nowy system mapek wagonów Intercity (koniec z fałszywym „Brak wolnych miejsc” w pustych pociągach).</li>
+              <li><strong>Mądrzejsze przesiadki w pociągu:</strong> zamiast przerzucać do innego wagonu, apka wybiera wolny fotel tuż obok poprzedniego w tym samym wagonie.</li>
+              <li><strong>Prostszy ekran wyników i lepszy podgląd wagonu:</strong> mniej drobnego tekstu, widoczne wszystkie tryby bez ukrytego przewijania, okna, wejścia, stoliki i auto-przewijanie do wybranego miejsca.</li>
+              <li><strong>Zmiana liczby osób po skanie i mądrzejszy zegar:</strong> możesz przełączyć się na 2–8 osób bez ponownego skanowania, a godzina odjazdu sama ustawia się na teraz (lub 00:00 dla przyszłych dni).</li>
+            </ul>
+            <a href="https://github.com/Anonpaweu/SiadaICie/releases" target="_blank" rel="noopener noreferrer" class="whats-new-link">
+              <span>Pełna historia zmian na GitHubie</span>
+              <span aria-hidden="true">&rarr;</span>
+            </a>
+          </div>
+        </details>
       </div>
 
       <div class="stage">
@@ -1494,7 +1657,7 @@
         <article class="faq-item">
           <h3>Co zrobić, gdy tryb szybki znalazł miejsce, ale chcę zobaczyć całą siatkę wagonów?</h3>
           <p class="faq-answer">
-            Na ekranie wyników w aplikacji SiadaICie na Androida znajduje się przycisk „Wymuś pełne skanowanie (wszystkie odcinki)”. Po jego kliknięciu skaner sprawdzi każdy przystanek po kolei i wypełni pełną siatkę wolnych foteli.
+            Na ekranie wyników w aplikacji SiadaICie na Androida znajduje się przycisk „Uruchom pełny skan (wszystkie odcinki)”. Po jego kliknięciu skaner sprawdzi każdy przystanek po kolei i wypełni pełną siatkę wolnych foteli.
           </p>
         </article>
       </div>
@@ -1523,9 +1686,30 @@
         <strong>Zastrzeżenie prawne:</strong> SiadaICie to niezależny, hobbystyczny projekt open-source (licencja MIT). Aplikacja działa wyłącznie w trybie odczytu, nie sprzedaje biletów i nie jest powiązana z PKP Intercity S.A. Wszelkie znaki towarowe oraz fragmenty interfejsu aplikacji PKP Intercity widoczne na nagraniu demonstracyjnym należą do PKP Intercity S.A. i zostały użyte wyłącznie w celach informacyjnych i poglądowych.
       </p>
       <div class="footer-links">
+        <span>Autor: Anonpaweu &middot; Licencja MIT</span>
         <a href="https://github.com/Anonpaweu/SiadaICie" target="_blank" rel="noopener noreferrer">Kod źródłowy</a>
         <a href="https://github.com/Anonpaweu/SiadaICie/releases" target="_blank" rel="noopener noreferrer">Wydania (APK / ZIP)</a>
         <a href="https://buycoffee.to/anonpaweu" target="_blank" rel="noopener noreferrer">Wsparcie</a>
+      </div>
+    </div>
+    <div class="container footer-routes">
+      <div class="footer-routes-title">Popularne trasy PKP Intercity (miejsca w pociągu IC / TLK / Pendolino)</div>
+      <div class="footer-routes-list">
+        <a href="trasy/warszawa-krakow.html">Warszawa – Kraków</a>
+        <a href="trasy/wroclaw-krakow.html">Wrocław – Kraków</a>
+        <a href="trasy/warszawa-gdansk.html">Warszawa – Gdańsk</a>
+        <a href="trasy/warszawa-poznan.html">Warszawa – Poznań</a>
+        <a href="trasy/wroclaw-warszawa.html">Wrocław – Warszawa</a>
+        <a href="trasy/krakow-poznan.html">Kraków – Poznań</a>
+        <a href="trasy/wroclaw-poznan.html">Wrocław – Poznań</a>
+        <a href="trasy/gdynia-warszawa.html">Gdynia – Warszawa</a>
+        <a href="trasy/warszawa-katowice.html">Warszawa – Katowice</a>
+        <a href="trasy/krakow-gdansk.html">Kraków – Gdańsk</a>
+        <a href="trasy/szczecin-warszawa.html">Szczecin – Warszawa</a>
+        <a href="trasy/poznan-gdansk.html">Poznań – Gdańsk</a>
+        <a href="trasy/lublin-warszawa.html">Lublin – Warszawa</a>
+        <a href="trasy/lodz-warszawa.html">Łódź – Warszawa</a>
+        <a href="trasy/opole-warszawa.html">Opole – Warszawa</a>
       </div>
     </div>
   </footer>

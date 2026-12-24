@@ -185,10 +185,20 @@ class ScanForegroundService : Service() {
         fun loadFromHistory(
             item: ScanHistoryItem,
             profile: OptimizationProfile,
-            seatFilters: SeatFilterPrefs = currentSeatFilters
+            seatFilters: SeatFilterPrefs = currentSeatFilters,
+            passengerCount: Int = currentPassengerCount,
+            groupMode: GroupMode = currentGroupMode
         ) {
             currentSeatFilters = seatFilters
-            val strategies = computeStrategiesForMap(item.availabilityMap, profile, seatFilters)
+            currentPassengerCount = passengerCount.coerceIn(1, 8)
+            currentGroupMode = groupMode
+            val strategies = computeStrategiesForMap(
+                item.availabilityMap,
+                profile,
+                seatFilters,
+                currentPassengerCount,
+                currentGroupMode
+            )
             _state.value = ScanProgressState(
                 isRunning = false,
                 progress = 100,
@@ -284,6 +294,7 @@ class ScanForegroundService : Service() {
                 defaultTravelDate = map.travelDate,
                 segmentStandingStatuses = map.segments.map { it.standingStatus },
                 wagonLayouts = map.wagonLayouts,
+                carriageOrder = map.carriageOrder,
                 passengerCount = passengerCount,
                 groupMode = groupMode
             )
@@ -504,7 +515,9 @@ class ScanForegroundService : Service() {
                     trainNumber = trainNumber,
                     ticketClass = ticketClass,
                     map = map,
-                    strategies = strategies
+                    strategies = strategies,
+                    passengerCount = currentPassengerCount,
+                    groupMode = currentGroupMode.name
                 )
 
                 _state.value = _state.value.copy(

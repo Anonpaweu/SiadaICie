@@ -123,6 +123,8 @@ fun ResultScreen(
     var showLogs by remember { mutableStateOf(false) }
     var showResultFilters by remember { mutableStateOf(false) }
     var showSeatGrid by remember { mutableStateOf(false) }
+    var seatGridInitialTab by remember { mutableStateOf("gantt") }
+    var seatGridInitialCarriage by remember { mutableStateOf<String?>(null) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(scan.loadedFromHistoryAtMs) {
@@ -694,6 +696,62 @@ fun ResultScreen(
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     HorizontalDivider(color = colors.hairline)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Liczba osób",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.textPrimary
+                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                onClick = { onPassengerCountChange((ui.passengerCount - 1).coerceAtLeast(1)) },
+                                                enabled = ui.passengerCount > 1,
+                                                color = colors.cardTonal,
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = BorderStroke(1.dp, colors.hairline),
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        "-",
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (ui.passengerCount > 1) colors.textPrimary else colors.textSecondary
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = "${ui.passengerCount} os.",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.textPrimary
+                                            )
+                                            Surface(
+                                                onClick = { onPassengerCountChange((ui.passengerCount + 1).coerceAtMost(8)) },
+                                                enabled = ui.passengerCount < 8,
+                                                color = colors.cardTonal,
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = BorderStroke(1.dp, colors.hairline),
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        "+",
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (ui.passengerCount < 8) colors.textPrimary else colors.textSecondary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    HorizontalDivider(color = colors.hairline)
                                     SeatFilterChipsSection(
                                         filters = ui.seatFilters,
                                         onFiltersChange = onSeatFiltersChange
@@ -871,7 +929,7 @@ fun ResultScreen(
                                             )
                                             Spacer(modifier = Modifier.width(3.dp))
                                             Text(
-                                                text = "Fast-Path",
+                                                text = "Szybki skan",
                                                 color = colors.seatEmerald,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold
@@ -882,19 +940,23 @@ fun ResultScreen(
                             }
 
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                MetricPill(
-                                    label = SeatOptimizer.formatTransfersPl(selectedStrategy.transfersCount).replaceFirstChar { it.uppercase() },
-                                    fg = colors.textPrimary,
-                                    bg = colors.card.copy(alpha = if (isGoldenShot) 0.7f else 1f)
-                                )
-                                MetricPill(
-                                    label = "Korytarz: ${selectedStrategy.totalStandingMin} min",
-                                    fg = if (selectedStrategy.totalStandingMin > 0) colors.corridorAmber else colors.seatEmerald,
-                                    bg = if (selectedStrategy.totalStandingMin > 0) colors.corridorAmberContainer else colors.cardTonal
-                                )
+                                if (selectedStrategy.transfersCount > 0) {
+                                    MetricPill(
+                                        label = SeatOptimizer.formatTransfersPl(selectedStrategy.transfersCount).replaceFirstChar { it.uppercase() },
+                                        fg = colors.textPrimary,
+                                        bg = colors.card.copy(alpha = if (isGoldenShot) 0.7f else 1f)
+                                    )
+                                }
+                                if (selectedStrategy.totalStandingMin > 0) {
+                                    MetricPill(
+                                        label = "Stanie: ${selectedStrategy.totalStandingMin} min",
+                                        fg = colors.corridorAmber,
+                                        bg = colors.corridorAmberContainer
+                                    )
+                                }
                                 val ticketsCount = selectedStrategy.steps.count { !it.isStanding }
                                 MetricPill(
-                                    label = "Biletów: $ticketsCount",
+                                    label = if (ticketsCount == 1) "1 bilet" else "Biletów: $ticketsCount",
                                     fg = colors.textSecondary,
                                     bg = colors.cardTonal
                                 )
@@ -916,13 +978,13 @@ fun ResultScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "Skanowanie szybkie (Fast-Path)",
+                                    text = "Szybki podgląd — znaleziono miejsce na całą trasę",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
                                     color = colors.textPrimary
                                 )
                                 Text(
-                                    text = "Znaleziono wolne miejsce na całą trasę bez sprawdzania odcinków pośrednich. Jeśli chcesz zobaczyć pełną siatkę wolnych miejsc na każdym odcinku, uruchom pełne skanowanie.",
+                                    text = "Szybki skan sprawdził połączenie bezpośrednio do celu. Pełny skan sprawdzi dodatkowo każdy odcinek pośredni, dzięki czemu zobaczysz całą siatkę wolnych foteli (np. puste przedziały lub miejsca z wolnym siedzeniem obok).",
                                     fontSize = 12.sp,
                                     lineHeight = 16.sp,
                                     color = colors.textSecondary
@@ -943,12 +1005,453 @@ fun ResultScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Wymuś pełne skanowanie (wszystkie odcinki)",
+                                        text = "Uruchom pełny skan (wszystkie odcinki)",
                                         color = colors.brandNavy,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 12.sp
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // Optimization profile + group bar + variant switchers
+                if (!isNoSeatmap || scan.strategies.size > 1) {
+                    item(key = "selectors") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (!isNoSeatmap) {
+                                if (scan.fastPathUsed) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        val isDefaultMode = ui.profile != OptimizationProfile.MAX_PRIVACY
+                                        FilterChip(
+                                            selected = isDefaultMode,
+                                            onClick = { onProfileChange(OptimizationProfile.BALANCED) },
+                                            label = { Text("Domyślny", fontSize = 12.sp) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = colors.brandNavy,
+                                                selectedLabelColor = Color.White,
+                                                containerColor = colors.card,
+                                                labelColor = colors.textSecondary
+                                            ),
+                                            border = FilterChipDefaults.filterChipBorder(
+                                                enabled = true,
+                                                selected = isDefaultMode,
+                                                borderColor = colors.hairline
+                                            )
+                                        )
+                                        val isPrivacyMode = ui.profile == OptimizationProfile.MAX_PRIVACY
+                                        FilterChip(
+                                            selected = isPrivacyMode,
+                                            onClick = { onProfileChange(OptimizationProfile.MAX_PRIVACY) },
+                                            label = { Text(OptimizationProfile.MAX_PRIVACY.label, fontSize = 12.sp) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = colors.brandNavy,
+                                                selectedLabelColor = Color.White,
+                                                containerColor = colors.card,
+                                                labelColor = colors.textSecondary
+                                            ),
+                                            border = FilterChipDefaults.filterChipBorder(
+                                                enabled = true,
+                                                selected = isPrivacyMode,
+                                                borderColor = colors.hairline
+                                            )
+                                        )
+                                    }
+                                } else {
+                                    val mainModesIdentical = remember(
+                                        scan.availabilityMap,
+                                        ui.seatFilters,
+                                        ui.passengerCount,
+                                        ui.groupMode
+                                    ) {
+                                        val m = scan.availabilityMap ?: return@remember false
+                                        val matrix = SeatOptimizer.availabilityMapToMatrix(m)
+                                        if (matrix.availabilityMatrix.isEmpty()) return@remember false
+                                        val sigs = listOf(
+                                            OptimizationProfile.BALANCED,
+                                            OptimizationProfile.MINIMAL_WALKING,
+                                            OptimizationProfile.MINIMAL_TRANSFERS
+                                        ).map { prof ->
+                                            val cfg = pl.siadaicie.app.optimizer.OptimizerConfig(
+                                                profile = prof,
+                                                seatFilters = ui.seatFilters
+                                            )
+                                            val strats = if (ui.passengerCount >= 2) {
+                                                SeatOptimizer.solveGroupStrategies(
+                                                    availabilityMatrix = matrix.availabilityMatrix,
+                                                    seatsMeta = matrix.seatsMeta,
+                                                    stationNames = matrix.stationNames,
+                                                    segmentDurations = matrix.segmentDurations,
+                                                    passengerCount = ui.passengerCount,
+                                                    groupMode = ui.groupMode,
+                                                    config = cfg,
+                                                    topK = 1,
+                                                    wagonLayouts = m.wagonLayouts,
+                                                    carriageOrder = m.carriageOrder
+                                                )
+                                            } else {
+                                                SeatOptimizer.solveTopStrategies(
+                                                    availabilityMatrix = matrix.availabilityMatrix,
+                                                    seatsMeta = matrix.seatsMeta,
+                                                    stationNames = matrix.stationNames,
+                                                    segmentDurations = matrix.segmentDurations,
+                                                    config = cfg,
+                                                    topK = 1,
+                                                    wagonLayouts = m.wagonLayouts,
+                                                    carriageOrder = m.carriageOrder
+                                                )
+                                            }
+                                            strats.firstOrNull()?.steps?.joinToString("|") { st ->
+                                                "${st.carriageNo}_${st.seatNo}_${st.isStanding}"
+                                            }.orEmpty()
+                                        }
+                                        sigs.all { it.isNotEmpty() } && sigs.distinct().size == 1
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = "Styl doboru miejsc",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.textSecondary
+                                        )
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            OptimizationProfile.entries.forEach { p ->
+                                                FilterChip(
+                                                    selected = ui.profile == p,
+                                                    onClick = { onProfileChange(p) },
+                                                    label = { Text(p.label, fontSize = 12.sp) },
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = colors.brandNavy,
+                                                        selectedLabelColor = Color.White,
+                                                        containerColor = colors.card,
+                                                        labelColor = colors.textSecondary
+                                                    ),
+                                                    border = FilterChipDefaults.filterChipBorder(
+                                                        enabled = true,
+                                                        selected = ui.profile == p,
+                                                        borderColor = colors.hairline
+                                                    )
+                                                )
+                                            }
+                                        }
+                                        if (mainModesIdentical) {
+                                            Text(
+                                                text = "Wszystkie tryby dają ten sam plan",
+                                                fontSize = 11.sp,
+                                                color = colors.textSecondary
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Group mode bar (always visible when passengerCount >= 2, including Fast-Path)
+                                if (ui.passengerCount >= 2) {
+                                    Surface(
+                                        color = colors.cardTonal,
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, colors.hairline),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Podróż w grupie (${ui.passengerCount} os.)",
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = colors.textPrimary
+                                                )
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Surface(
+                                                        onClick = { onPassengerCountChange((ui.passengerCount - 1).coerceAtLeast(1)) },
+                                                        color = colors.card,
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        border = BorderStroke(1.dp, colors.hairline),
+                                                        modifier = Modifier.size(28.dp)
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Text("-", fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                                                        }
+                                                    }
+                                                    Surface(
+                                                        onClick = { onPassengerCountChange((ui.passengerCount + 1).coerceAtMost(8)) },
+                                                        enabled = ui.passengerCount < 8,
+                                                        color = colors.card,
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        border = BorderStroke(1.dp, colors.hairline),
+                                                        modifier = Modifier.size(28.dp)
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Text("+", fontWeight = FontWeight.Bold, color = if (ui.passengerCount < 8) colors.textPrimary else colors.textSecondary)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            FlowRow(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                GroupMode.entries.forEach { gm ->
+                                                    FilterChip(
+                                                        selected = ui.groupMode == gm,
+                                                        onClick = { onGroupModeChange(gm) },
+                                                        label = { Text(gm.label, fontSize = 12.sp) },
+                                                        colors = FilterChipDefaults.filterChipColors(
+                                                            selectedContainerColor = colors.accent,
+                                                            selectedLabelColor = Color.White,
+                                                            containerColor = colors.card,
+                                                            labelColor = colors.textSecondary
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (scan.strategies.size > 1) {
+                                if (scan.fastPathUsed) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = "Proponowane miejsca",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.textSecondary
+                                        )
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            scan.strategies.take(3).forEachIndexed { idx, s ->
+                                                val isSel = idx == safeIdx
+                                                val chipLabel = formatFastPathSeatChip(s, idx)
+                                                Surface(
+                                                    onClick = { onSelectStrategy(idx) },
+                                                    color = if (isSel) colors.accent else colors.card,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    border = if (!isSel) BorderStroke(1.dp, colors.hairline) else null
+                                                ) {
+                                                    Text(
+                                                        text = chipLabel,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (isSel) Color.White else colors.textPrimary,
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    val allDirectNoStanding = scan.strategies.all {
+                                        it.transfersCount == 0 && it.totalStandingMin == 0
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = if (allDirectNoStanding) "Alternatywne wagony / fotele" else "Warianty podróży",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.textSecondary
+                                        )
+                                        scan.strategies.forEachIndexed { idx, s ->
+                                            val isSel = idx == safeIdx
+                                            val routeSummary = formatStrategyRouteSummary(s)
+                                            val metricsLabel = buildString {
+                                                append(SeatOptimizer.formatTransfersPl(s.transfersCount))
+                                                if (s.totalStandingMin > 0) {
+                                                    append(" · stanie ${s.totalStandingMin} min")
+                                                }
+                                            }
+                                            Surface(
+                                                onClick = { onSelectStrategy(idx) },
+                                                color = if (isSel) colors.accent else colors.card,
+                                                shape = RoundedCornerShape(14.dp),
+                                                border = if (!isSel) BorderStroke(1.dp, colors.hairline) else null,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = if (idx == 0) "Opcja 1 · Polecana" else "Opcja ${idx + 1}",
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (isSel) Color.White.copy(alpha = 0.88f) else colors.accent
+                                                        )
+                                                        Text(
+                                                            text = metricsLabel,
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            color = if (isSel) Color.White.copy(alpha = 0.88f) else colors.textSecondary
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = routeSummary,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (isSel) Color.White else colors.textPrimary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Timeline header: Selected Variant Only
+                item(key = "timeline_header") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp, start = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Miejsca z wybranego wariantu",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = colors.textPrimary
+                        )
+                        val gridMap = scan.availabilityMap
+                        if (!isNoSeatmap && gridMap != null) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    onClick = {
+                                        seatGridInitialTab = "wagon"
+                                        seatGridInitialCarriage = null
+                                        showSeatGrid = true
+                                    },
+                                    color = colors.brandNavy.copy(alpha = 0.1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, colors.brandNavy.copy(alpha = 0.35f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.AirlineSeatReclineNormal,
+                                            contentDescription = null,
+                                            tint = colors.brandNavy,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = "Podgląd wagonu",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.brandNavy
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = {
+                                        seatGridInitialTab = "gantt"
+                                        seatGridInitialCarriage = null
+                                        showSeatGrid = true
+                                    },
+                                    color = colors.cardTonal,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, colors.brandNavy.copy(alpha = 0.25f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.GridOn,
+                                            contentDescription = null,
+                                            tint = colors.brandNavy,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = "Siatka miejsc",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.brandNavy
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "timeline_steps") {
+                    val isEipTrain = Regex("^EIP\\b", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(scan.trainNumber.trim())
+                    val canOpenWagon = !isNoSeatmap && scan.availabilityMap != null
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        JourneyTimeline(
+                            strategy = selectedStrategy,
+                            isEipTrain = isEipTrain,
+                            showWagonButton = canOpenWagon,
+                            carriageOrder = scan.availabilityMap?.carriageOrder.orEmpty(),
+                            onOpenWagon = { carriageNo ->
+                                seatGridInitialTab = "wagon"
+                                seatGridInitialCarriage = carriageNo.toString()
+                                showSeatGrid = true
+                            },
+                            onOpenBooking = onOpenBooking
+                        )
+                        if (
+                            selectedStrategy.totalStandingMin > 0 &&
+                            !isEipTrain &&
+                            !scan.fullRouteBookingUrl.isNullOrBlank() &&
+                            fullRouteStandingStatus != "OVERBOOKED" &&
+                            fullRouteStandingStatus != "SPECIAL_ONLY"
+                        ) {
+                            OutlinedButton(
+                                onClick = { onOpenBooking(scan.fullRouteBookingUrl) },
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, colors.corridorAmber.copy(alpha = 0.65f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                            ) {
+                                Text(
+                                    text = "Alternatywa: 1 bilet bez gwarancji (cała trasa)",
+                                    color = colors.corridorAmber,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    tint = colors.corridorAmber,
+                                    modifier = Modifier.size(15.dp)
+                                )
                             }
                         }
                     }
@@ -1003,238 +1506,6 @@ fun ResultScreen(
                         }
                     }
                 }
-
-                // Optimization profile + variant switchers
-                if (!isNoSeatmap || scan.strategies.size > 1) {
-                    item(key = "selectors") {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (!isNoSeatmap) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    OptimizationProfile.entries.forEach { p ->
-                                        FilterChip(
-                                            selected = ui.profile == p,
-                                            onClick = { onProfileChange(p) },
-                                            label = { Text(p.label, fontSize = 12.sp) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = colors.brandNavy,
-                                                selectedLabelColor = Color.White,
-                                                containerColor = colors.card,
-                                                labelColor = colors.textSecondary
-                                            ),
-                                            border = FilterChipDefaults.filterChipBorder(
-                                                enabled = true,
-                                                selected = ui.profile == p,
-                                                borderColor = colors.hairline
-                                            )
-                                        )
-                                    }
-                                }
-
-                                // Group mode bar (shown only when passengerCount >= 2)
-                                if (ui.passengerCount >= 2) {
-                                    Surface(
-                                        color = colors.cardTonal,
-                                        shape = RoundedCornerShape(14.dp),
-                                        border = BorderStroke(1.dp, colors.hairline),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = "Podróż w grupie (${ui.passengerCount} os.)",
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = colors.textPrimary
-                                                )
-                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Surface(
-                                                        onClick = { onPassengerCountChange((ui.passengerCount - 1).coerceAtLeast(1)) },
-                                                        color = colors.card,
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        border = BorderStroke(1.dp, colors.hairline),
-                                                        modifier = Modifier.size(28.dp)
-                                                    ) {
-                                                        Box(contentAlignment = Alignment.Center) {
-                                                            Text("-", fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                                                        }
-                                                    }
-                                                    Surface(
-                                                        onClick = { onPassengerCountChange((ui.passengerCount + 1).coerceAtMost(8)) },
-                                                        enabled = ui.passengerCount < 8,
-                                                        color = colors.card,
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        border = BorderStroke(1.dp, colors.hairline),
-                                                        modifier = Modifier.size(28.dp)
-                                                    ) {
-                                                        Box(contentAlignment = Alignment.Center) {
-                                                            Text("+", fontWeight = FontWeight.Bold, color = if (ui.passengerCount < 8) colors.textPrimary else colors.textSecondary)
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .horizontalScroll(rememberScrollState()),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                GroupMode.entries.forEach { gm ->
-                                                    FilterChip(
-                                                        selected = ui.groupMode == gm,
-                                                        onClick = { onGroupModeChange(gm) },
-                                                        label = { Text(gm.label, fontSize = 12.sp) },
-                                                        colors = FilterChipDefaults.filterChipColors(
-                                                            selectedContainerColor = colors.accent,
-                                                            selectedLabelColor = Color.White,
-                                                            containerColor = colors.card,
-                                                            labelColor = colors.textSecondary
-                                                        )
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (scan.strategies.size > 1) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    scan.strategies.forEachIndexed { idx, s ->
-                                        val isSel = idx == safeIdx
-                                        Surface(
-                                            onClick = { onSelectStrategy(idx) },
-                                            color = if (isSel) colors.accent else colors.card,
-                                            shape = RoundedCornerShape(14.dp),
-                                            border = if (!isSel) BorderStroke(1.dp, colors.hairline) else null
-                                        ) {
-                                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
-                                                Text(
-                                                    text = "Wariant ${idx + 1}",
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isSel) Color.White.copy(alpha = 0.85f) else colors.accent
-                                                )
-                                                Text(
-                                                    text = s.title,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = if (isSel) Color.White else colors.textPrimary,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Timeline header: Selected Variant Only
-                item(key = "timeline_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp, start = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Miejsca z wybranego wariantu",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = colors.textPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        val gridMap = scan.availabilityMap
-                        if (!isNoSeatmap && gridMap != null) {
-                            Surface(
-                                onClick = { showSeatGrid = true },
-                                color = colors.cardTonal,
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, colors.brandNavy.copy(alpha = 0.25f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.GridOn,
-                                        contentDescription = null,
-                                        tint = colors.brandNavy,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = "Siatka miejsc",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.brandNavy
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item(key = "timeline_steps") {
-                    val isEipTrain = Regex("^EIP\\b", RegexOption.IGNORE_CASE)
-                        .containsMatchIn(scan.trainNumber.trim())
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        JourneyTimeline(
-                            strategy = selectedStrategy,
-                            isEipTrain = isEipTrain,
-                            onOpenBooking = onOpenBooking
-                        )
-                        if (
-                            selectedStrategy.totalStandingMin > 0 &&
-                            !isEipTrain &&
-                            !scan.fullRouteBookingUrl.isNullOrBlank() &&
-                            fullRouteStandingStatus != "OVERBOOKED" &&
-                            fullRouteStandingStatus != "SPECIAL_ONLY"
-                        ) {
-                            OutlinedButton(
-                                onClick = { onOpenBooking(scan.fullRouteBookingUrl) },
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, colors.corridorAmber.copy(alpha = 0.65f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                            ) {
-                                Text(
-                                    text = "Alternatywa: 1 bilet bez gwarancji (cała trasa)",
-                                    color = colors.corridorAmber,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                    contentDescription = null,
-                                    tint = colors.corridorAmber,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
 
@@ -1245,9 +1516,86 @@ fun ResultScreen(
                 map = modalMap,
                 seatFilters = ui.seatFilters,
                 selectedStrategy = activeStrat,
+                initialTab = seatGridInitialTab,
+                initialCarriage = seatGridInitialCarriage,
                 onDismiss = { showSeatGrid = false }
             )
         }
+    }
+}
+
+private fun formatFastPathSeatChip(s: OptimizationStrategy, idx: Int): String {
+    if (s.passengerCount >= 2) {
+        val firstStep = s.steps.firstOrNull { !it.isStanding }
+        if (s.groupMode == GroupMode.TOGETHER && firstStep != null) {
+            if (firstStep.groupSeats.isNotEmpty() && s.carriagesUsed.size <= 1) {
+                return "Wag. ${firstStep.carriageNo} · m. ${firstStep.groupSeats.joinToString(", ")}"
+            }
+            if (firstStep.seatNo.startsWith("W")) {
+                return firstStep.seatNo
+            }
+            return "Wag. ${firstStep.carriageNo} · m. ${firstStep.seatNo}"
+        }
+        val carsText = s.carriagesUsed.joinToString(", ") { "W$it" }
+        return if (carsText.isNotBlank()) "${s.passengerCount} os. · $carsText" else "${s.passengerCount} os. · Opcja ${idx + 1}"
+    }
+    val step = s.steps.firstOrNull { !it.isStanding } ?: return "Wariant ${idx + 1}"
+    val base = if (step.seatNo.startsWith("AUTO")) "Przydział e-IC" else "Wag. ${step.carriageNo} · m. ${step.seatNo}"
+    val privShort = when {
+        step.privacyLabel?.contains("Pusty przedział", ignoreCase = true) == true -> "Pusty przedział"
+        !step.privacyLabel.isNullOrBlank() -> "Pusto obok"
+        else -> null
+    }
+    return if (privShort != null) "$base · $privShort" else base
+}
+
+private fun formatStrategyRouteSummary(s: OptimizationStrategy): String {
+    if (s.passengerCount >= 2) {
+        val seatedSteps = s.steps.filter { !it.isStanding }
+        if (s.groupMode == GroupMode.TOGETHER && seatedSteps.isNotEmpty()) {
+            if (seatedSteps.size == 1 && s.steps.size == 1) {
+                val st = seatedSteps.first()
+                val base = if (st.groupSeats.isNotEmpty() && s.carriagesUsed.size <= 1) {
+                    "Wag. ${st.carriageNo} · m. ${st.groupSeats.joinToString(", ")}"
+                } else if (st.seatNo.startsWith("W")) {
+                    st.seatNo
+                } else {
+                    "Wag. ${st.carriageNo} · m. ${st.seatNo}"
+                }
+                return if (!st.proximityLabel.isNullOrBlank()) "$base · ${st.proximityLabel}" else base
+            }
+            return s.steps.joinToString(" -> ") { st ->
+                if (st.isStanding) {
+                    "korytarz (${st.durationMin} min)"
+                } else if (st.groupSeats.isNotEmpty() && s.carriagesUsed.size <= 1) {
+                    "Wag. ${st.carriageNo} m. ${st.groupSeats.joinToString(",")}"
+                } else if (st.seatNo.startsWith("W")) {
+                    st.seatNo
+                } else {
+                    "Wag. ${st.carriageNo} m. ${st.seatNo}"
+                }
+            }
+        }
+        val cars = s.carriagesUsed.distinct()
+        return "${s.passengerCount} os. · ${if (cars.isNotEmpty()) cars.joinToString(", ") { "Wag. $it" } else "indywidualnie"}"
+    }
+
+    val seatedSteps = s.steps.filter { !it.isStanding }
+    if (seatedSteps.isNotEmpty() && seatedSteps.all { it.seatNo.startsWith("AUTO") }) {
+        return s.steps.joinToString(" -> ") { st ->
+            if (st.isStanding) "korytarz (${st.durationMin} min)" else "przydział e-IC"
+        }
+    }
+    val distinctCarriages = seatedSteps.map { it.carriageNo }.distinct()
+    if (distinctCarriages.size == 1 && distinctCarriages.first() > 0) {
+        val carNo = distinctCarriages.first()
+        val legLabels = s.steps.joinToString(" -> ") { st ->
+            if (st.isStanding) "korytarz (${st.durationMin} min)" else "m. ${st.seatNo}"
+        }
+        return "Wag. $carNo · $legLabels"
+    }
+    return s.steps.joinToString(" -> ") { st ->
+        if (st.isStanding) "korytarz (${st.durationMin} min)" else "Wag. ${st.carriageNo} m. ${st.seatNo}"
     }
 }
 
@@ -1264,15 +1612,45 @@ private fun MetricPill(label: String, fg: Color, bg: Color) {
     }
 }
 
+private fun formatWagonTransitionLabel(
+    prevStep: PathStep?,
+    step: PathStep,
+    carriageOrder: List<Int>,
+    disconnectedCarriages: List<Int>
+): String? {
+    if (prevStep == null || prevStep.isStanding || step.isStanding) return null
+    val c1 = prevStep.carriageNo
+    val c2 = step.carriageNo
+    if (c1 <= 0 || c2 <= 0) return null
+    if (c1 == c2) return "Ten sam wagon"
+    if (c1 in disconnectedCarriages || c2 in disconnectedCarriages) {
+        return "Przejście przez WARS / inny człon"
+    }
+    val i1 = carriageOrder.indexOf(c1)
+    val i2 = carriageOrder.indexOf(c2)
+    val delta = if (i1 >= 0 && i2 >= 0) kotlin.math.abs(i1 - i2) else kotlin.math.abs(c1 - c2)
+    return when (delta) {
+        1 -> "Sąsiedni wagon"
+        in 2..4 -> "Przejście o $delta wagony"
+        else -> "Przejście o $delta wagonów"
+    }
+}
+
 @Composable
 private fun JourneyTimeline(
     strategy: OptimizationStrategy,
     isEipTrain: Boolean,
+    showWagonButton: Boolean,
+    carriageOrder: List<Int> = emptyList(),
+    disconnectedCarriages: List<Int> = emptyList(),
+    onOpenWagon: (Int) -> Unit,
     onOpenBooking: (String) -> Unit
 ) {
     val colors = LocalRailColors.current
     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
         strategy.steps.forEachIndexed { idx, step ->
+            val prevStep = strategy.steps.getOrNull(idx - 1)
+            val transitionLabel = formatWagonTransitionLabel(prevStep, step, carriageOrder, disconnectedCarriages)
             val isLast = idx == strategy.steps.lastIndex
             val railColor = when {
                 step.isStanding && step.standingStatus == "OVERBOOKED" -> colors.errorRed
@@ -1315,6 +1693,9 @@ private fun JourneyTimeline(
                     step = step,
                     stepNum = idx + 1,
                     isEipTrain = isEipTrain,
+                    showWagonButton = showWagonButton,
+                    transitionLabel = transitionLabel,
+                    onOpenWagon = onOpenWagon,
                     onOpenBooking = onOpenBooking,
                     modifier = Modifier
                         .weight(1f)
@@ -1331,6 +1712,9 @@ private fun TimelineStepCard(
     step: PathStep,
     stepNum: Int,
     isEipTrain: Boolean,
+    showWagonButton: Boolean,
+    transitionLabel: String? = null,
+    onOpenWagon: (Int) -> Unit,
     onOpenBooking: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1379,6 +1763,15 @@ private fun TimelineStepCard(
                 )
             }
 
+            if (!transitionLabel.isNullOrBlank()) {
+                Text(
+                    text = transitionLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.textSecondary
+                )
+            }
+
             Surface(color = badgeBg, shape = RoundedCornerShape(10.dp)) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -1404,6 +1797,8 @@ private fun TimelineStepCard(
                                 "KORYTARZ - brak miejsca siedzącego"
                             step.seatNo.startsWith("AUTO") ->
                                 "Miejsce siedzące · przydział automatyczny e-IC"
+                            step.seatNo.startsWith("W") && step.groupSeats.isNotEmpty() ->
+                                "Miejsca: ${step.seatNo}"
                             else ->
                                 "Wagon ${step.carriageNo} · Miejsce ${step.seatNo}" +
                                     (if (step.compartment != null) " (przedział ${step.compartment})" else "")
@@ -1456,9 +1851,9 @@ private fun TimelineStepCard(
             }
 
             if (!step.isStanding && (!step.proximityLabel.isNullOrBlank() || !step.privacyLabel.isNullOrBlank())) {
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (!step.proximityLabel.isNullOrBlank()) {
                         MetricPill(
@@ -1478,13 +1873,42 @@ private fun TimelineStepCard(
             }
 
             if (!step.isStanding && step.alternativeSeatsInSameCarriage.isNotEmpty()) {
+                val shown = step.alternativeSeatsInSameCarriage.take(3).joinToString(", ") { "m$it" }
+                val extra = (step.alternativeSeatsInSameCarriage.size - 3).coerceAtLeast(0)
+                val extraSuffix = if (extra > 0) " (+$extra)" else ""
                 Text(
-                    text = "Inne wolne w Wagonie ${step.carriageNo}: ${
-                        step.alternativeSeatsInSameCarriage.take(6).joinToString(", ") { "m$it" }
-                    }",
+                    text = "Inne wolne w wag. ${step.carriageNo}: $shown$extraSuffix",
                     fontSize = 12.sp,
                     color = colors.textSecondary
                 )
+            }
+
+            if (showWagonButton && !step.isStanding && !step.seatNo.startsWith("AUTO") && step.carriageNo > 0) {
+                Surface(
+                    onClick = { onOpenWagon(step.carriageNo) },
+                    color = colors.cardTonal,
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(1.dp, colors.brandNavy.copy(alpha = 0.25f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AirlineSeatReclineNormal,
+                            contentDescription = null,
+                            tint = colors.brandNavy,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Zobacz w wagonie",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.brandNavy
+                        )
+                    }
+                }
             }
 
             if (!step.transferInstruction.isNullOrBlank()) {
@@ -1596,10 +2020,12 @@ private fun SeatAvailabilityGridDialog(
     map: FullTrainAvailabilityMap,
     seatFilters: SeatFilterPrefs,
     selectedStrategy: OptimizationStrategy? = null,
+    initialTab: String = "gantt",
+    initialCarriage: String? = null,
     onDismiss: () -> Unit
 ) {
     val colors = LocalRailColors.current
-    var activeTab by remember { mutableStateOf("gantt") } // "gantt" | "wagon"
+    var activeTab by remember(initialTab) { mutableStateOf(initialTab) } // "gantt" | "wagon"
     val matrix = remember(map) { SeatOptimizer.availabilityMapToMatrix(map) }
     val allCarriages = remember(matrix) {
         matrix.seatsMeta.values
@@ -1607,7 +2033,9 @@ private fun SeatAvailabilityGridDialog(
             .distinct()
             .sorted()
     }
-    var selectedCarriage by remember(allCarriages) { mutableStateOf<Int?>(null) }
+    var selectedCarriage by remember(allCarriages, initialCarriage) {
+        mutableStateOf(initialCarriage?.toIntOrNull()?.takeIf { it in allCarriages })
+    }
     var selectedSegIdx by remember(map) { mutableStateOf<Int?>(null) }
     var selectedSeatInfo by remember(map) { mutableStateOf<String?>(null) }
 
@@ -1703,6 +2131,7 @@ private fun SeatAvailabilityGridDialog(
                     WagonSeatMapView(
                         map = map,
                         selectedStrategy = selectedStrategy,
+                        initialCarriage = initialCarriage,
                         modifier = Modifier.weight(1f)
                     )
                 } else {

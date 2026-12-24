@@ -254,6 +254,25 @@ def availability_map_to_matrix(
     availability_matrix: Dict[str, List[int]] = {}
     seats_meta: Dict[str, SeatMeta] = {}
 
+    # Build layout-derived compartment lookup when wagon_layouts is available
+    layout_comp_map: Dict[Tuple[str, str], int] = {}
+    layouts = getattr(avail_map, "wagon_layouts", None) or {}
+    if isinstance(layouts, dict):
+        for c_key, lay in layouts.items():
+            if not isinstance(lay, dict):
+                continue
+            lay_c = str(lay.get("carriage_no") if lay.get("carriage_no") is not None else c_key)
+            for s_entry in (lay.get("seats") or []):
+                if not isinstance(s_entry, dict):
+                    continue
+                s_entry_no = str(s_entry.get("seat_no") or "").strip()
+                comp_val = s_entry.get("compartment")
+                if s_entry_no and comp_val is not None:
+                    try:
+                        layout_comp_map[(lay_c, s_entry_no)] = int(comp_val)
+                    except (TypeError, ValueError):
+                        pass
+
     sorted_seats = sorted(list(all_seats), key=lambda x: (int(x[0]) if x[0].isdigit() else 99, int(x[1]) if x[1].isdigit() else 999))
 
     for c_no, s_no in sorted_seats:
@@ -261,8 +280,10 @@ def availability_map_to_matrix(
         s_int = int(s_no) if s_no.isdigit() else 1
         c_int = int(c_no) if c_no.isdigit() else 1
 
-        # PKP UIC seat numbering: compartment is first digit(s)
-        compartment = s_int // 10 if s_int >= 10 else 1
+        # Prefer layout-derived compartment (handles open-saloon or custom layouts), fallback to UIC s_int // 10
+        compartment = layout_comp_map.get((str(c_no), str(s_no)))
+        if compartment is None:
+            compartment = s_int // 10 if s_int >= 10 else 1
 
         merged_tags: List[str] = []
         vector: List[int] = []

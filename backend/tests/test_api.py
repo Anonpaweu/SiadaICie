@@ -35,6 +35,16 @@ class TestHealthEndpoint:
         assert "btnCancelScan" in response.text
         assert "fastPathBanner" in response.text
         assert "Otwórz odcinek w e-IC" in response.text
+        assert "btnWagonZoomToggle" in response.text
+        assert "Autor: Anonpaweu" in response.text
+
+    def test_app_metadata_and_author(self):
+        import backend.app as app_pkg
+
+        assert app_pkg.__author__ == "Anonpaweu"
+        assert app_pkg.__url__ == "https://siadaicie.pl/"
+        assert app.contact == {"name": "Anonpaweu", "url": "https://siadaicie.pl/"}
+        assert app.license_info and app.license_info["name"] == "MIT"
 
     def test_favicon_serves_brand_logo(self):
         response = client.get("/favicon.ico")

@@ -29,7 +29,25 @@ import pl.siadaicie.app.scraper.ScheduleClient
 import pl.siadaicie.app.service.ScanForegroundService
 import pl.siadaicie.app.service.ScanProgressState
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+
+internal fun resolveDefaultDepartureTimeForDate(
+    isoDate: String,
+    today: LocalDate = LocalDate.now(),
+    nowTime: LocalTime = LocalTime.now()
+): String {
+    val parsed = try {
+        LocalDate.parse(isoDate.trim(), DateTimeFormatter.ISO_LOCAL_DATE)
+    } catch (_: Exception) {
+        return "00:00"
+    }
+    return if (parsed.isAfter(today)) {
+        "00:00"
+    } else {
+        nowTime.format(DateTimeFormatter.ofPattern("HH:mm"))
+    }
+}
 
 enum class AppScreen {
     SEARCH,
@@ -49,7 +67,7 @@ data class SearchUiState(
     val fromSuggestions: List<StationInfo> = emptyList(),
     val toSuggestions: List<StationInfo> = emptyList(),
     val travelDate: String = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE),
-    val minDepartureTime: String = "00:00",
+    val minDepartureTime: String = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")),
     val ticketClass: Int = 2,
     val passengerCount: Int = 1,
     val groupMode: GroupMode = GroupMode.TOGETHER,
@@ -302,9 +320,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setTravelDate(isoDate: String) {
+        val nextTime = resolveDefaultDepartureTimeForDate(isoDate)
         _uiState.update {
             it.copy(
                 travelDate = isoDate,
+                minDepartureTime = nextTime,
                 trainRoutesByKey = emptyMap(),
                 loadingRouteKeys = emptySet(),
                 routeErrorsByKey = emptyMap(),
@@ -389,7 +409,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openHistoryItem(item: ScanHistoryItem) {
         val st = _uiState.value
-        ScanForegroundService.loadFromHistory(item, st.profile, st.seatFilters)
+        val restoredCount = item.passengerCount.coerceIn(1, 8)
+        val restoredGroupMode = try {
+            GroupMode.valueOf(item.groupMode)
+        } catch (_: Exception) {
+            GroupMode.TOGETHER
+        }
+        ScanForegroundService.loadFromHistory(item, st.profile, st.seatFilters, restoredCount, restoredGroupMode)
         val depTime = item.availabilityMap.segments.firstOrNull()?.departureTime?.ifBlank { "12:00" } ?: "12:00"
         _uiState.update {
             it.copy(
@@ -399,6 +425,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 toQuery = item.toStation,
                 travelDate = item.travelDate,
                 ticketClass = item.ticketClass,
+                passengerCount = restoredCount,
+                groupMode = restoredGroupMode,
                 lastScannedTrain = TrainConnection(
                     trainNumber = item.trainNumber,
                     departure = depTime,
@@ -624,7 +652,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ticketClass = ticketClass,
             profile = st.profile,
             forceFull = true,
-            seatFilters = st.seatFilters
+            seatFilters = st.seatFilters,
+            passengerCount = st.passengerCount,
+            groupMode = st.groupMode
         )
     }
 

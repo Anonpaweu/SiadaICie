@@ -89,6 +89,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
+import pl.siadaicie.app.BuildConfig
 import pl.siadaicie.app.R
 import pl.siadaicie.app.domain.SeatFilterPrefs
 import pl.siadaicie.app.domain.StationInfo
@@ -308,6 +309,11 @@ fun MainScreen(viewModel: MainViewModel) {
 
                 Text(
                     text = "Prywatność i bezpieczeństwo: komunikacja wyłącznie przez HTTPS, bez telemetryki i haseł w aplikacji. Zakup biletu otwiera się w systemowej przeglądarce e-IC.",
+                    fontSize = 11.sp,
+                    color = colors.textSecondary
+                )
+                Text(
+                    text = "SiadaICie v${BuildConfig.VERSION_NAME} · Autor: ${BuildConfig.PROJECT_AUTHOR} · ${BuildConfig.PROJECT_URL.removePrefix("https://")}",
                     fontSize = 11.sp,
                     color = colors.textSecondary
                 )

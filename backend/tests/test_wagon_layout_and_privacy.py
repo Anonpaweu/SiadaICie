@@ -240,3 +240,64 @@ def test_group_mode_rejects_over_8_passengers():
         json={"profile": "BALANCED", "passenger_count": 9, "group_mode": "TOGETHER"},
     )
     assert res.status_code == 422
+
+
+def test_availability_map_to_matrix_resolves_layout_derived_compartments():
+    from backend.app.engine.availability_parser import availability_map_to_matrix
+    from backend.app.models.domain import FullTrainAvailabilityMap, SegmentAvailabilityMap
+
+    avail_map = FullTrainAvailabilityMap(
+        train_number="IC 1644",
+        travel_date="2026-12-24",
+        wagon_layouts={
+            "11": {
+                "carriage_no": 11,
+                "layout_type": "open",
+                "seats": [
+                    {"seat_no": "89", "x": 120.0, "y": 40.0, "compartment": 4, "neighbors": ["85"], "tags": []},
+                    {"seat_no": "85", "x": 120.0, "y": 76.0, "compartment": 4, "neighbors": ["89"], "tags": []},
+                ],
+            }
+        },
+        segments=[
+            SegmentAvailabilityMap(
+                segment_index=0,
+                from_station="Opole Główne",
+                to_station="Lubliniec",
+                carriages={"11": ["89"]},
+            ),
+            SegmentAvailabilityMap(
+                segment_index=1,
+                from_station="Lubliniec",
+                to_station="Koluszki",
+                carriages={"11": ["85"]},
+            ),
+        ],
+    )
+    avail, meta, stations, durations = availability_map_to_matrix(avail_map)
+    assert stations == ["Opole Główne", "Lubliniec", "Koluszki"]
+    assert len(durations) == 2
+    assert meta["11_89"].compartment_no == 4
+    assert meta["11_85"].compartment_no == 4
+    assert avail["11_89"] == [1, 0]
+    assert avail["11_85"] == [0, 1]
+
+
+def test_calculate_transfer_penalty_same_carriage_ceiling_and_carriage_order():
+    from backend.app.optimizer.solver import calculate_transfer_penalty
+
+    cfg = OptimizerConfig(profile=OptimizationProfile.BALANCED)
+    s_11_11 = SeatMeta(seat_uid="11_11", carriage_no=11, seat_no="11", compartment_no=1)
+    s_11_91 = SeatMeta(seat_uid="11_91", carriage_no=11, seat_no="91", compartment_no=9)
+    s_10_65 = SeatMeta(seat_uid="10_65", carriage_no=10, seat_no="65", compartment_no=6)
+    s_14_11 = SeatMeta(seat_uid="14_11", carriage_no=14, seat_no="11", compartment_no=1)
+
+    # Same-carriage, max-compartment separation must stay <= base + 65.0 (< base + 100.0)
+    pen_far_same_car = calculate_transfer_penalty(s_11_11, s_11_91, False, cfg)
+    assert cfg.p_base_transfer + 40.0 <= pen_far_same_car <= cfg.p_base_transfer + 65.0
+    assert pen_far_same_car < calculate_transfer_penalty(s_11_11, s_10_65, False, cfg)
+
+    # With carriage_order [11, 14, 10], 11 -> 14 (delta=1) is cheaper than 11 -> 10 (delta=2)
+    pen_11_14 = calculate_transfer_penalty(s_11_11, s_14_11, False, cfg, carriage_order=[11, 14, 10])
+    pen_11_10 = calculate_transfer_penalty(s_11_11, s_10_65, False, cfg, carriage_order=[11, 14, 10])
+    assert pen_11_14 < pen_11_10

@@ -663,7 +663,7 @@ class EbiletSeatScraper:
         if extra_headers:
             for k, v in extra_headers.items():
                 kl = k.lower()
-                if kl in ("authorization", "accept", "accept-language") or kl.startswith("x-"):
+                if kl in ("authorization", "accept", "accept-language", "api_key") or kl.startswith("x-"):
                     safe_headers[k] = v
 
         try:
@@ -895,9 +895,9 @@ class EbiletSeatScraper:
                         )
                     return
 
-                if "/grm/wagon/svg/wbnet/" in url_lower and response.status == 200:
+                if ("/grm/wagon/svg/wbnet/" in url_lower or "/grm/wagon/svg/wbnet_v2/" in url_lower) and response.status == 200:
                     m = re.match(
-                        r"^(https?://[^/]+/grm/wagon/svg/wbnet/[^/]+/[^/]+)/([^/]+)/([^/]+)(/.*)$",
+                        r"^(https?://[^/]+/grm/wagon/svg/wbnet(?:_v2)?/[^/]+/[^/]+)/([^/]+)/([^/]+)(/.*)$",
                         url,
                     )
                     if m:
@@ -1414,7 +1414,7 @@ class EbiletSeatScraper:
         for f in page.frames:
             f_url = f.url.lower()
             if f != page and not any(skip in f_url for skip in ["cookiebot", "consent", "blank", "google", "doubleclick"]):
-                if any(k in f_url for k in ["resource", "schemat", "seat", "wagon", "srcdoc"]):
+                if any(k in f_url for k in ["resource", "schemat", "seat", "wagon", "srcdoc", "grm"]):
                     seat_frame = f
                     break
         target = seat_frame or fallback_container
@@ -1704,7 +1704,7 @@ class EbiletSeatScraper:
             except Exception:
                 f_title = ""
             f_url = getattr(f, "url", "").lower()
-            if any(k in f_title for k in ["schemat", "miejsce", "wagon", "klasa"]) or any(k in f_url for k in ["resource", "schemat", "seat", "wagon", "srcdoc"]):
+            if any(k in f_title for k in ["schemat", "miejsce", "wagon", "klasa"]) or any(k in f_url for k in ["resource", "schemat", "seat", "wagon", "srcdoc", "grm"]):
                 target_frames.insert(0, f)
             elif f != container:
                 target_frames.append(f)

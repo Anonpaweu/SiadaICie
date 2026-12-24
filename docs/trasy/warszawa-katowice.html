@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wolne miejsca PKP: Warszawa – Katowice | SiadaICie</title>
+  <meta name="description" content="Sprawdź wolne miejsca w pociągu Warszawa – Katowice (IC, TLK, Pendolino) odcinek po odcinku. Darmowa aplikacja SiadaICie pod bilety bez gwarancji miejsca." />
+  <meta name="author" content="Anonpaweu" />
+  <link rel="canonical" href="https://siadaicie.pl/trasy/warszawa-katowice.html" />
+  <link rel="icon" type="image/jpeg" href="../logo.jpg" />
+
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="pl_PL" />
+  <meta property="og:site_name" content="SiadaICie" />
+  <meta property="og:title" content="Wolne miejsca PKP: Warszawa – Katowice | SiadaICie" />
+  <meta property="og:description" content="Jak znaleźć wolne miejsca w pociągu PKP Intercity na trasie Warszawa – Katowice, gdy e-IC pokazuje brak miejsc. Skanowanie stacja po stacji." />
+  <meta property="og:url" content="https://siadaicie.pl/trasy/warszawa-katowice.html" />
+  <meta property="og:image" content="https://siadaicie.pl/logo.jpg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "SiadaICie", "item": "https://siadaicie.pl/" },
+      { "@type": "ListItem", "position": 2, "name": "Trasa Warszawa – Katowice", "item": "https://siadaicie.pl/trasy/warszawa-katowice.html" }
+    ]
+  }
+  </script>
+
+  <style>
+    :root, [data-theme="dark"] {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #162033;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --line: rgba(255, 255, 255, 0.08);
+      --accent: #ff5a1f;
+      --accent-hover: #ea580c;
+      --accent-soft: rgba(255, 90, 31, 0.14);
+      --green: #22c55e;
+    }
+    [data-theme="light"] {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-2: #edf1f7;
+      --text: #111827;
+      --muted: #4b5563;
+      --line: rgba(17, 24, 39, 0.09);
+      --accent: #e5531a;
+      --accent-hover: #c94613;
+      --accent-soft: rgba(229, 83, 26, 0.11);
+      --green: #16a34a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+    header {
+      border-bottom: 1px solid var(--line);
+      padding: 16px 0;
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.05rem;
+    }
+    .brand img { width: 32px; height: 32px; border-radius: 9px; object-fit: cover; }
+    .brand span { color: var(--accent); }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+    .btn-ghost {
+      padding: 8px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    main { padding: 40px 0 56px; }
+    .breadcrumb {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+    .breadcrumb a:hover { color: var(--accent); }
+    h1 {
+      font-size: clamp(1.75rem, 4vw, 2.5rem);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      margin-bottom: 14px;
+    }
+    .lead {
+      color: var(--muted);
+      font-size: 1.05rem;
+      max-width: 65ch;
+      margin-bottom: 28px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .card h2 {
+      font-size: 1.2rem;
+      margin-bottom: 10px;
+    }
+    .card p { color: var(--muted); margin-bottom: 10px; }
+    .card p:last-child { margin-bottom: 0; }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .meta-box {
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .meta-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .meta-value {
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .steps { padding-left: 20px; color: var(--muted); }
+    .steps li { margin-bottom: 8px; }
+    .steps strong { color: var(--text); }
+    .cta-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin: 28px 0;
+    }
+    .cta-box p { color: var(--muted); max-width: 50ch; font-size: 0.95rem; }
+    .related-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .related-links a {
+      padding: 8px 13px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+    .related-links a:hover { border-color: var(--accent); color: var(--accent); }
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 28px 0 40px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .footer-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="../">
+        <img src="../logo.jpg" alt="SiadaICie" />
+        <div>Siada<span>IC</span>ie</div>
+      </a>
+      <div class="nav-actions">
+        <a class="btn-ghost" href="../#pobierz">Pobierz</a>
+        <button class="btn-ghost" id="themeToggle" type="button">Motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="breadcrumb" aria-label="Nawigacja">
+      <a href="../">SiadaICie</a> / <span>Trasa Warszawa – Katowice</span>
+    </nav>
+
+    <h1>Wolne miejsca w pociągu PKP: Warszawa – Katowice</h1>
+    <p class="lead">
+      System e-IC pokazuje brak miejsc siedzących na relacji Warszawa – Katowice albo jedziesz już z biletem bez gwarancji miejsca? Darmowa aplikacja SiadaICie sprawdza na żywo wolne fotele w pociągach EIP (Pendolino), EIC, IC, TLK stacja po stacji.
+    </p>
+
+    <div class="meta-grid">
+      <div class="meta-box">
+        <div class="meta-label">Kategorie pociągów</div>
+        <div class="meta-value">EIP (Pendolino), EIC, IC, TLK</div>
+      </div>
+      <div class="meta-box">
+        <div class="meta-label">Typowy czas przejazdu</div>
+        <div class="meta-value">ok. 2h 20m – 3h 00m</div>
+      </div>
+      <div class="meta-box">
+        <div class="meta-label">Kluczowe stacje pośrednie</div>
+        <div class="meta-value">Włoszczowa Północ, Zawiercie, Dąbrowa Górnicza, Sosnowiec Główny</div>
+      </div>
+    </div>
+
+    <section class="card">
+      <h2>Jak sprawdzić wolne miejsca na trasie Warszawa – Katowice?</h2>
+      <p>
+        Na obleganej trasie Warszawa – Katowice system PKP Intercity blokuje sprzedaż miejsca siedzącego nawet wtedy, gdy dany fotel jest zajęty tylko na jednym krótkim odcinku pośrednim (np. przez pasażera wysiadającego na stacjach Włoszczowa Północ, Zawiercie, Dąbrowa Górnicza, Sosnowiec Główny).
+      </p>
+      <ol class="steps">
+        <li><strong>Wybierz relację Warszawa – Katowice</strong> oraz konkretny pociąg IC, TLK, EIC lub Pendolino w aplikacji SiadaICie.</li>
+        <li><strong>Przeskanuj trasę stacja po stacji:</strong> aplikacja odczytuje oficjalny schemat wagonów z e-IC i wykrywa niezarezerwowane fotele na kolejnych odcinkach.</li>
+        <li><strong>Sprawdź podgląd wagonu lub kup 2 bilety cząstkowe:</strong> widzisz dokładnie, gdzie usiąść w trakcie podróży z biletem stojącym oraz gdzie miejsce obok również pozostaje wolne.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>Bilet bez gwarancji miejsca (miejsca stojące PKP IC / TLK)</h2>
+      <p>
+        Jeśli masz już bilet bez gwarancji miejsca na pociąg Warszawa – Katowice, rozwiń listę przystanków w aplikacji i wybierz najbliższą stację przed sobą. SiadaICie pokaże, które numery foteli są wolne do końca podróży i w którym wagonie najłatwiej o spokojne miejsce (również dla 2–8 osób razem).
+      </p>
+    </section>
+
+    <section class="cta-box">
+      <div>
+        <h2>Pobierz darmowe SiadaICie</h2>
+        <p>Aplikacja open-source na Androida, Windows i macOS. Działa lokalnie, bez konta, bez reklam i bez blokowania biletów.</p>
+      </div>
+      <a class="btn-primary" href="../#pobierz">Przejdź do pobierania</a>
+    </section>
+
+    <section>
+      <h2>Inne popularne trasy PKP Intercity</h2>
+      <div class="related-links">
+        <a href="krakow-gdansk.html">Kraków – Gdańsk</a>
+        <a href="szczecin-warszawa.html">Szczecin – Warszawa</a>
+        <a href="poznan-gdansk.html">Poznań – Gdańsk</a>
+        <a href="lublin-warszawa.html">Lublin – Warszawa</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-row">
+      <span>SiadaICie &middot; Autor: Anonpaweu &middot; Licencja MIT (niezależny projekt open-source)</span>
+      <a href="../">Wróć na stronę główną siadaicie.pl</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const html = document.documentElement;
+      const saved = localStorage.getItem('siadaicie_theme');
+      if (saved === 'light' || saved === 'dark') html.setAttribute('data-theme', saved);
+      const btn = document.getElementById('themeToggle');
+      if (btn) {
+        btn.addEventListener('click', () => {
+          const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+          html.setAttribute('data-theme', next);
+          localStorage.setItem('siadaicie_theme', next);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -6,6 +6,7 @@ import pl.siadaicie.app.domain.StationInfo
 import pl.siadaicie.app.domain.WagonLayout
 import pl.siadaicie.app.scraper.GrmParser
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -152,11 +153,60 @@ object SeatOptimizer {
         return merged
     }
 
+    private fun findWagonLayout(wagonLayouts: Map<String, WagonLayout>, carriageNo: Int): WagonLayout? {
+        if (wagonLayouts.isEmpty()) return null
+        return wagonLayouts[carriageNo.toString()]
+            ?: wagonLayouts.values.firstOrNull { it.carriageNo == carriageNo }
+    }
+
+    private fun layoutHasValidCoordinates(layout: WagonLayout): Boolean {
+        if (layout.seats.size < 2) return false
+        val minX = layout.seats.minOf { it.x }
+        val maxX = layout.seats.maxOf { it.x }
+        val minY = layout.seats.minOf { it.y }
+        val maxY = layout.seats.maxOf { it.y }
+        return (maxX - minX) > 1.0 || (maxY - minY) > 1.0
+    }
+
+    private fun computeLayoutDMin(layout: WagonLayout): Double {
+        val seats = layout.seats
+        if (seats.size < 2) return 32.0
+        val nnDists = ArrayList<Double>(seats.size)
+        for (i in seats.indices) {
+            var best = Double.POSITIVE_INFINITY
+            for (j in seats.indices) {
+                if (i == j) continue
+                val d = hypot(seats[i].x - seats[j].x, seats[i].y - seats[j].y)
+                if (d > 5.0 && d < best) best = d
+            }
+            if (best.isFinite()) nnDists.add(best)
+        }
+        if (nnDists.isEmpty()) return 32.0
+        nnDists.sort()
+        return nnDists[nnDists.size / 2]
+    }
+
+    private fun fallbackCompartmentNo(seatNo: String): Int? {
+        val sInt = seatNo.toIntOrNull() ?: return null
+        return if (sInt >= 10) sInt / 10 else 1
+    }
+
+    private fun physicalCarriageDistance(cA: Int, cB: Int, carriageOrder: List<Int>): Int {
+        if (carriageOrder.isNotEmpty()) {
+            val idxA = carriageOrder.indexOf(cA)
+            val idxB = carriageOrder.indexOf(cB)
+            if (idxA >= 0 && idxB >= 0) return abs(idxA - idxB)
+        }
+        return abs(cA - cB)
+    }
+
     fun calculateTransferPenalty(
         seatA: SeatMeta,
         seatB: SeatMeta,
         isStandingB: Boolean,
-        config: OptimizerConfig
+        config: OptimizerConfig,
+        wagonLayouts: Map<String, WagonLayout> = emptyMap(),
+        carriageOrder: List<Int> = emptyList()
     ): Double {
         val (distMult, transferMult) = getProfileMultipliers(config.profile)
         val baseTransfer = config.pBaseTransfer * transferMult
@@ -165,7 +215,7 @@ object SeatOptimizer {
             return 0.0
         }
         if (isStandingB || seatA.seatUid == "STANDING" || seatB.seatUid == "STANDING") {
-            return config.pBaseTransfer + 100.0
+            return baseTransfer + 100.0
         }
         if (seatA.seatUid == seatB.seatUid) {
             return 0.0
@@ -173,32 +223,120 @@ object SeatOptimizer {
 
         val cA = seatA.carriageNo
         val cB = seatB.carriageNo
-        val deltaC = abs(cA - cB)
+        val useOrder = carriageOrder.isNotEmpty() && cA in carriageOrder && cB in carriageOrder
+        val idxA = if (useOrder) carriageOrder.indexOf(cA) else -1
+        val idxB = if (useOrder) carriageOrder.indexOf(cB) else -1
+        val deltaC = if (useOrder) abs(idxA - idxB) else abs(cA - cB)
 
         for ((d1, d2) in config.disconnectedCarriages) {
-            val low = min(d1, d2)
-            val high = max(d1, d2)
-            if (min(cA, cB) <= low && max(cA, cB) >= high) {
-                return baseTransfer + 600.0 * distMult
+            if (useOrder && d1 in carriageOrder && d2 in carriageOrder) {
+                val i1 = carriageOrder.indexOf(d1)
+                val i2 = carriageOrder.indexOf(d2)
+                val lowI = min(i1, i2)
+                val highI = max(i1, i2)
+                if (min(idxA, idxB) <= lowI && max(idxA, idxB) >= highI) {
+                    return baseTransfer + 600.0 * distMult
+                }
+            } else {
+                val low = min(d1, d2)
+                val high = max(d1, d2)
+                if (min(cA, cB) <= low && max(cA, cB) >= high) {
+                    return baseTransfer + 600.0 * distMult
+                }
             }
         }
 
+        val intA = seatA.seatNo.toIntOrNull()
+        val intB = seatB.seatNo.toIntOrNull()
+
         if (deltaC == 0) {
-            val distPenalty = if (seatA.compartmentNo != null &&
-                seatB.compartmentNo != null &&
-                seatA.compartmentNo == seatB.compartmentNo
-            ) {
-                15.0
+            val layout = findWagonLayout(wagonLayouts, cA)
+            val layoutSeatA = layout?.seats?.firstOrNull { it.seatNo == seatA.seatNo }
+            val layoutSeatB = layout?.seats?.firstOrNull { it.seatNo == seatB.seatNo }
+            val compA = layoutSeatA?.compartment ?: seatA.compartmentNo ?: fallbackCompartmentNo(seatA.seatNo)
+            val compB = layoutSeatB?.compartment ?: seatB.compartmentNo ?: fallbackCompartmentNo(seatB.seatNo)
+
+            val isDirectLayoutNeighbor = (layoutSeatA != null && seatB.seatNo in layoutSeatA.neighbors) ||
+                (layoutSeatB != null && seatA.seatNo in layoutSeatB.neighbors)
+
+            val isDirectPkpNeighbor = if (layout == null || (layoutSeatA == null && layoutSeatB == null)) {
+                if (compA != null && compA == compB) {
+                    val slots = mutableListOf(1, 2, 3, 4, 5, 6)
+                    if ((intA != null && intA % 10 in setOf(7, 8)) || (intB != null && intB % 10 in setOf(7, 8))) {
+                        slots.add(7)
+                        slots.add(8)
+                    }
+                    val compSlots = if (compA >= 1 && ((intA != null && intA >= 10) || (intB != null && intB >= 10))) {
+                        slots.map { (compA * 10 + it).toString() }
+                    } else {
+                        listOf(seatA.seatNo, seatB.seatNo).distinct()
+                    }
+                    seatB.seatNo in GrmParser.pkpCompartmentNeighbors(seatA.seatNo, compSlots) ||
+                        seatA.seatNo in GrmParser.pkpCompartmentNeighbors(seatB.seatNo, compSlots)
+                } else {
+                    false
+                }
             } else {
-                40.0
+                false
+            }
+
+            val hasValidCoords = layout != null &&
+                layoutSeatA != null &&
+                layoutSeatB != null &&
+                layoutHasValidCoordinates(layout)
+            val dMin = if (hasValidCoords) computeLayoutDMin(layout!!) else 32.0
+            val euclid = if (hasValidCoords) hypot(layoutSeatA!!.x - layoutSeatB!!.x, layoutSeatA.y - layoutSeatB.y) else Double.POSITIVE_INFINITY
+
+            val distPenalty = when {
+                isDirectLayoutNeighbor || isDirectPkpNeighbor -> {
+                    val tie = if (intA != null && intB != null) 0.05 * min(20, abs(intA - intB)) else 0.0
+                    4.0 + tie
+                }
+                (hasValidCoords && dMin > 1.0 && euclid / dMin <= 2.6) || (compA != null && compA == compB) -> {
+                    val proximityMetric = if (hasValidCoords && dMin > 1.0) {
+                        (euclid / dMin) * 3.5
+                    } else if (intA != null && intB != null) {
+                        abs(intA - intB).toDouble()
+                    } else {
+                        4.0
+                    }
+                    12.0 + min(12.0, proximityMetric)
+                }
+                else -> {
+                    val compDelta = if (compA != null && compB != null) {
+                        abs(compA - compB).toDouble()
+                    } else if (intA != null && intB != null) {
+                        abs(intA - intB) / 10.0
+                    } else {
+                        1.0
+                    }
+                    40.0 + min(25.0, compDelta * 5.0)
+                }
             }
             return baseTransfer + distPenalty * distMult
         }
 
         var distPenalty = 100.0 * (deltaC * deltaC).toDouble()
         val wars = config.warsCarriageNo
-        if (wars != null && min(cA, cB) < wars && wars < max(cA, cB)) {
-            distPenalty += config.wWarsCrossingPenalty
+        if (wars != null) {
+            val crossedWars = if (carriageOrder.isNotEmpty()) {
+                val iA = carriageOrder.indexOf(cA)
+                val iB = carriageOrder.indexOf(cB)
+                val iW = carriageOrder.indexOf(wars)
+                if (iA >= 0 && iB >= 0 && iW >= 0) {
+                    min(iA, iB) < iW && iW < max(iA, iB)
+                } else {
+                    min(cA, cB) < wars && wars < max(cA, cB)
+                }
+            } else {
+                min(cA, cB) < wars && wars < max(cA, cB)
+            }
+            if (crossedWars) {
+                distPenalty += config.wWarsCrossingPenalty
+            }
+        }
+        if (intA != null && intB != null) {
+            distPenalty += 0.01 * min(100, abs(intA - intB))
         }
         return baseTransfer + distPenalty * distMult
     }
@@ -339,15 +477,78 @@ object SeatOptimizer {
         excludedCarriages: Set<Int>,
         seatFilters: SeatFilterPrefs = SeatFilterPrefs(),
         privacyCtx: Map<String, PrivacyEntry> = emptyMap(),
-        preservePrivacyDistinct: Boolean = false
+        preservePrivacyDistinct: Boolean = false,
+        wagonLayouts: Map<String, WagonLayout> = emptyMap()
     ): Map<String, List<Int>> {
-        val groupedCounts = HashMap<EquivalenceKey, Int>()
-        val pruned = LinkedHashMap<String, List<Int>>()
-        for ((seatUid, vec) in availabilityMatrix) {
+        val candidateUids = ArrayList<String>()
+        for (seatUid in availabilityMatrix.keys) {
             if (seatUid in excludedSeats) continue
             val meta = seatsMeta[seatUid] ?: continue
             if (meta.carriageNo in excludedCarriages) continue
             if (!GrmParser.isSeatAllowed(meta.seatTags, seatFilters)) continue
+            candidateUids.add(seatUid)
+        }
+        if (candidateUids.isEmpty()) return emptyMap()
+
+        // Build bidirectional neighbor lookup for handoff-boundary seat preservation
+        val neighborLookup = HashMap<String, MutableSet<String>>()
+        for ((cKey, lay) in wagonLayouts) {
+            val cNo = if (lay.carriageNo > 0) lay.carriageNo else (cKey.toIntOrNull() ?: continue)
+            for (s in lay.seats) {
+                val u = "${cNo}_${s.seatNo}"
+                for (n in s.neighbors) {
+                    val v = "${cNo}_$n"
+                    neighborLookup.getOrPut(u) { HashSet() }.add(v)
+                    neighborLookup.getOrPut(v) { HashSet() }.add(u)
+                }
+            }
+        }
+        val seatsByComp = HashMap<Pair<Int, Int>, MutableList<String>>()
+        for ((_, meta) in seatsMeta) {
+            val comp = meta.compartmentNo ?: fallbackCompartmentNo(meta.seatNo)
+            if (comp != null) {
+                seatsByComp.getOrPut(meta.carriageNo to comp) { ArrayList() }.add(meta.seatNo)
+            }
+        }
+        for (uid in candidateUids) {
+            if (!neighborLookup[uid].isNullOrEmpty()) continue
+            val meta = seatsMeta[uid] ?: continue
+            val comp = meta.compartmentNo ?: fallbackCompartmentNo(meta.seatNo) ?: continue
+            val sInt = meta.seatNo.toIntOrNull()
+            val compNos = seatsByComp[meta.carriageNo to comp].orEmpty()
+            val fullSlots = if (comp >= 1 && sInt != null && sInt >= 10) {
+                val base = comp * 10
+                (compNos + (1..6).map { (base + it).toString() }).distinct().sorted()
+            } else {
+                compNos
+            }
+            for (n in GrmParser.pkpCompartmentNeighbors(meta.seatNo, fullSlots)) {
+                val v = "${meta.carriageNo}_$n"
+                neighborLookup.getOrPut(uid) { HashSet() }.add(v)
+                neighborLookup.getOrPut(v) { HashSet() }.add(uid)
+            }
+        }
+
+        val allowedNonExcluded = candidateUids.toHashSet()
+        val handoffBoundaryUids = HashSet<String>()
+        for (uid in candidateUids) {
+            val vecU = availabilityMatrix[uid] ?: continue
+            val nbrs = neighborLookup[uid].orEmpty()
+            val hasHandoffNeighbor = nbrs.any { v ->
+                if (v !in allowedNonExcluded) return@any false
+                val vecV = availabilityMatrix[v] ?: return@any false
+                if (vecV == vecU) return@any false
+                vecU.indices.any { idx -> vecU[idx] == 0 && vecV.getOrNull(idx) == 1 }
+            }
+            if (hasHandoffNeighbor) {
+                handoffBoundaryUids.add(uid)
+            }
+        }
+
+        val groups = LinkedHashMap<EquivalenceKey, MutableList<String>>()
+        for (seatUid in candidateUids) {
+            val vec = availabilityMatrix[seatUid] ?: continue
+            val meta = seatsMeta[seatUid] ?: continue
             val tier = GrmParser.seatPriorityTier(meta.seatTags)
             val pEntry = if (preservePrivacyDistinct) privacyCtx[seatUid] else null
             val key = EquivalenceKey(
@@ -358,9 +559,30 @@ object SeatOptimizer {
                 pEntry?.adjFree.orEmpty(),
                 pEntry?.compFree.orEmpty()
             )
-            val cnt = groupedCounts[key] ?: 0
-            if (cnt < 2) {
-                groupedCounts[key] = cnt + 1
+            groups.getOrPut(key) { ArrayList() }.add(seatUid)
+        }
+
+        val selectedUids = HashSet<String>()
+        for ((_, members) in groups) {
+            val sortedMembers = members.sortedWith(
+                compareBy<String>(
+                    { seatsMeta[it]?.seatNo?.toIntOrNull() ?: 999 },
+                    { it }
+                )
+            )
+            val kept = LinkedHashSet<String>()
+            if (sortedMembers.isNotEmpty()) kept.add(sortedMembers.first())
+            if (sortedMembers.size > 1) kept.add(sortedMembers.last())
+            for (m in sortedMembers) {
+                if (kept.size >= 6) break
+                if (m in handoffBoundaryUids) kept.add(m)
+            }
+            selectedUids.addAll(kept)
+        }
+
+        val pruned = LinkedHashMap<String, List<Int>>(selectedUids.size)
+        for ((seatUid, vec) in availabilityMatrix) {
+            if (seatUid in selectedUids) {
                 pruned[seatUid] = vec
             }
         }
@@ -422,7 +644,8 @@ object SeatOptimizer {
         privacyCtx: Map<String, PrivacyEntry> = emptyMap()
     ): Double {
         if (block.isStanding) {
-            return -config.pStandingPerMin * block.durationMin
+            val (_, transferMult) = getProfileMultipliers(config.profile)
+            return -config.pStandingPerMin * transferMult * block.durationMin
         }
         val ratio = block.durationMin.toDouble() / max(1.0, totalTripMin.toDouble())
         var score = config.wDuration * ratio.pow(1.6)
@@ -431,12 +654,15 @@ object SeatOptimizer {
         }
         if (config.profile == OptimizationProfile.MAX_PRIVACY && privacyCtx.isNotEmpty() && segmentDurations.isNotEmpty()) {
             val pm = computeBlockPrivacyMetrics(block, segmentDurations, privacyCtx)
+            var rawPrivacyBonus = 0.0
             if (pm.compRatio != null && pm.compRatio > 0.0) {
-                score += config.wPrivacyCompartment * ratio * pm.compRatio
+                rawPrivacyBonus += config.wPrivacyCompartment * ratio * pm.compRatio
             }
             if (pm.adjRatio != null && pm.adjRatio > 0.0) {
-                score += config.wPrivacyAdjacent * ratio * pm.adjRatio
+                rawPrivacyBonus += config.wPrivacyAdjacent * ratio * pm.adjRatio
             }
+            val isPartialBlock = block.durationMin < totalTripMin
+            score += if (isPartialBlock) min(25.0, rawPrivacyBonus) else rawPrivacyBonus
         }
         score -= GrmParser.seatTierPenalty(block.seat.seatTags)
         return score
@@ -449,15 +675,38 @@ object SeatOptimizer {
         excludedPrimarySeats: Set<String> = emptySet(),
         excludedCarriages: Set<Int> = emptySet(),
         requireAtLeastOneSeat: Boolean = false,
-        privacyCtx: Map<String, PrivacyEntry> = emptyMap()
+        privacyCtx: Map<String, PrivacyEntry> = emptyMap(),
+        wagonLayouts: Map<String, WagonLayout> = emptyMap(),
+        carriageOrder: List<Int> = emptyList()
     ): Pair<Double, List<AvailabilityBlock>>? {
         val numSegments = segmentDurations.size
         if (numSegments == 0) return null
         val totalTripMin = segmentDurations.sum()
+        val (_, transferMult) = getProfileMultipliers(config.profile)
 
         val activeBlocks = blocks.filter { b ->
             b.isStanding ||
                 (b.seat.seatUid !in excludedPrimarySeats && b.seat.carriageNo !in excludedCarriages)
+        }
+
+        // When MINIMAL_TRANSFERS is active (and we are not in the seated-or-standing fallback pass),
+        // prefer a 100% seated path whenever one exists so transferMult never pushes the user onto the corridor.
+        if (config.profile == OptimizationProfile.MINIMAL_TRANSFERS && !requireAtLeastOneSeat) {
+            val seatedOnlyBlocks = activeBlocks.filter { !it.isStanding }
+            if (seatedOnlyBlocks.isNotEmpty()) {
+                val seatedRes = findOptimalPath(
+                    blocks = seatedOnlyBlocks,
+                    segmentDurations = segmentDurations,
+                    config = config,
+                    excludedPrimarySeats = excludedPrimarySeats,
+                    excludedCarriages = excludedCarriages,
+                    requireAtLeastOneSeat = true,
+                    privacyCtx = privacyCtx,
+                    wagonLayouts = wagonLayouts,
+                    carriageOrder = carriageOrder
+                )
+                if (seatedRes != null) return seatedRes
+            }
         }
 
         val blocksByStart = Array(numSegments) { ArrayList<AvailabilityBlock>() }
@@ -489,9 +738,16 @@ object SeatOptimizer {
                 var bestSeatedNextId: String? = null
                 for (nextB in blocksByStart[b.endSeg]) {
                     if (!b.isStanding && b.seat.seatUid == nextB.seat.seatUid) continue
-                    var penalty = calculateTransferPenalty(b.seat, nextB.seat, nextB.isStanding, config)
+                    var penalty = calculateTransferPenalty(
+                        b.seat,
+                        nextB.seat,
+                        nextB.isStanding,
+                        config,
+                        wagonLayouts = wagonLayouts,
+                        carriageOrder = carriageOrder
+                    )
                     if (requireAtLeastOneSeat && (b.isStanding != nextB.isStanding)) {
-                        penalty = config.pBaseTransfer * 0.35 + 100.0
+                        penalty = config.pBaseTransfer * transferMult * 0.35 + 100.0
                     }
 
                     val nextDp = dp[nextB.blockId]
@@ -574,6 +830,17 @@ object SeatOptimizer {
             )
         )
 
+        val layoutCompMap = HashMap<Pair<Int, String>, Int>()
+        for ((cKey, lay) in availMap.wagonLayouts) {
+            val layCar = if (lay.carriageNo > 0) lay.carriageNo else (cKey.toIntOrNull() ?: continue)
+            for (s in lay.seats) {
+                val comp = s.compartment
+                if (comp != null) {
+                    layoutCompMap[layCar to s.seatNo] = comp
+                }
+            }
+        }
+
         val availMatrix = LinkedHashMap<String, List<Int>>(sortedSeats.size)
         val seatsMeta = LinkedHashMap<String, SeatMeta>(sortedSeats.size)
 
@@ -582,7 +849,7 @@ object SeatOptimizer {
             val isAuto = sNo.startsWith("AUTO")
             val sInt = if (isAuto) 1 else (sNo.toIntOrNull() ?: 1)
             val cInt = if (isAuto) 0 else (cNo.toIntOrNull() ?: 1)
-            val comp = if (isAuto) null else (if (sInt >= 10) sInt / 10 else 1)
+            val comp = if (isAuto) null else (layoutCompMap[cInt to sNo] ?: (if (sInt >= 10) sInt / 10 else 1))
             val mergedTags = LinkedHashSet<String>()
             val vec = segs.map { seg ->
                 val freeInC = seg.carriages[cNo].orEmpty()
@@ -612,7 +879,8 @@ object SeatOptimizer {
         segmentDates: List<String> = emptyList(),
         defaultTravelDate: String = "",
         segmentStandingStatuses: List<String?> = emptyList(),
-        wagonLayouts: Map<String, WagonLayout> = emptyMap()
+        wagonLayouts: Map<String, WagonLayout> = emptyMap(),
+        carriageOrder: List<Int> = emptyList()
     ): List<OptimizationStrategy> {
         val hasAnyAllowedSeat = availabilityMatrix.keys.any { uid ->
             val m = seatsMeta[uid]
@@ -654,18 +922,39 @@ object SeatOptimizer {
                     excludedCarriages,
                     config.seatFilters,
                     privacyCtx = privacyCtx,
-                    preservePrivacyDistinct = isPrivacyProfile
+                    preservePrivacyDistinct = isPrivacyProfile,
+                    wagonLayouts = wagonLayouts
                 )
                 if (prunedDiv.isNotEmpty()) {
                     val blocksDiv = generateCandidateBlocks(prunedDiv, seatsMeta, segmentDurations)
-                    val candidate = findOptimalPath(
+                    var candidate = findOptimalPath(
                         blocksDiv,
                         segmentDurations,
                         config,
-                        requireAtLeastOneSeat = prevHadStanding,
-                        privacyCtx = privacyCtx
+                        requireAtLeastOneSeat = false,
+                        privacyCtx = privacyCtx,
+                        wagonLayouts = wagonLayouts,
+                        carriageOrder = carriageOrder
                     )
-                    if (candidate != null && (prevHadStanding || candidate.second.none { it.isStanding })) {
+                    if (candidate != null &&
+                        prevHadStanding &&
+                        candidate.second.all { it.isStanding } &&
+                        blocksDiv.any { !it.isStanding }
+                    ) {
+                        candidate = findOptimalPath(
+                            blocksDiv,
+                            segmentDurations,
+                            config,
+                            requireAtLeastOneSeat = true,
+                            privacyCtx = privacyCtx,
+                            wagonLayouts = wagonLayouts,
+                            carriageOrder = carriageOrder
+                        )
+                    }
+                    if (candidate != null &&
+                        candidate.second.any { !it.isStanding } &&
+                        (prevHadStanding || candidate.second.none { it.isStanding })
+                    ) {
                         res = candidate
                     }
                 }
@@ -679,7 +968,8 @@ object SeatOptimizer {
                     emptySet(),
                     config.seatFilters,
                     privacyCtx = privacyCtx,
-                    preservePrivacyDistinct = isPrivacyProfile
+                    preservePrivacyDistinct = isPrivacyProfile,
+                    wagonLayouts = wagonLayouts
                 )
                 if (pruned.isNotEmpty()) {
                     val blocks = generateCandidateBlocks(pruned, seatsMeta, segmentDurations)
@@ -687,16 +977,23 @@ object SeatOptimizer {
                         blocks,
                         segmentDurations,
                         config,
-                        requireAtLeastOneSeat = prevHadStanding,
-                        privacyCtx = privacyCtx
+                        requireAtLeastOneSeat = false,
+                        privacyCtx = privacyCtx,
+                        wagonLayouts = wagonLayouts,
+                        carriageOrder = carriageOrder
                     )
-                    if (res != null && res.second.all { it.isStanding } && !prevHadStanding) {
+                    if (res != null &&
+                        res.second.all { it.isStanding } &&
+                        blocks.any { !it.isStanding }
+                    ) {
                         val fallbackSeated = findOptimalPath(
                             blocks,
                             segmentDurations,
                             config,
                             requireAtLeastOneSeat = true,
-                            privacyCtx = privacyCtx
+                            privacyCtx = privacyCtx,
+                            wagonLayouts = wagonLayouts,
+                            carriageOrder = carriageOrder
                         )
                         if (fallbackSeated != null) res = fallbackSeated
                     }
@@ -869,7 +1166,7 @@ object SeatOptimizer {
                 isAutoMode ->
                     "Podział biletów na siedząco (${formatTransfersPl(transfersCount)})"
                 transfersCount == 0 && standingMin == 0 ->
-                    "100% Trasy bez przesiadek (Złoty Strzał)"
+                    "100% trasy bez przesiadek"
                 carriagesUsed.size == 1 && standingMin == 0 ->
                     "Przesiadka w tym samym wagonie (Wagon ${carriagesUsed[0]}, ${formatTransfersPl(transfersCount)})"
                 standingMin > 0 && transfersCount == 0 ->
@@ -946,7 +1243,9 @@ object SeatOptimizer {
                 profile = profile,
                 seatFilters = seatFilters.copy(allowBike = true)
             ),
-            topK = 1
+            topK = 1,
+            wagonLayouts = map.wagonLayouts,
+            carriageOrder = map.carriageOrder
         )
         val bestBike = bikeStrategies.firstOrNull() ?: return null
         val bestCur = currentStrategies.firstOrNull()
@@ -1176,7 +1475,8 @@ object SeatOptimizer {
     private fun evaluateClusterProximity(
         uids: List<String>,
         seatsMeta: Map<String, SeatMeta>,
-        nbrMap: Map<String, Set<String>>
+        nbrMap: Map<String, Set<String>>,
+        carriageOrder: List<Int> = emptyList()
     ): GroupCluster {
         val metas = uids.mapNotNull { seatsMeta[it] }
         val cars = metas.map { it.carriageNo }.toSet()
@@ -1196,7 +1496,12 @@ object SeatOptimizer {
             if (comps.size == 1) return GroupCluster(uids, 1, 1350.0, "Ten sam przedział")
             return GroupCluster(uids, 2, 900.0, "Ten sam wagon")
         }
-        val span = (cars.maxOrNull() ?: 0) - (cars.minOrNull() ?: 0)
+        val span = if (carriageOrder.isNotEmpty() && cars.all { it in carriageOrder }) {
+            val indices = cars.map { carriageOrder.indexOf(it) }
+            (indices.maxOrNull() ?: 0) - (indices.minOrNull() ?: 0)
+        } else {
+            (cars.maxOrNull() ?: 0) - (cars.minOrNull() ?: 0)
+        }
         return if (span <= 1) GroupCluster(uids, 3, 120.0, "Sąsiednie wagony")
         else GroupCluster(uids, 3, -400.0, "Różne wagony")
     }
@@ -1205,7 +1510,8 @@ object SeatOptimizer {
         poolUids: List<String>,
         k: Int,
         seatsMeta: Map<String, SeatMeta>,
-        nbrMap: Map<String, Set<String>>
+        nbrMap: Map<String, Set<String>>,
+        carriageOrder: List<Int> = emptyList()
     ): GroupCluster? {
         if (poolUids.size < k) return null
         val ordered = poolUids.sortedWith(
@@ -1242,7 +1548,7 @@ object SeatOptimizer {
                     val cComp = cm.compartmentNo ?: if (cn >= 10) cn / 10 else 1
                     val isNbr = if ((nbrMap[cand].orEmpty() intersect chosenSet).isNotEmpty()) 0L else 1L
                     val sameComp = if (cm.carriageNo == sm.carriageNo && cComp == sComp) 0L else 1L
-                    val carDiff = abs(cm.carriageNo - sm.carriageNo).toLong()
+                    val carDiff = physicalCarriageDistance(cm.carriageNo, sm.carriageNo, carriageOrder).toLong()
                     val tierPen = GrmParser.seatPriorityTier(cm.seatTags).toLong()
                     val rankVal = isNbr * 1_000_000L + sameComp * 100_000L + (carDiff * 100L + tierPen * 10L) * 1_000L + abs(cn - sn).toLong()
                     if (rankVal < bestRank) {
@@ -1256,7 +1562,7 @@ object SeatOptimizer {
             }
             if (chosen.size < k) continue
             chosen.sortWith(compareBy<String>({ seatsMeta[it]?.carriageNo ?: 99 }, { seatsMeta[it]?.seatNo?.toIntOrNull() ?: 999 }))
-            val cl = evaluateClusterProximity(chosen, seatsMeta, nbrMap)
+            val cl = evaluateClusterProximity(chosen, seatsMeta, nbrMap, carriageOrder)
             val avgPen = chosen.sumOf { GrmParser.seatTierPenalty(seatsMeta[it]?.seatTags.orEmpty()) } / k
             val sc = -cl.tier * 10_000.0 + cl.bonus - avgPen
             if (sc > bestScore) {
@@ -1280,6 +1586,7 @@ object SeatOptimizer {
         defaultTravelDate: String = "",
         segmentStandingStatuses: List<String?> = emptyList(),
         wagonLayouts: Map<String, WagonLayout> = emptyMap(),
+        carriageOrder: List<Int> = emptyList(),
         passengerCount: Int = 1,
         groupMode: GroupMode = GroupMode.TOGETHER
     ): List<OptimizationStrategy> {
@@ -1297,7 +1604,8 @@ object SeatOptimizer {
                 segmentDates = segmentDates,
                 defaultTravelDate = defaultTravelDate,
                 segmentStandingStatuses = segmentStandingStatuses,
-                wagonLayouts = wagonLayouts
+                wagonLayouts = wagonLayouts,
+                carriageOrder = carriageOrder
             )
         }
 
@@ -1334,9 +1642,33 @@ object SeatOptimizer {
                 var okAll = true
 
                 for (pIdx in 1..k) {
-                    val pruned = pruneEquivalentSeats(remMatrix, seatsMeta, emptySet(), emptySet(), config.seatFilters)
+                    val pruned = pruneEquivalentSeats(
+                        remMatrix,
+                        seatsMeta,
+                        emptySet(),
+                        emptySet(),
+                        config.seatFilters,
+                        wagonLayouts = wagonLayouts
+                    )
                     val blocks = generateCandidateBlocks(pruned, seatsMeta, segmentDurations)
-                    val res = findOptimalPath(blocks, segmentDurations, config)
+                    var res = findOptimalPath(
+                        blocks,
+                        segmentDurations,
+                        config,
+                        requireAtLeastOneSeat = false,
+                        wagonLayouts = wagonLayouts,
+                        carriageOrder = carriageOrder
+                    )
+                    if (res != null && res.second.all { it.isStanding } && blocks.any { !it.isStanding }) {
+                        res = findOptimalPath(
+                            blocks,
+                            segmentDurations,
+                            config,
+                            requireAtLeastOneSeat = true,
+                            wagonLayouts = wagonLayouts,
+                            carriageOrder = carriageOrder
+                        )
+                    }
                     if (res == null) {
                         okAll = false
                         break
@@ -1451,13 +1783,13 @@ object SeatOptimizer {
                     var foundSameCar = false
                     for ((cNo, cUids) in byCar.toSortedMap()) {
                         if (cUids.size >= k) {
-                            val cl = pickBestClusterInPool(cUids, k, seatsMeta, nbrMap) ?: continue
+                            val cl = pickBestClusterInPool(cUids, k, seatsMeta, nbrMap, carriageOrder) ?: continue
                             foundSameCar = true
                             gBlocks.add(GroupBlock("G_${cNo}_${cl.uids.joinToString("_")}_${i}_$j", cl.uids, cNo, i, j, dur, false, cl.bonus, cl.label))
                         }
                     }
                     if (!foundSameCar) {
-                        val cl = pickBestClusterInPool(freeHere, k, seatsMeta, nbrMap)
+                        val cl = pickBestClusterInPool(freeHere, k, seatsMeta, nbrMap, carriageOrder)
                         if (cl != null) {
                             val leadCar = seatsMeta[cl.uids.first()]?.carriageNo ?: 0
                             gBlocks.add(GroupBlock("GM_${cl.uids.joinToString("_")}_${i}_$j", cl.uids, leadCar, i, j, dur, false, cl.bonus, cl.label))
@@ -1477,7 +1809,8 @@ object SeatOptimizer {
             }
 
             fun scoreGb(gb: GroupBlock): Double {
-                if (gb.isStanding) return -config.pStandingPerMin * gb.durationMin
+                val (_, transferMult) = getProfileMultipliers(config.profile)
+                if (gb.isStanding) return -config.pStandingPerMin * transferMult * gb.durationMin
                 val ratio = gb.durationMin.toDouble() / totalTripMin.toDouble()
                 var sc = config.wDuration * ratio.pow(1.6)
                 if (gb.endSeg == numSegments) sc += config.wFinalBonus * ratio
@@ -1487,12 +1820,13 @@ object SeatOptimizer {
             }
 
             fun transferPen(a: GroupBlock, b: GroupBlock): Double {
+                val (_, transferMult) = getProfileMultipliers(config.profile)
                 if (a.isStanding && b.isStanding) return 0.0
-                if (a.isStanding || b.isStanding) return config.pBaseTransfer + 100.0
+                if (a.isStanding || b.isStanding) return config.pBaseTransfer * transferMult + 100.0
                 if (a.uids == b.uids) return 0.0
                 val la = seatsMeta[a.uids.first()] ?: return config.pBaseTransfer
                 val lb = seatsMeta[b.uids.first()] ?: return config.pBaseTransfer
-                return calculateTransferPenalty(la, lb, false, config)
+                return calculateTransferPenalty(la, lb, false, config, wagonLayouts, carriageOrder)
             }
 
             val dp = HashMap<String, Pair<Double, String?>>(gBlocks.size)

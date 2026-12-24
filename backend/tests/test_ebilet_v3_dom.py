@@ -1109,3 +1109,68 @@ class TestEbiletV3RealDOM:
 
         assert fallback_map.fast_path_used is False
         assert len(fallback_map.segments) == 9
+
+    def test_wbnet_v2_and_grm_iframe_url_parsers(self):
+        """Verifies wbnet_v2 SVG URL parsing/building and grm-bb.intercity.pl iframe URL extraction."""
+        from backend.app.scraper import grm_parser
+
+        svg_v2 = (
+            "https://api-gateway.intercity.pl/grm/wagon/svg/wbnet_v2/IC/61120/7/"
+            "1326,WITHOUT_COMPARTMENTS/202612252140/202612252159/5100773/5100570/false"
+        )
+        sklad_v2 = (
+            "https://api-gateway.intercity.pl/grm/sklad/wbnet/IC/61120/"
+            "202612252140/5100773/202612252159/5100570/false"
+        )
+        tmpl = grm_parser.parse_grm_url_template("", svg_v2)
+        assert tmpl == {
+            "host": "https://api-gateway.intercity.pl",
+            "category": "IC",
+            "train_no": "61120",
+        }
+        assert grm_parser.parse_grm_url_template(sklad_v2) == tmpl
+
+        assert (
+            grm_parser.build_grm_sklad_url(
+                tmpl,
+                from_epa="5100773",
+                to_epa="5100570",
+                dep_dt="202612252140",
+                arr_dt="202612252159",
+                use_v2=True,
+            )
+            == sklad_v2
+        )
+        assert (
+            grm_parser.build_grm_svg_url(
+                tmpl,
+                wagon_no="7",
+                schema_id="1326,WITHOUT_COMPARTMENTS",
+                from_epa="5100773",
+                to_epa="5100570",
+                dep_dt="202612252140",
+                arr_dt="202612252159",
+                use_v2=True,
+            )
+            == svg_v2
+        )
+
+        iframe_url = (
+            "https://grm-bb.intercity.pl/?clientAppUrl=https%3A%2F%2Febilet.intercity.pl"
+            "&apiKey=f584e198-fd77-4367-ab8e-50f5a4dc0c80&category=IC&number=61120"
+            "&firstStationDateTime=2026-12-25+21%3A40%3A00&lastStationDateTime=2026-12-25+21%3A59%3A00"
+            "&fromStationCode=5100773&toStationCode=5100570&parlament=false"
+        )
+        parsed = grm_parser.parse_grm_iframe_url(iframe_url)
+        assert parsed == {
+            "api_host": "https://api-gateway.intercity.pl",
+            "category": "IC",
+            "train_no": "61120",
+            "from_epa": "5100773",
+            "to_epa": "5100570",
+            "dep_dt": "202612252140",
+            "arr_dt": "202612252159",
+            "parlament": "false",
+            "api_key": "f584e198-fd77-4367-ab8e-50f5a4dc0c80",
+        }
+        assert grm_parser.parse_grm_iframe_url("https://example.com/?foo=bar") is None

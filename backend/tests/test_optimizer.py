@@ -50,6 +50,8 @@ class TestSingleSeatWholeRoute:
         assert best.steps[0].seat_uid == "5_20"
         assert best.steps[0].from_station_idx == 0
         assert best.steps[0].to_station_idx == 6
+        assert best.title == "100% trasy bez przesiadek"
+        assert "Złoty Strzał" not in best.title
 
 
 class TestClassicBCBlock:
@@ -354,3 +356,298 @@ class TestStandingMergingAndPluralization:
         )
         assert bal and min_tr
         assert min_tr[0].transfers_count <= bal[0].transfers_count
+
+
+class TestIntraCarriageContinuityAndOrder:
+    """Tests for same-carriage seat proximity, neighbor-aware pruning, carriage_order, and MAX_PRIVACY continuity."""
+
+    def test_opole_lubliniec_koluszki_prefers_adjacent_seat_11_85_across_all_profiles(self):
+        station_names = ["Opole Główne", "Lubliniec", "Koluszki"]
+        segment_durations = [40, 80]
+        avail = {
+            "11_89": [1, 0],
+            "11_81": [0, 1],
+            "11_85": [0, 1],
+            "10_65": [0, 1],
+        }
+        meta = {
+            "11_89": SeatMeta(seat_uid="11_89", carriage_no=11, seat_no="89", compartment_no=8),
+            "11_81": SeatMeta(seat_uid="11_81", carriage_no=11, seat_no="81", compartment_no=8),
+            "11_85": SeatMeta(seat_uid="11_85", carriage_no=11, seat_no="85", compartment_no=8),
+            "10_65": SeatMeta(seat_uid="10_65", carriage_no=10, seat_no="65", compartment_no=6),
+        }
+
+        for profile in (
+            OptimizationProfile.BALANCED,
+            OptimizationProfile.MINIMAL_WALKING,
+            OptimizationProfile.MINIMAL_TRANSFERS,
+        ):
+            strategies = solve_top_strategies(
+                avail,
+                meta,
+                station_names,
+                segment_durations,
+                config=OptimizerConfig(profile=profile),
+                top_k=3,
+            )
+            assert len(strategies) >= 1
+            best = strategies[0]
+            assert [s.seat_uid for s in best.steps] == ["11_89", "11_85"], (
+                f"Profile {profile}: expected ['11_89', '11_85'], got {[s.seat_uid for s in best.steps]}"
+            )
+
+        # Under MAX_PRIVACY with explicit open/paired layout (85 next to 89, 81 next to occupied 82),
+        # privacy is equal so MAX_PRIVACY also selects 11_89 -> 11_85 (never 10_65 or 11_81).
+        paired_layout = {
+            "11": {
+                "carriage_no": 11,
+                "layout_type": "open",
+                "seats": [
+                    {"seat_no": "81", "x": 40.0, "y": 20.0, "compartment": 8, "neighbors": ["82"], "tags": []},
+                    {"seat_no": "82", "x": 40.0, "y": 56.0, "compartment": 8, "neighbors": ["81"], "tags": []},
+                    {"seat_no": "85", "x": 84.0, "y": 56.0, "compartment": 8, "neighbors": ["89"], "tags": []},
+                    {"seat_no": "89", "x": 84.0, "y": 20.0, "compartment": 8, "neighbors": ["85"], "tags": []},
+                ],
+            }
+        }
+        max_priv_strategies = solve_top_strategies(
+            avail,
+            meta,
+            station_names,
+            segment_durations,
+            config=OptimizerConfig(profile=OptimizationProfile.MAX_PRIVACY),
+            wagon_layouts=paired_layout,
+            top_k=3,
+        )
+        assert len(max_priv_strategies) >= 1
+        assert [s.seat_uid for s in max_priv_strategies[0].steps] == ["11_89", "11_85"]
+
+    def test_opole_lubliniec_koluszki_pruning_pressure_preserves_handoff_seat_11_85(self):
+        station_names = ["Opole Główne", "Lubliniec", "Koluszki"]
+        segment_durations = [40, 80]
+        avail = {
+            "11_89": [1, 0],
+            "11_81": [0, 1],
+            "11_82": [0, 1],
+            "11_83": [0, 1],
+            "11_85": [0, 1],
+            "11_86": [0, 1],
+        }
+        meta = {
+            uid: SeatMeta(seat_uid=uid, carriage_no=11, seat_no=uid.split("_")[1], compartment_no=8)
+            for uid in avail
+        }
+        wagon_layouts = {
+            "11": {
+                "carriage_no": 11,
+                "layout_type": "compartment",
+                "seats": [
+                    {"seat_no": "81", "x": 40.0, "y": 20.0, "compartment": 8, "neighbors": ["85"], "tags": []},
+                    {"seat_no": "82", "x": 84.0, "y": 20.0, "compartment": 8, "neighbors": ["86"], "tags": []},
+                    {"seat_no": "83", "x": 40.0, "y": 92.0, "compartment": 8, "neighbors": ["85"], "tags": []},
+                    {"seat_no": "85", "x": 40.0, "y": 56.0, "compartment": 8, "neighbors": ["81", "83", "89"], "tags": []},
+                    {"seat_no": "86", "x": 84.0, "y": 56.0, "compartment": 8, "neighbors": ["82"], "tags": []},
+                    {"seat_no": "89", "x": 84.0, "y": 92.0, "compartment": 8, "neighbors": ["85"], "tags": []},
+                ],
+            }
+        }
+
+        strategies = solve_top_strategies(
+            avail,
+            meta,
+            station_names,
+            segment_durations,
+            config=OptimizerConfig(profile=OptimizationProfile.BALANCED),
+            wagon_layouts=wagon_layouts,
+            top_k=3,
+        )
+        assert len(strategies) >= 1
+        assert [s.seat_uid for s in strategies[0].steps] == ["11_89", "11_85"]
+
+    def test_carriage_order_controls_physical_transfer_preference(self):
+        station_names = ["A", "B", "C"]
+        segment_durations = [40, 40]
+        avail = {
+            "11_11": [1, 0],
+            "14_11": [0, 1],
+            "10_11": [0, 1],
+        }
+        meta = {
+            "11_11": SeatMeta(seat_uid="11_11", carriage_no=11, seat_no="11", compartment_no=1),
+            "14_11": SeatMeta(seat_uid="14_11", carriage_no=14, seat_no="11", compartment_no=1),
+            "10_11": SeatMeta(seat_uid="10_11", carriage_no=10, seat_no="11", compartment_no=1),
+        }
+
+        # Physical order [14, 11, 10] puts 14 and 10 both adjacent to 11 (delta_c=1);
+        # whereas [11, 14, 10] puts 14 right next to 11 (delta_c=1) and 10 two cars away (delta_c=2)
+        s_order_14_adj = solve_top_strategies(
+            avail, meta, station_names, segment_durations,
+            carriage_order=[11, 14, 10],
+            top_k=1,
+        )
+        assert [s.seat_uid for s in s_order_14_adj[0].steps] == ["11_11", "14_11"]
+
+        # Reverse physical order [11, 10, 14] puts 10 right next to 11 (delta_c=1) and 14 two cars away (delta_c=2)
+        s_order_10_adj = solve_top_strategies(
+            avail, meta, station_names, segment_durations,
+            carriage_order=[11, 10, 14],
+            top_k=1,
+        )
+        assert [s.seat_uid for s in s_order_10_adj[0].steps] == ["11_11", "10_11"]
+
+    def test_max_privacy_stays_in_wagon_11_on_partial_leg_instead_of_jumping_to_empty_wagon_10(self):
+        station_names = ["Opole Główne", "Lubliniec", "Koluszki"]
+        segment_durations = [40, 80]
+        avail = {
+            "11_89": [1, 0],
+            "11_85": [0, 1],
+            "10_61": [0, 1],
+            "10_62": [0, 1],
+            "10_63": [0, 1],
+            "10_64": [0, 1],
+            "10_65": [0, 1],
+            "10_66": [0, 1],
+        }
+        meta = {
+            uid: SeatMeta(
+                seat_uid=uid,
+                carriage_no=int(uid.split("_")[0]),
+                seat_no=uid.split("_")[1],
+                compartment_no=int(uid.split("_")[1]) // 10,
+            )
+            for uid in avail
+        }
+
+        strategies = solve_top_strategies(
+            avail,
+            meta,
+            station_names,
+            segment_durations,
+            config=OptimizerConfig(profile=OptimizationProfile.MAX_PRIVACY),
+            top_k=3,
+        )
+        assert len(strategies) >= 1
+        assert [s.seat_uid for s in strategies[0].steps] == ["11_89", "11_85"]
+
+    def test_minimal_transfers_never_forces_standing_when_all_legs_seated_in_same_carriage(self):
+        station_names = ["A", "B", "C", "D"]
+        segment_durations = [60, 60, 60]
+        avail = {
+            "11_89": [1, 0, 0],
+            "11_85": [0, 1, 0],
+            "11_91": [0, 0, 1],
+        }
+        meta = {
+            uid: SeatMeta(
+                seat_uid=uid,
+                carriage_no=11,
+                seat_no=uid.split("_")[1],
+                compartment_no=int(uid.split("_")[1]) // 10,
+            )
+            for uid in avail
+        }
+
+        strategies = solve_top_strategies(
+            avail,
+            meta,
+            station_names,
+            segment_durations,
+            config=OptimizerConfig(profile=OptimizationProfile.MINIMAL_TRANSFERS),
+            top_k=1,
+        )
+        assert len(strategies) == 1
+        assert strategies[0].total_standing_min == 0
+        assert [s.seat_uid for s in strategies[0].steps] == ["11_89", "11_85", "11_91"]
+
+    def test_group_together_respects_carriage_order_for_adjacent_carriages(self):
+        from backend.app.optimizer.solver import solve_group_strategies
+
+        station_names = ["A", "B"]
+        segment_durations = [60]
+        avail = {
+            "11_11": [1],
+            "14_11": [1],
+            "10_11": [1],
+        }
+        meta = {
+            uid: SeatMeta(
+                seat_uid=uid,
+                carriage_no=int(uid.split("_")[0]),
+                seat_no="11",
+                compartment_no=1,
+            )
+            for uid in avail
+        }
+
+        strategies = solve_group_strategies(
+            avail,
+            meta,
+            station_names,
+            segment_durations,
+            passenger_count=2,
+            group_mode="TOGETHER",
+            carriage_order=[11, 14, 10],
+            top_k=1,
+        )
+        assert len(strategies) >= 1
+        assert set(strategies[0].carriages_used) in ({11, 14}, {14, 10})
+        assert strategies[0].steps[0].proximity_label == "Sąsiednie wagony"
+
+    def test_pruning_fallback_preserves_pkp_direct_neighbor_bidirectionally(self):
+        station_names = ["A", "B", "C"]
+        segment_durations = [40, 80]
+        avail = {
+            "11_87": [1, 0],
+            "11_81": [0, 1],
+            "11_82": [0, 1],
+            "11_83": [0, 1],
+            "11_85": [0, 1],
+            "11_86": [0, 1],
+        }
+        meta = {
+            uid: SeatMeta(
+                seat_uid=uid,
+                carriage_no=11,
+                seat_no=uid.split("_")[1],
+                compartment_no=8,
+            )
+            for uid in avail
+        }
+
+        strategies = solve_top_strategies(avail, meta, station_names, segment_durations, top_k=1)
+        assert len(strategies) >= 1
+        assert [s.seat_uid for s in strategies[0].steps] == ["11_87", "11_83"]
+
+    def test_shared_golden_optimizer_cases(self):
+        """Runs shared/golden_optimizer_cases.json identically to Android SeatOptimizerTest."""
+        import json
+        from pathlib import Path
+
+        fixture_path = Path(__file__).resolve().parents[2] / "shared" / "golden_optimizer_cases.json"
+        payload = json.loads(fixture_path.read_text(encoding="utf-8"))
+        for case in payload["cases"]:
+            avail = case["availability_matrix"]
+            meta = {
+                uid: SeatMeta(
+                    seat_uid=uid,
+                    carriage_no=int(uid.split("_")[0]),
+                    seat_no=uid.split("_")[1],
+                    compartment_no=int(uid.split("_")[1]) // 10 if int(uid.split("_")[1]) >= 10 else 1,
+                )
+                for uid in avail
+            }
+            profile = OptimizationProfile(case["profile"])
+            strategies = solve_top_strategies(
+                avail,
+                meta,
+                case["station_names"],
+                case["segment_durations"],
+                config=OptimizerConfig(profile=profile),
+                carriage_order=case.get("carriage_order"),
+                top_k=1,
+            )
+            assert strategies, f"Golden case {case['name']} returned no strategies"
+            best = strategies[0]
+            assert [s.seat_uid for s in best.steps] == case["expected_seat_uids"], case["name"]
+            assert best.transfers_count == case["expected_transfers"], case["name"]
+            assert best.total_standing_min == case["expected_standing_min"], case["name"]

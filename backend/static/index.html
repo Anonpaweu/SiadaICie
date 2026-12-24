@@ -988,15 +988,15 @@
         </svg>
         <div class="space-y-0.5 leading-relaxed">
           <div class="font-bold">
-            Tryb szybki: znaleziono bezpośrednie miejsca bez przesiadek na całą trasę
+            Szybki skan: znaleziono miejsce na całą trasę
           </div>
           <div id="fastPathDesc" style="color: var(--text);">
-            Ponieważ na całej trasie są wolne fotele bez konieczności przesiadek, pominięto szczegółowe skanowanie odcinków pośrednich, aby przyspieszyć wynik.
+            Szybki skan sprawdził połączenie bezpośrednio do celu. Pełny skan sprawdzi dodatkowo każdy odcinek pośredni, dzięki czemu zobaczysz całą siatkę wolnych foteli, puste przedziały oraz miejsca z wolnym siedzeniem obok.
           </div>
         </div>
       </div>
       <button type="button" onclick="runLiveScan({ forceFullScan: true })" class="shrink-0 px-4 py-2 rounded-xl font-semibold text-[13px] transition-opacity hover:opacity-85 rail-card" style="color: var(--emerald);">
-        Wymuś pełne skanowanie
+        Pełny skan wszystkich odcinków
       </button>
     </div>
 
@@ -1084,18 +1084,18 @@
         </div>
       </div>
 
-      <!-- Group Mode Bar (visible only when passengerCount >= 2) -->
-      <div id="groupModeBar" class="hidden rail-tonal rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[13px]">
+      <!-- Group Mode Bar (post-scan passenger count always accessible; group mode shown when >= 2) -->
+      <div id="groupModeBar" class="rail-tonal rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[13px]">
         <div class="flex flex-wrap items-center gap-2.5">
-          <span class="font-bold">Podróż w grupie:</span>
+          <span class="font-bold">Podróżni:</span>
           <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border rail-hairline" style="background-color: var(--card);">
             <button type="button" onclick="adjustPassengerCount(-1, true)" class="w-6 h-6 rounded flex items-center justify-center font-bold hover:opacity-75">&minus;</button>
-            <span data-passenger-count-display class="w-4 text-center font-bold tabular-nums">2</span>
+            <span data-passenger-count-display class="w-4 text-center font-bold tabular-nums">1</span>
             <span style="color: var(--muted);">os.</span>
             <button type="button" onclick="adjustPassengerCount(1, true)" class="w-6 h-6 rounded flex items-center justify-center font-bold hover:opacity-75">+</button>
           </div>
         </div>
-        <div id="groupModeSwitcher" class="seg-control text-[13px]">
+        <div id="groupModeSwitcher" class="hidden seg-control text-[13px]">
           <button type="button" data-group-mode="TOGETHER" onclick="selectGroupMode('TOGETHER')" class="px-3.5 py-1.5 rounded-lg font-semibold whitespace-nowrap">Razem (obok siebie)</button>
           <button type="button" data-group-mode="SPLIT_ALLOWED" onclick="selectGroupMode('SPLIT_ALLOWED')" class="px-3.5 py-1.5 rounded-lg font-medium whitespace-nowrap">Jak najdłużej (można osobno)</button>
         </div>
@@ -1166,7 +1166,12 @@
         <!-- Pasek wyboru wagonu w kolejności składu -->
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div id="wagonCarriageTabs" class="flex flex-wrap items-center gap-2"></div>
-          <div id="wagonMetaBadge" class="text-[12px] font-medium tabular-nums" style="color: var(--muted);"></div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div id="wagonMetaBadge" class="text-[12px] font-medium tabular-nums" style="color: var(--muted);"></div>
+            <button id="btnWagonZoomToggle" type="button" onclick="toggleWagonZoomMode()" class="wagon-pill-btn px-3 py-1.5 rounded-xl text-[12px] font-semibold whitespace-nowrap">
+              Dopasuj szerokość
+            </button>
+          </div>
         </div>
 
         <!-- Oś czasu odcinków -->
@@ -1239,7 +1244,7 @@
   <!-- Stopka -->
   <footer class="border-t rail-hairline py-5 text-[13px] mt-10" style="color: var(--muted);">
     <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between px-4 sm:px-6 gap-2">
-      <span>SiadaICie (PC Web)</span>
+      <span>SiadaICie &middot; Autor: Anonpaweu</span>
       <div class="flex items-center gap-4">
         <a href="https://siadaicie.pl/" target="_blank" rel="noopener noreferrer" class="hover:underline">Strona projektu</a>
         <a href="https://github.com/Anonpaweu/SiadaICie" target="_blank" rel="noopener noreferrer" class="hover:underline">GitHub</a>
@@ -1473,9 +1478,9 @@
       document.querySelectorAll('[data-passenger-count-display]').forEach(el => {
         el.textContent = String(currentPassengerCount);
       });
-      const bar = document.getElementById('groupModeBar');
-      if (bar) {
-        bar.classList.toggle('hidden', currentPassengerCount < 2);
+      const switcher = document.getElementById('groupModeSwitcher');
+      if (switcher) {
+        switcher.classList.toggle('hidden', currentPassengerCount < 2);
       }
       document.querySelectorAll('#groupModeSwitcher [data-group-mode]').forEach(btn => {
         const isActive = btn.getAttribute('data-group-mode') === currentGroupMode;
@@ -2400,6 +2405,17 @@
       scrollToElementSmooth(scrollTarget, 'start');
     }
 
+    function formatIndirectSegmentsPl(count) {
+      const n = Number(count || 0);
+      if (n === 1) return '1 odcinek pośredni';
+      const mod10 = n % 10;
+      const mod100 = n % 100;
+      if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) {
+        return `${n} odcinki pośrednie`;
+      }
+      return `${n} odcinków pośrednich`;
+    }
+
     function renderFastPathBanner(data) {
       const banner = document.getElementById('fastPathBanner');
       const desc = document.getElementById('fastPathDesc');
@@ -2409,8 +2425,8 @@
         const totalSegs = Number(data.total_route_segments || 0);
         if (desc) {
           desc.innerText = totalSegs > 1
-            ? `Znaleziono wolne miejsca bez przesiadek na całą trasę (${totalSegs} odcinków pośrednich pominiętych). Aby zobaczyć mapę wszystkich miejsc, możesz uruchomić pełne skanowanie.`
-            : 'Znaleziono wolne miejsca bez przesiadek na całą trasę.';
+            ? `Szybki skan sprawdził trasę bezpośrednio do celu (pominięto ${formatIndirectSegmentsPl(totalSegs)}). Pełny skan sprawdzi każdy odcinek po kolei, aby pokazać wszystkie wolne miejsca, puste przedziały i fotele z wolnym miejscem obok.`
+            : 'Szybki skan sprawdził trasę bezpośrednio do celu. Pełny skan pokaże szczegółową mapę wszystkich wolnych miejsc, pustych przedziałów i sąsiednich foteli.';
         }
         banner.classList.remove('hidden');
       } else {
@@ -2994,6 +3010,29 @@
     let selectedWagonSegIdx = 'ALL'; // 'ALL' | number
     let inspectedWagonSeatUid = null;
     let wagonDragBound = false;
+    let wagonFitToWidth = false;
+    let shouldAutoScrollWagonSeat = true;
+
+    function formatEmptyCompartmentsPl(count) {
+      const n = Number(count || 0);
+      if (n === 1) return '1 pusty przedział';
+      if (n >= 2 && n <= 4) return `${n} puste przedziały`;
+      return `${n} pustych przedziałów`;
+    }
+
+    function updateWagonZoomToggleUi() {
+      const btn = document.getElementById('btnWagonZoomToggle');
+      if (!btn) return;
+      btn.classList.toggle('is-active', wagonFitToWidth);
+      btn.textContent = wagonFitToWidth ? 'Skala 1:1' : 'Dopasuj szerokość';
+    }
+
+    function toggleWagonZoomMode() {
+      wagonFitToWidth = !wagonFitToWidth;
+      shouldAutoScrollWagonSeat = !wagonFitToWidth;
+      updateWagonZoomToggleUi();
+      renderWagonView();
+    }
 
     function switchMatrixView(viewMode) {
       activeMatrixView = (viewMode === 'wagon') ? 'wagon' : 'gantt';
@@ -3017,6 +3056,8 @@
           : 'Siatka foteli z podziałem na przedziały i kolejne odcinki trasy';
       }
       if (activeMatrixView === 'wagon') {
+        shouldAutoScrollWagonSeat = true;
+        updateWagonZoomToggleUi();
         renderWagonView();
       } else {
         requestAnimationFrame(updateGanttDragHint);
@@ -3026,16 +3067,19 @@
     function selectWagonCarriage(carriageNo) {
       selectedWagonCarriage = String(carriageNo);
       inspectedWagonSeatUid = null;
+      shouldAutoScrollWagonSeat = true;
       renderWagonView();
     }
 
     function selectWagonSegment(segVal) {
       selectedWagonSegIdx = segVal === 'ALL' ? 'ALL' : Number(segVal);
+      shouldAutoScrollWagonSeat = true;
       renderWagonView();
     }
 
     function inspectWagonSeat(seatUid) {
       inspectedWagonSeatUid = (inspectedWagonSeatUid === seatUid) ? null : seatUid;
+      shouldAutoScrollWagonSeat = false;
       renderWagonView();
     }
 
@@ -3303,10 +3347,26 @@
       const activeGeom = _resolveWagonGeometry(layout);
       const isCompartment = !activeGeom.isOpen;
       const corridorInfo = activeGeom.corridor;
+
+      // Compute quick stats for #wagonMetaBadge
+      let activeFreeCount = 0;
+      const activeCompMap = {};
+      seats.forEach(st => {
+        const uid = `${selectedWagonCarriage}_${st.seat_no}`;
+        const state = _isSeatFreeForWagonScope(availByUid[uid], selectedWagonSegIdx, totalSegs);
+        if (state === 'full') activeFreeCount++;
+        if (isCompartment && st.compartment != null) {
+          if (!activeCompMap[st.compartment]) activeCompMap[st.compartment] = { total: 0, free: 0 };
+          activeCompMap[st.compartment].total++;
+          if (state === 'full') activeCompMap[st.compartment].free++;
+        }
+      });
+      const activeEmptyComps = Object.values(activeCompMap).filter(c => c.total >= 2 && c.free === c.total).length;
       if (metaBadgeEl) {
-        const typeLabel = isCompartment ? 'Wagon przedziałowy' : 'Wagon bezprzedziałowy';
-        const srcLabel = layout.source === 'grm_svg' ? 'geometria ze schematu e-IC' : 'układ poglądowy';
-        metaBadgeEl.textContent = `Wagon ${selectedWagonCarriage} · ${typeLabel} (${srcLabel})`;
+        const typeLabel = isCompartment ? 'Przedziałowy' : 'Bezprzedziałowy';
+        const emptySuffix = (isCompartment && activeEmptyComps > 0) ? ` (${formatEmptyCompartmentsPl(activeEmptyComps)})` : '';
+        const srcSuffix = layout.source === 'grm_svg' ? '' : ' · układ poglądowy';
+        metaBadgeEl.textContent = `Wagon ${selectedWagonCarriage} · ${typeLabel} · ${activeFreeCount} wolnych${emptySuffix}${srcSuffix}`;
       }
 
       if (!seats.length) {
@@ -3529,20 +3589,50 @@
         </button>`;
       });
 
-      canvasEl.innerHTML = `<div class="wagon-hull" style="width:${hullW}px;height:${hullH}px;">
-        ${windowsHtml}
-        ${vestibuleHtml}
-        ${compBoxesHtml}
-        ${corridorHtml}
-        ${tablesHtml}
-        ${seatsHtml}
+      const wrapEl = document.getElementById('wagonCanvasWrap');
+      let fitScale = 1.0;
+      if (wagonFitToWidth && wrapEl && wrapEl.clientWidth > 60) {
+        const cs = getComputedStyle(wrapEl);
+        const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+        const availW = Math.max(220, wrapEl.clientWidth - padX - 4);
+        if (hullW > availW) {
+          fitScale = Math.max(0.32, availW / hullW);
+        }
+      }
+      const scaledW = Math.round(hullW * fitScale);
+      const scaledH = Math.round(hullH * fitScale);
+      const scaleStyle = fitScale < 0.999
+        ? `transform: scale(${fitScale.toFixed(4)}); transform-origin: top left;`
+        : '';
+
+      canvasEl.innerHTML = `<div style="width:${scaledW}px;height:${scaledH}px;position:relative;flex-shrink:0;">
+        <div class="wagon-hull" style="width:${hullW}px;height:${hullH}px;${scaleStyle}">
+          ${windowsHtml}
+          ${vestibuleHtml}
+          ${compBoxesHtml}
+          ${corridorHtml}
+          ${tablesHtml}
+          ${seatsHtml}
+        </div>
       </div>`;
 
       // Render Seat Inspector
       if (inspectorEl) {
         renderWagonSeatInspector(inspectorEl, selectedWagonCarriage, layout, availByUid, tagsByUid, segments, compStats);
       }
-      requestAnimationFrame(updateWagonDragHint);
+      const doAutoScroll = shouldAutoScrollWagonSeat && !wagonFitToWidth;
+      shouldAutoScrollWagonSeat = true;
+      requestAnimationFrame(() => {
+        updateWagonDragHint();
+        if (doAutoScroll && wrapEl && wrapEl.scrollWidth > wrapEl.clientWidth + 4) {
+          const firstSel = canvasEl.querySelector('.wagon-seat-btn.is-selected');
+          if (firstSel) {
+            const seatCenter = firstSel.offsetLeft + (firstSel.offsetWidth / 2);
+            const targetLeft = Math.max(0, Math.min(wrapEl.scrollWidth - wrapEl.clientWidth, seatCenter - (wrapEl.clientWidth / 2)));
+            wrapEl.scrollTo({ left: targetLeft, behavior: 'smooth' });
+          }
+        }
+      });
     }
 
     function renderWagonSeatInspector(el, cKey, layout, availByUid, tagsByUid, segments, compStats) {
@@ -4073,16 +4163,33 @@ W6 m14/m16`;
       renderTimePickerSlots();
     }
 
+    function getCurrentRoundedTimeSlot() {
+      const now = new Date();
+      const rawTotalMin = now.getHours() * 60 + now.getMinutes();
+      const roundedMin = Math.min(23 * 60 + 30, Math.floor(rawTotalMin / 30) * 30);
+      const hh = String(Math.floor(roundedMin / 60)).padStart(2, '0');
+      const mm = String(roundedMin % 60).padStart(2, '0');
+      return `${hh}:${mm}`;
+    }
+
+    function syncDefaultTimeForSelectedDate(year, month, day) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const picked = new Date(year, month, day);
+      picked.setHours(0, 0, 0, 0);
+      const slot = picked > today ? '00:00' : getCurrentRoundedTimeSlot();
+      const tTime = document.getElementById('travelTime');
+      const tTimeDisp = document.getElementById('travelTimeDisplay');
+      if (tTime) tTime.value = slot;
+      if (tTimeDisp) tTimeDisp.innerText = slot;
+    }
+
     function setInitialDateTime() {
       const now = new Date();
       const y = now.getFullYear();
       const m = String(now.getMonth() + 1).padStart(2, '0');
       const d = String(now.getDate()).padStart(2, '0');
-      const rawTotalMin = now.getHours() * 60 + now.getMinutes();
-      const roundedMin = Math.min(23 * 60 + 30, Math.floor(rawTotalMin / 30) * 30);
-      const hh = String(Math.floor(roundedMin / 60)).padStart(2, '0');
-      const mm = String(roundedMin % 60).padStart(2, '0');
-      const slot = `${hh}:${mm}`;
+      const slot = getCurrentRoundedTimeSlot();
 
       const iso = `${y}-${m}-${d}`;
       const display = `${d}.${m}.${y}`;
@@ -4137,6 +4244,7 @@ W6 m14/m16`;
       const dStr = String(d).padStart(2, '0');
       const tDate = document.getElementById('travelDate');
       if (tDate) tDate.value = `${y}-${mStr}-${dStr}`;
+      syncDefaultTimeForSelectedDate(y, m, d);
       renderCalendar();
       loadAvailableTrains();
     }
@@ -4149,6 +4257,7 @@ W6 m14/m16`;
       const tDate = document.getElementById('travelDate');
       if (tDisp) tDisp.value = `${dStr}.${mStr}.${year}`;
       if (tDate) tDate.value = `${year}-${mStr}-${dStr}`;
+      syncDefaultTimeForSelectedDate(year, month, day);
       renderCalendar();
       loadAvailableTrains();
     }
@@ -4292,6 +4401,10 @@ W6 m14/m16`;
       window.addEventListener('resize', () => {
         requestAnimationFrame(updateGanttDragHint);
         requestAnimationFrame(updateWagonDragHint);
+        if (activeMatrixView === 'wagon' && wagonFitToWidth) {
+          shouldAutoScrollWagonSeat = false;
+          renderWagonView();
+        }
       });
     });
   </script>

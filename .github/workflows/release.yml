@@ -1,0 +1,163 @@
+name: Release Assets
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to attach assets to (e.g. v1.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Build & Attach Windows ZIP
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+
+      - name: Build Windows portable package
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File desktop\build_windows.ps1
+
+      - name: Upload Windows ZIP to GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:RELEASE_TAG)) {
+            throw "Release tag is empty"
+          }
+          gh release upload "$env:RELEASE_TAG" "desktop/dist/SiadaICie-Windows.zip" --clobber
+
+  release-macos:
+    name: Build & Attach macOS ZIP
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: python3 -m pip install -r backend/requirements.txt
+
+      - name: Build macOS app bundle
+        run: |
+          sed -i '' 's/\r$//' desktop/build_macos.sh
+          chmod +x desktop/build_macos.sh
+          bash desktop/build_macos.sh
+
+      - name: Upload macOS ZIP to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [ -z "$RELEASE_TAG" ]; then
+            echo "Release tag is empty" >&2
+            exit 1
+          fi
+          gh release upload "$RELEASE_TAG" "desktop/dist/SiadaICie-macOS-arm64.zip" --clobber
+
+  release-android:
+    name: Build & Attach Signed Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check Android signing secrets
+        id: check-secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "has_signing=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_signing=false" >> "$GITHUB_OUTPUT"
+            echo "Android signing secrets not configured; skipping automated APK upload (attach local app-release.apk manually or add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)."
+          fi
+
+      - name: Checkout repository
+        if: steps.check-secrets.outputs.has_signing == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Set up JDK 17
+        if: steps.check-secrets.outputs.has_signing == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        if: steps.check-secrets.outputs.has_signing == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode release keystore and properties
+        if: steps.check-secrets.outputs.has_signing == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > android/release-keystore.jks
+          {
+            echo "storeFile=release-keystore.jks"
+            echo "storePassword=$STORE_PASS"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASS"
+          } > android/keystore.properties
+
+      - name: Run unit tests and build signed release APK
+        if: steps.check-secrets.outputs.has_signing == 'true'
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleRelease --no-daemon
+
+      - name: Upload signed APK to GitHub Release
+        if: steps.check-secrets.outputs.has_signing == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [ -z "$RELEASE_TAG" ]; then
+            echo "Release tag is empty" >&2
+            exit 1
+          fi
+          gh release upload "$RELEASE_TAG" "android/app/build/outputs/apk/release/app-release.apk" --clobber
+
+      - name: Clean up signing files
+        if: always()
+        run: rm -f android/release-keystore.jks android/keystore.properties

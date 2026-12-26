@@ -1,3 +1,6 @@
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Properties
 
 plugins {
@@ -94,4 +97,18 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     debugImplementation("androidx.compose.ui:ui-tooling")
+}
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    doLast {
+        val releaseDir = layout.buildDirectory.dir("outputs/apk/release").get().asFile
+        val srcApk = releaseDir.resolve("app-release.apk")
+        if (srcApk.exists()) {
+            val stamp = ZonedDateTime.now(ZoneId.of("Europe/Warsaw"))
+                .format(DateTimeFormatter.ofPattern("ddMMyyyy"))
+            val datedApk = releaseDir.resolve("SiadaICie_Android_${stamp}.apk")
+            srcApk.copyTo(datedApk, overwrite = true)
+            logger.lifecycle("Release APK copied to: ${datedApk.absolutePath}")
+        }
+    }
 }

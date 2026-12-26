@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="pl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jak sprawdzić wolne miejsca w pociągu PKP Intercity? | SiadaICie</title>
+  <meta name="description" content="Poradnik krok po kroku, jak sprawdzić wolne miejsca w pociągu IC, TLK, EIC i Pendolino na żywo — także przed zakupem i w trakcie jazdy." />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <meta name="author" content="Anonpaweu" />
+  <link rel="canonical" href="https://siadaicie.pl/poradniki/jak-sprawdzic-wolne-miejsca-w-pociagu.html" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="48x48" href="../favicon-48x48.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png" />
+
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="pl_PL" />
+  <meta property="og:site_name" content="SiadaICie" />
+  <meta property="og:title" content="Jak sprawdzić wolne miejsca w pociągu PKP Intercity? | SiadaICie" />
+  <meta property="og:description" content="Poradnik krok po kroku, jak sprawdzić wolne miejsca w pociągu IC, TLK, EIC i Pendolino na żywo — także przed zakupem i w trakcie jazdy." />
+  <meta property="og:url" content="https://siadaicie.pl/poradniki/jak-sprawdzic-wolne-miejsca-w-pociagu.html" />
+  <meta property="og:image" content="https://siadaicie.pl/og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Jak sprawdzić wolne miejsca w pociągu PKP Intercity? | SiadaICie" />
+  <meta name="twitter:description" content="Poradnik krok po kroku, jak sprawdzić wolne miejsca w pociągu IC, TLK, EIC i Pendolino na żywo — także przed zakupem i w trakcie jazdy." />
+  <meta name="twitter:image" content="https://siadaicie.pl/og-image.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "SiadaICie", "item": "https://siadaicie.pl/" },
+          { "@type": "ListItem", "position": 2, "name": "Jak sprawdzić wolne miejsca w pociągu PKP Intercity?", "item": "https://siadaicie.pl/poradniki/jak-sprawdzic-wolne-miejsca-w-pociagu.html" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [{"@type": "Question", "name": "Czy sprawdzanie wolnych miejsc w SiadaICie jest płatne?", "acceptedAnswer": {"@type": "Answer", "text": "Nie. SiadaICie jest w 100% darmowym projektem open-source (licencja MIT), bez konta, bez reklam i bez opłat za odblokowanie numerów foteli."}}, {"@type": "Question", "name": "Czy mogę sprawdzić wolne miejsca w pociągu bez kupowania biletu?", "acceptedAnswer": {"@type": "Answer", "text": "Tak. Zarówno podgląd schematu w e-IC, jak i aplikacja SiadaICie działają w trybie odczytu (read-only) bez konieczności zakupu ani blokowania miejsc."}}]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root, [data-theme="dark"] {
+      --bg: #0e1117;
+      --surface: #151922;
+      --surface-2: #1d222e;
+      --text: #f0f2f6;
+      --muted: #9aa3b5;
+      --line: #282f3e;
+      --accent: #f07b3f;
+      --accent-solid: #d95d24;
+      --accent-hover: #c54f1a;
+      --accent-soft: rgba(240, 123, 63, 0.14);
+    }
+    [data-theme="light"] {
+      --bg: #f5f6f8;
+      --surface: #ffffff;
+      --surface-2: #ebeef4;
+      --text: #12161f;
+      --muted: #525b6d;
+      --line: #d8dee9;
+      --accent: #d95d24;
+      --accent-solid: #c54f1a;
+      --accent-hover: #ad4314;
+      --accent-soft: rgba(217, 93, 36, 0.11);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+    header { border-bottom: 1px solid var(--line); padding: 16px 0; }
+    .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; }
+    .brand img { width: 32px; height: 32px; border-radius: 9px; object-fit: cover; }
+    .brand span { color: var(--accent); }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+    .btn-ghost {
+      padding: 8px 13px; border-radius: 10px; border: 1px solid var(--line);
+      background: var(--surface); color: var(--text); font-size: 0.875rem; font-weight: 600; cursor: pointer;
+    }
+    .btn-primary {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 12px 20px; border-radius: 12px; background: var(--accent-solid); color: #ffffff;
+      font-weight: 700; font-size: 0.95rem;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    main { padding: 40px 0 56px; }
+    .breadcrumb { font-size: 0.85rem; color: var(--muted); margin-bottom: 18px; }
+    .breadcrumb a:hover { color: var(--accent); }
+    h1 { font-size: clamp(1.75rem, 4vw, 2.45rem); line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 14px; }
+    .lead { color: var(--muted); font-size: 1.04rem; max-width: 66ch; margin-bottom: 28px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 18px; padding: 24px; margin-bottom: 20px;
+    }
+    .card h2 { font-size: 1.2rem; margin-bottom: 10px; }
+    .card h3 { font-size: 1rem; margin: 14px 0 6px; color: var(--text); }
+    .card p { color: var(--muted); margin-bottom: 10px; }
+    .card p:last-child { margin-bottom: 0; }
+    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 24px; }
+    .meta-box { background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+    .meta-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 4px; }
+    .meta-value { font-weight: 700; font-size: 0.95rem; }
+    .steps { padding-left: 20px; color: var(--muted); }
+    .steps li { margin-bottom: 8px; }
+    .steps strong { color: var(--text); }
+    .faq-block { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
+    .faq-block:first-of-type { border-top: 0; padding-top: 0; margin-top: 6px; }
+    .cta-box {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 24px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; margin: 28px 0;
+    }
+    .cta-box p { color: var(--muted); max-width: 50ch; font-size: 0.95rem; }
+    .related-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    .related-links a {
+      padding: 8px 13px; border-radius: 10px; background: var(--surface);
+      border: 1px solid var(--line); font-size: 0.875rem; font-weight: 600;
+    }
+    .related-links a:hover { border-color: var(--accent); color: var(--accent); }
+    footer { border-top: 1px solid var(--line); padding: 28px 0 40px; font-size: 0.85rem; color: var(--muted); }
+    .footer-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="../">
+        <img src="../logo-96.png" alt="SiadaICie" width="32" height="32" />
+        <div>Siada<span>IC</span>ie</div>
+      </a>
+      <div class="nav-actions">
+        <a class="btn-ghost" href="../#pobierz">Pobierz</a>
+        <button class="btn-ghost" id="themeToggle" type="button">Motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="breadcrumb" aria-label="Nawigacja">
+      <a href="../">SiadaICie</a> / <span>Poradnik</span>
+    </nav>
+
+    <h1>Jak sprawdzić wolne miejsca w pociągu PKP Intercity?</h1>
+    <p class="lead">Chcesz sprawdzić, czy w pociągu IC, TLK, EIC albo Pendolino są jeszcze wolne fotele — przed kupieniem biletu albo już w trakcie jazdy? Poniżej znajdziesz wszystkie oficjalne i praktyczne sposoby.</p>
+
+    <section class="card">
+      <h2>1. Podgląd schematu miejsc w oficjalnym e-IC 2.0</h2>
+      <p>Podczas zakupu biletu na <strong>ebilet.intercity.pl</strong> po wybraniu pociągu i klasy możesz kliknąć przycisk „Wybierz miejsce ze schematu”. Zobaczysz aktualną mapę wszystkich wagonów (przedziałowych i bezprzedziałowych) z podziałem na miejsca wolne, zajęte i specjalne (rowerowe, Strefa Ciszy, dla osób z dzieckiem).</p>
+      <p><strong>Ograniczenie e-IC:</strong> oficjalna strona pokazuje wyłącznie fotele wolne nieprzerwanie na 100% wpisanej relacji i zamyka sprzedaż online na ok. 5 minut przed planowym odjazdem z danej stacji.</p>
+    </section>
+
+    <section class="card">
+      <h2>2. Jak sprawdzić wolne miejsca odcinek po odcinku (gdy e-IC pokazuje „Brak miejsc”)</h2>
+      <p>W przepełnionych pociągach prawie zawsze istnieją fotele wolne na większości trasy, zablokowane tylko przez jednego pasażera jadącego na krótkim odcinku w środku podróży. Ręczne przeklikiwanie każdej pary stacji w e-IC zajmuje kilkanaście minut.</p>
+      <ol class="steps">
+        <li><strong>Uruchom darmową aplikację SiadaICie</strong> (Android, Windows lub macOS — bez rejestracji i bez paywalla).</li>
+        <li><strong>Wpisz trasę i wybierz swój pociąg:</strong> skaner automatycznie sprawdza mapki wagonów na kolejnych odcinkach w tle.</li>
+        <li><strong>Otwórz podgląd wagonu lub siatkę miejsc:</strong> widzisz dokładne numery wolnych foteli na każdym fragmencie trasy, puste przedziały i miejsca z wolnym siedzeniem obok.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>3. Sprawdzanie wolnych miejsc już w trakcie jazdy pociągiem</h2>
+      <p>Jeśli stoisz już w pociągu z biletem bez gwarancji miejsca, nie skanuj od stacji początkowej (dla stacji, które pociąg już minął, e-IC nie wyświetla sprzedaży). W SiadaICie rozwiń listę przystanków swojego pociągu, kliknij <strong>najbliższą stację przed sobą</strong> i uruchom skan — dostaniesz listę niezarezerwowanych foteli do końca trasy.</p>
+    </section>
+
+    <section class="card">
+      <h2>Szybkie odpowiedzi (FAQ)</h2>
+      <div class="faq-block"><h3>Czy sprawdzanie wolnych miejsc w SiadaICie jest płatne?</h3><p>Nie. SiadaICie jest w 100% darmowym projektem open-source (licencja MIT), bez konta, bez reklam i bez opłat za odblokowanie numerów foteli.</p></div>
+      <div class="faq-block"><h3>Czy mogę sprawdzić wolne miejsca w pociągu bez kupowania biletu?</h3><p>Tak. Zarówno podgląd schematu w e-IC, jak i aplikacja SiadaICie działają w trybie odczytu (read-only) bez konieczności zakupu ani blokowania miejsc.</p></div>
+    </section>
+
+    <section class="cta-box">
+      <div>
+        <h2>Wypróbuj SiadaICie za darmo</h2>
+        <p>Darmowa aplikacja open-source na Androida, Windows i macOS. Skanuje wolne fotele PKP Intercity odcinek po odcinku bez logowania i bez paywalla.</p>
+      </div>
+      <a class="btn-primary" href="../#pobierz">Przejdź do pobierania</a>
+    </section>
+
+    <section>
+      <h2>Inne poradniki i popularne trasy</h2>
+      <div class="related-links">
+        <a href="bilet-bez-gwarancji-miejsca-pkp.html">Bilet bez gwarancji miejsca PKP — jak znaleźć wolny fotel?</a>
+        <a href="miejsca-w-pociagu-ic-tlk-pendolino.html">Miejsca w pociągach PKP: IC, TLK, EIC i Pendolino (EIP)</a>
+        <a href="../trasy/warszawa-krakow.html">Warszawa – Kraków</a>
+        <a href="../trasy/warszawa-gdansk.html">Warszawa – Gdańsk</a>
+        <a href="../trasy/wroclaw-warszawa.html">Wrocław – Warszawa</a>
+        <a href="../trasy/wroclaw-krakow.html">Wrocław – Kraków</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-row">
+      <span>SiadaICie &middot; Autor: Anonpaweu &middot; Licencja MIT (niezależny projekt open-source)</span>
+      <a href="../">Wróć na stronę główną siadaicie.pl</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const html = document.documentElement;
+      const saved = localStorage.getItem('siadaicie_theme');
+      if (saved === 'light' || saved === 'dark') html.setAttribute('data-theme', saved);
+      const btn = document.getElementById('themeToggle');
+      if (btn) {
+        btn.addEventListener('click', () => {
+          const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+          html.setAttribute('data-theme', next);
+          localStorage.setItem('siadaicie_theme', next);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

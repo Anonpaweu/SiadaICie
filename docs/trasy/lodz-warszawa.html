@@ -4,10 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Wolne miejsca PKP: Łódź – Warszawa | SiadaICie</title>
-  <meta name="description" content="Sprawdź wolne miejsca w pociągu Łódź – Warszawa (IC, TLK, Pendolino) odcinek po odcinku. Darmowa aplikacja SiadaICie pod bilety bez gwarancji miejsca." />
+  <meta name="description" content="Sprawdź na żywo wolne miejsca w pociągu Łódź – Warszawa (IC, TLK, Pendolino) odcinek po odcinku. Darmowa apka SiadaICie bez paywalla." />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
   <meta name="author" content="Anonpaweu" />
   <link rel="canonical" href="https://siadaicie.pl/trasy/lodz-warszawa.html" />
-  <link rel="icon" type="image/jpeg" href="../logo.jpg" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="48x48" href="../favicon-48x48.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png" />
 
   <meta property="og:type" content="article" />
   <meta property="og:locale" content="pl_PL" />
@@ -15,7 +18,11 @@
   <meta property="og:title" content="Wolne miejsca PKP: Łódź – Warszawa | SiadaICie" />
   <meta property="og:description" content="Jak znaleźć wolne miejsca w pociągu PKP Intercity na trasie Łódź – Warszawa, gdy e-IC pokazuje brak miejsc. Skanowanie stacja po stacji." />
   <meta property="og:url" content="https://siadaicie.pl/trasy/lodz-warszawa.html" />
-  <meta property="og:image" content="https://siadaicie.pl/logo.jpg" />
+  <meta property="og:image" content="https://siadaicie.pl/og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Wolne miejsca PKP: Łódź – Warszawa | SiadaICie" />
+  <meta name="twitter:description" content="Sprawdź wolne miejsca w pociągu Łódź – Warszawa (IC, TLK, Pendolino) odcinek po odcinku za darmo." />
+  <meta name="twitter:image" content="https://siadaicie.pl/og-image.png" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -24,197 +31,140 @@
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    "itemListElement": [
-      { "@type": "ListItem", "position": 1, "name": "SiadaICie", "item": "https://siadaicie.pl/" },
-      { "@type": "ListItem", "position": 2, "name": "Trasa Łódź – Warszawa", "item": "https://siadaicie.pl/trasy/lodz-warszawa.html" }
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "SiadaICie", "item": "https://siadaicie.pl/" },
+          { "@type": "ListItem", "position": 2, "name": "Trasa Łódź – Warszawa", "item": "https://siadaicie.pl/trasy/lodz-warszawa.html" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Jak sprawdzić wolne miejsca w pociągu Łódź – Warszawa?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "W aplikacji SiadaICie wybierz relację Łódź – Warszawa oraz swój pociąg (IC, TLK). Skaner odczytuje oficjalne mapki wagonów PKP e-IC stacja po stacji i pokazuje dokładne numery wolnych foteli bez logowania i bez paywalla."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Co zrobić, gdy na trasie Łódź – Warszawa w e-IC jest brak miejsc siedzących?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Nawet jeśli jeden fotel nie jest wolny przez 100% trasy, pasażerowie wysiadają na stacjach pośrednich (Koluszki, Skierniewice, Żyrardów). SiadaICie układa plan z 2 biletów cząstkowych na siedząco lub wskazuje niezarezerwowane miejsca w trakcie jazdy z biletem bez gwarancji miejsca."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Czy na trasie Łódź – Warszawa można jechać z biletem bez gwarancji miejsca?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "W pociągach IC, TLK i EIC przewoźnik sprzedaje bilety bez gwarancji miejsca (stojące), gdy skończą się wolne miejsca na pełną relację. W składach EIP (Pendolino) rezerwacja miejsca jest obowiązkowa."
+            }
+          }
+        ]
+      }
     ]
   }
   </script>
 
   <style>
     :root, [data-theme="dark"] {
-      --bg: #0f172a;
-      --surface: #1e293b;
-      --surface-2: #162033;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --line: rgba(255, 255, 255, 0.08);
-      --accent: #ff5a1f;
-      --accent-hover: #ea580c;
-      --accent-soft: rgba(255, 90, 31, 0.14);
-      --green: #22c55e;
+      --bg: #0e1117;
+      --surface: #151922;
+      --surface-2: #1d222e;
+      --text: #f0f2f6;
+      --muted: #9aa3b5;
+      --line: #282f3e;
+      --accent: #f07b3f;
+      --accent-solid: #d95d24;
+      --accent-hover: #c54f1a;
+      --accent-soft: rgba(240, 123, 63, 0.14);
     }
     [data-theme="light"] {
-      --bg: #f4f6f9;
+      --bg: #f5f6f8;
       --surface: #ffffff;
-      --surface-2: #edf1f7;
-      --text: #111827;
-      --muted: #4b5563;
-      --line: rgba(17, 24, 39, 0.09);
-      --accent: #e5531a;
-      --accent-hover: #c94613;
-      --accent-soft: rgba(229, 83, 26, 0.11);
-      --green: #16a34a;
+      --surface-2: #ebeef4;
+      --text: #12161f;
+      --muted: #525b6d;
+      --line: #d8dee9;
+      --accent: #d95d24;
+      --accent-solid: #c54f1a;
+      --accent-hover: #ad4314;
+      --accent-soft: rgba(217, 93, 36, 0.11);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.6;
+      line-height: 1.65;
       -webkit-font-smoothing: antialiased;
     }
     a { color: inherit; text-decoration: none; }
     .container { max-width: 860px; margin: 0 auto; padding: 0 20px; }
-    header {
-      border-bottom: 1px solid var(--line);
-      padding: 16px 0;
-    }
-    .nav {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-    }
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 800;
-      font-size: 1.05rem;
-    }
+    header { border-bottom: 1px solid var(--line); padding: 16px 0; }
+    .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; }
     .brand img { width: 32px; height: 32px; border-radius: 9px; object-fit: cover; }
     .brand span { color: var(--accent); }
     .nav-actions { display: flex; align-items: center; gap: 10px; }
     .btn-ghost {
-      padding: 8px 13px;
-      border-radius: 10px;
-      border: 1px solid var(--line);
-      background: var(--surface);
-      color: var(--text);
-      font-size: 0.875rem;
-      font-weight: 600;
-      cursor: pointer;
+      padding: 8px 13px; border-radius: 10px; border: 1px solid var(--line);
+      background: var(--surface); color: var(--text); font-size: 0.875rem; font-weight: 600; cursor: pointer;
     }
     .btn-primary {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 12px 20px;
-      border-radius: 12px;
-      background: var(--accent);
-      color: #ffffff;
-      font-weight: 700;
-      font-size: 0.95rem;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 12px 20px; border-radius: 12px; background: var(--accent-solid); color: #ffffff;
+      font-weight: 700; font-size: 0.95rem;
     }
     .btn-primary:hover { background: var(--accent-hover); }
     main { padding: 40px 0 56px; }
-    .breadcrumb {
-      font-size: 0.85rem;
-      color: var(--muted);
-      margin-bottom: 18px;
-    }
+    .breadcrumb { font-size: 0.85rem; color: var(--muted); margin-bottom: 18px; }
     .breadcrumb a:hover { color: var(--accent); }
-    h1 {
-      font-size: clamp(1.75rem, 4vw, 2.5rem);
-      line-height: 1.15;
-      letter-spacing: -0.02em;
-      margin-bottom: 14px;
-    }
-    .lead {
-      color: var(--muted);
-      font-size: 1.05rem;
-      max-width: 65ch;
-      margin-bottom: 28px;
-    }
+    h1 { font-size: clamp(1.75rem, 4vw, 2.45rem); line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 14px; }
+    .lead { color: var(--muted); font-size: 1.04rem; max-width: 66ch; margin-bottom: 28px; }
     .card {
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 18px;
-      padding: 24px;
-      margin-bottom: 20px;
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 18px; padding: 24px; margin-bottom: 20px;
     }
-    .card h2 {
-      font-size: 1.2rem;
-      margin-bottom: 10px;
-    }
+    .card h2 { font-size: 1.2rem; margin-bottom: 10px; }
+    .card h3 { font-size: 1rem; margin: 14px 0 6px; color: var(--text); }
     .card p { color: var(--muted); margin-bottom: 10px; }
     .card p:last-child { margin-bottom: 0; }
-    .meta-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 12px;
-      margin-bottom: 24px;
-    }
-    .meta-box {
-      background: var(--surface-2);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 14px 16px;
-    }
-    .meta-label {
-      font-size: 0.78rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-    .meta-value {
-      font-weight: 700;
-      font-size: 0.95rem;
-    }
+    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 24px; }
+    .meta-box { background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+    .meta-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 4px; }
+    .meta-value { font-weight: 700; font-size: 0.95rem; }
     .steps { padding-left: 20px; color: var(--muted); }
     .steps li { margin-bottom: 8px; }
     .steps strong { color: var(--text); }
+    .faq-block { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
+    .faq-block:first-of-type { border-top: 0; padding-top: 0; margin-top: 6px; }
     .cta-box {
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 18px;
-      padding: 24px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 18px;
-      margin: 28px 0;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 24px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; margin: 28px 0;
     }
     .cta-box p { color: var(--muted); max-width: 50ch; font-size: 0.95rem; }
-    .related-links {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 12px;
-    }
+    .related-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
     .related-links a {
-      padding: 8px 13px;
-      border-radius: 10px;
-      background: var(--surface);
-      border: 1px solid var(--line);
-      font-size: 0.875rem;
-      font-weight: 600;
+      padding: 8px 13px; border-radius: 10px; background: var(--surface);
+      border: 1px solid var(--line); font-size: 0.875rem; font-weight: 600;
     }
     .related-links a:hover { border-color: var(--accent); color: var(--accent); }
-    footer {
-      border-top: 1px solid var(--line);
-      padding: 28px 0 40px;
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
-    .footer-row {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 12px;
-    }
+    footer { border-top: 1px solid var(--line); padding: 28px 0 40px; font-size: 0.85rem; color: var(--muted); }
+    .footer-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
   </style>
 </head>
 <body>
   <header>
     <div class="container nav">
       <a class="brand" href="../">
-        <img src="../logo.jpg" alt="SiadaICie" />
+        <img src="../logo-96.png" alt="SiadaICie" width="32" height="32" />
         <div>Siada<span>IC</span>ie</div>
       </a>
       <div class="nav-actions">
@@ -231,7 +181,7 @@
 
     <h1>Wolne miejsca w pociągu PKP: Łódź – Warszawa</h1>
     <p class="lead">
-      System e-IC pokazuje brak miejsc siedzących na relacji Łódź – Warszawa albo jedziesz już z biletem bez gwarancji miejsca? Darmowa aplikacja SiadaICie sprawdza na żywo wolne fotele w pociągach IC, TLK stacja po stacji.
+      Wyszukiwarka e-IC pokazuje brak miejsc na trasie Łódź – Warszawa albo jedziesz już z biletem bez gwarancji miejsca? Darmowa aplikacja open-source SiadaICie sprawdza na żywo wolne fotele w pociągach IC, TLK stacja po stacji — bez konta i bez paywalla.
     </p>
 
     <div class="meta-grid">
@@ -252,37 +202,48 @@
     <section class="card">
       <h2>Jak sprawdzić wolne miejsca na trasie Łódź – Warszawa?</h2>
       <p>
-        Na obleganej trasie Łódź – Warszawa system PKP Intercity blokuje sprzedaż miejsca siedzącego nawet wtedy, gdy dany fotel jest zajęty tylko na jednym krótkim odcinku pośrednim (np. przez pasażera wysiadającego na stacjach Koluszki, Skierniewice, Żyrardów).
+        Na popularnej relacji Łódź – Warszawa system PKP Intercity blokuje sprzedaż miejsca siedzącego nawet wtedy, gdy dany fotel jest zajęty tylko na jednym krótkim odcinku pośrednim (np. przez pasażera wysiadającego na stacjach Koluszki, Skierniewice, Żyrardów).
       </p>
       <ol class="steps">
-        <li><strong>Wybierz relację Łódź – Warszawa</strong> oraz konkretny pociąg IC, TLK, EIC lub Pendolino w aplikacji SiadaICie.</li>
-        <li><strong>Przeskanuj trasę stacja po stacji:</strong> aplikacja odczytuje oficjalny schemat wagonów z e-IC i wykrywa niezarezerwowane fotele na kolejnych odcinkach.</li>
-        <li><strong>Sprawdź podgląd wagonu lub kup 2 bilety cząstkowe:</strong> widzisz dokładnie, gdzie usiąść w trakcie podróży z biletem stojącym oraz gdzie miejsce obok również pozostaje wolne.</li>
+        <li><strong>Wybierz trasę Łódź – Warszawa</strong> oraz konkretny pociąg IC, TLK, EIC lub Pendolino w aplikacji SiadaICie.</li>
+        <li><strong>Przeskanuj skład odcinek po odcinku:</strong> aplikacja odczytuje oficjalny schemat wagonów z e-IC i wykrywa niezarezerwowane fotele na kolejnych fragmentach drogi.</li>
+        <li><strong>Sprawdź podgląd wagonu lub kup 2 bilety cząstkowe:</strong> widzisz dokładne numery wagonów i miejsc, puste przedziały oraz fotele z wolnym miejscem obok (również dla grup 2–8 osób).</li>
       </ol>
     </section>
 
     <section class="card">
-      <h2>Bilet bez gwarancji miejsca (miejsca stojące PKP IC / TLK)</h2>
-      <p>
-        Jeśli masz już bilet bez gwarancji miejsca na pociąg Łódź – Warszawa, rozwiń listę przystanków w aplikacji i wybierz najbliższą stację przed sobą. SiadaICie pokaże, które numery foteli są wolne do końca podróży i w którym wagonie najłatwiej o spokojne miejsce (również dla 2–8 osób razem).
-      </p>
+      <h2>Najczęstsze pytania o trasę Łódź – Warszawa</h2>
+      <div class="faq-block">
+        <h3>Jak sprawdzić wolne miejsca w pociągu Łódź – Warszawa?</h3>
+        <p>W aplikacji SiadaICie wybierz relację Łódź – Warszawa oraz swój pociąg (IC, TLK). Skaner odczytuje oficjalne mapki wagonów PKP e-IC stacja po stacji i pokazuje dokładne numery wolnych foteli bez logowania i bez paywalla.</p>
+      </div>
+      <div class="faq-block">
+        <h3>Co zrobić, gdy na trasie Łódź – Warszawa w e-IC jest brak miejsc siedzących?</h3>
+        <p>Nawet jeśli jeden fotel nie jest wolny przez 100% trasy, pasażerowie wysiadają na stacjach pośrednich (Koluszki, Skierniewice, Żyrardów). SiadaICie układa plan z 2 biletów cząstkowych na siedząco lub wskazuje niezarezerwowane miejsca w trakcie jazdy z biletem bez gwarancji miejsca.</p>
+      </div>
+      <div class="faq-block">
+        <h3>Czy na trasie Łódź – Warszawa można jechać z biletem bez gwarancji miejsca?</h3>
+        <p>W pociągach IC, TLK i EIC przewoźnik sprzedaje bilety bez gwarancji miejsca (stojące), gdy skończą się wolne miejsca na pełną relację. W składach EIP (Pendolino) rezerwacja miejsca jest obowiązkowa.</p>
+      </div>
     </section>
 
     <section class="cta-box">
       <div>
         <h2>Pobierz darmowe SiadaICie</h2>
-        <p>Aplikacja open-source na Androida, Windows i macOS. Działa lokalnie, bez konta, bez reklam i bez blokowania biletów.</p>
+        <p>Aplikacja open-source na Androida, Windows i macOS. Działa lokalnie, bez konta, bez reklam, bez paywalla i bez blokowania biletów.</p>
       </div>
       <a class="btn-primary" href="../#pobierz">Przejdź do pobierania</a>
     </section>
 
     <section>
-      <h2>Inne popularne trasy PKP Intercity</h2>
+      <h2>Powiązane trasy i poradniki</h2>
       <div class="related-links">
         <a href="opole-warszawa.html">Opole – Warszawa</a>
         <a href="warszawa-krakow.html">Warszawa – Kraków</a>
+        <a href="krakow-warszawa.html">Kraków – Warszawa</a>
         <a href="wroclaw-krakow.html">Wrocław – Kraków</a>
-        <a href="warszawa-gdansk.html">Warszawa – Gdańsk</a>
+        <a href="../poradniki/jak-sprawdzic-wolne-miejsca-w-pociagu.html">Poradnik: Jak sprawdzić wolne miejsca</a>
+        <a href="../poradniki/bilet-bez-gwarancji-miejsca-pkp.html">Poradnik: Bilet bez gwarancji miejsca</a>
       </div>
     </section>
   </main>

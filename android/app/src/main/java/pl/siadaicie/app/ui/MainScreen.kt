@@ -6,6 +6,7 @@ import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.net.Uri
 import android.widget.ImageView
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
@@ -155,7 +156,7 @@ fun MainScreen(viewModel: MainViewModel) {
                 onExpandTrainStops = viewModel::loadTrainRouteStops,
                 onSelectStartStop = viewModel::toggleSelectedStartStop,
                 onOpenSettings = { showSettings = true },
-                onOpenSupport = { openUrlSafe(context, SUPPORT_COFFEE_URL) },
+                onOpenSupport = { openExternalBrowserSafe(context, SUPPORT_COFFEE_URL) },
                 onOpenCurrentScan = viewModel::openScanScreen,
                 onOpenHistoryItem = viewModel::openHistoryItem,
                 onRescanHistoryItem = viewModel::rescanHistoryItem,
@@ -178,7 +179,7 @@ fun MainScreen(viewModel: MainViewModel) {
                 onSeatFiltersChange = handleSeatFilterChange,
                 onSelectStrategy = viewModel::selectStrategy,
                 onOpenBooking = { url -> openUrlSafe(context, url) },
-                onOpenSupport = { openUrlSafe(context, SUPPORT_COFFEE_URL) }
+                onOpenSupport = { openExternalBrowserSafe(context, SUPPORT_COFFEE_URL) }
             )
         }
     }
@@ -290,7 +291,7 @@ fun MainScreen(viewModel: MainViewModel) {
                 HorizontalDivider(color = colors.hairline)
 
                 SettingsToggleRow(
-                    title = "Pomiń Fast-Path",
+                    title = "Pomiń szybki skan",
                     subtitle = "Zawsze skanuj każdy odcinek po kolei",
                     checked = ui.forceFullScan,
                     onCheckedChange = viewModel::setForceFullScan
@@ -920,5 +921,21 @@ private fun openUrlSafe(context: Context, url: String) {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: Exception) {
         }
+    }
+}
+
+private fun openExternalBrowserSafe(context: Context, url: String) {
+    try {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        Toast.makeText(
+            context,
+            "Nie znaleziono przeglądarki internetowej",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 }

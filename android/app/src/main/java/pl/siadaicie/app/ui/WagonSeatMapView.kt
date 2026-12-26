@@ -1,9 +1,12 @@
 package pl.siadaicie.app.ui
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,12 +23,19 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -150,7 +162,25 @@ fun WagonSeatMapView(
     }
     var selectedSegIdx by remember(segments.size) { mutableStateOf<Int?>(null) } // null = Cała trasa
     var inspectedSeatUid by remember(selectedCarriage) { mutableStateOf<String?>(null) }
-    var fitToWidth by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val prefs = remember(context) {
+        context.applicationContext.getSharedPreferences("ic_seat_optimizer_prefs", Context.MODE_PRIVATE)
+    }
+    var fitToWidth by remember(prefs) { mutableStateOf(prefs.getBoolean("wagon_fit_to_width", true)) }
+    val carriageListState = rememberLazyListState()
+    var hasInitialCarriageScroll by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedCarriage, orderedCarriages) {
+        val targetIdx = orderedCarriages.indexOf(selectedCarriage)
+        if (targetIdx >= 0) {
+            if (!hasInitialCarriageScroll) {
+                carriageListState.scrollToItem(targetIdx)
+                hasInitialCarriageScroll = true
+            } else {
+                carriageListState.animateScrollToItem(targetIdx)
+            }
+        }
+    }
 
     if (orderedCarriages.isEmpty() || selectedCarriage == null) {
         Box(
@@ -195,17 +225,24 @@ fun WagonSeatMapView(
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Carriage selector strip in real train order
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+        // Carriage selector strip in real train order (auto-scrolls to active carriage)
+        LazyRow(
+            state = carriageListState,
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            orderedCarriages.forEach { cKey ->
-                val lay = resolvedLayouts[cKey] ?: return@forEach
+            items(items = orderedCarriages, key = { it }) { cKey ->
+                val lay = resolvedLayouts[cKey] ?: return@items
                 val isOpen = lay.layoutType == "open"
                 val freeCnt = lay.seats.count { seatState("${cKey}_${it.seatNo}") == "full" }
+                val partialCnt = if (selectedSegIdx == null) {
+                    lay.seats.count { seatState("${cKey}_${it.seatNo}") == "partial" }
+                } else 0
+                val countBadge = when {
+                    freeCnt > 0 -> "($freeCnt)"
+                    partialCnt > 0 -> "($partialCnt odc.)"
+                    else -> "(0)"
+                }
                 val hasEmptyComp = !isOpen && lay.seats
                     .filter { it.compartment != null }
                     .groupBy { it.compartment }
@@ -241,7 +278,7 @@ fun WagonSeatMapView(
                                 )
                             }
                             Text(
-                                text = "Wag. $cKey ($freeCnt)",
+                                text = "Wag. $cKey $countBadge",
                                 fontSize = 12.sp,
                                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
                                 color = if (isActive) colors.accent else colors.textPrimary
@@ -393,33 +430,47 @@ fun WagonSeatMapView(
                 stats
             }
 
-            // Zoom toggle + scroll hint row
+            var customZoom by remember(activeKey) { mutableStateOf<Float?>(null) }
+
+            // Zoom toggle + scroll/pinch hint row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (fitToWidth) {
-                        "Widok dopasowany do szerokości"
-                    } else {
-                        "Przesuń schemat w bok, aby obejrzeć cały wagon"
+                    text = when {
+                        customZoom != null -> "Skala ${(customZoom!! * 100).roundToInt()}% — uszczypnij lub zresetuj"
+                        fitToWidth -> "Dopasowano do szerokości (uszczypnij, aby powiększyć)"
+                        else -> "Przesuń schemat w bok (uszczypnij, aby zmienić skalę)"
                     },
                     fontSize = 11.sp,
                     color = colors.textSecondary,
                     modifier = Modifier.weight(1f)
                 )
                 Surface(
-                    onClick = { fitToWidth = !fitToWidth },
-                    color = if (fitToWidth) colors.brandNavy else colors.cardTonal,
+                    onClick = {
+                        if (customZoom != null) {
+                            customZoom = null
+                        } else {
+                            val next = !fitToWidth
+                            fitToWidth = next
+                            prefs.edit().putBoolean("wagon_fit_to_width", next).apply()
+                        }
+                    },
+                    color = if (fitToWidth || customZoom != null) colors.brandNavy else colors.cardTonal,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, if (fitToWidth) colors.brandNavy else colors.hairline)
+                    border = BorderStroke(1.dp, if (fitToWidth || customZoom != null) colors.brandNavy else colors.hairline)
                 ) {
                     Text(
-                        text = if (fitToWidth) "Skala 1:1" else "Dopasuj",
+                        text = when {
+                            customZoom != null -> "Reset"
+                            fitToWidth -> "Skala 1:1"
+                            else -> "Dopasuj"
+                        },
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (fitToWidth) Color.White else colors.textPrimary,
+                        color = if (fitToWidth || customZoom != null) MaterialTheme.colorScheme.onPrimary else colors.textPrimary,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
@@ -433,11 +484,13 @@ fun WagonSeatMapView(
             ) {
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val availHullW = max(180f, maxWidth.value - 24f)
-                    val zoom = if (fitToWidth && baseHullW > availHullW) {
+                    val fitZoom = if (baseHullW > availHullW) {
                         (availHullW / baseHullW).coerceIn(0.32f, 1f)
                     } else {
                         1f
                     }
+                    val zoom = (customZoom ?: if (fitToWidth) fitZoom else 1f).coerceIn(fitZoom, 1.5f)
+                    val isFitted = zoom <= fitZoom + 0.015f
                     val seatW = baseSeatW * zoom
                     val seatH = baseSeatH * zoom
                     val hullW = baseHullW * zoom
@@ -454,7 +507,7 @@ fun WagonSeatMapView(
                     val autoScrollKey = "$activeKey|${selectedStrategy?.rank}|$fitToWidth"
 
                     LaunchedEffect(autoScrollKey, wagonHScroll.maxValue) {
-                        if (!fitToWidth && wagonHScroll.maxValue > 0 && lastAutoScrollKey != autoScrollKey) {
+                        if (!isFitted && customZoom == null && wagonHScroll.maxValue > 0 && lastAutoScrollKey != autoScrollKey) {
                             val targetSeat = mapped.firstOrNull { ms ->
                                 val uid = "${activeKey}_${ms.seat.seatNo}"
                                 val segs = selectedSeatSegs[uid]
@@ -473,12 +526,29 @@ fun WagonSeatMapView(
 
                     Box(
                         modifier = Modifier
+                            .pointerInput(activeKey, fitZoom) {
+                                awaitEachGesture {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val pressed = event.changes.count { it.pressed }
+                                        if (pressed == 0) break
+                                        if (pressed >= 2) {
+                                            val factor = event.calculateZoom()
+                                            if (factor != 1f) {
+                                                val baseZ = customZoom ?: if (fitToWidth) fitZoom else 1f
+                                                customZoom = (baseZ * factor).coerceIn(fitZoom, 1.5f)
+                                                event.changes.forEach { it.consume() }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             .then(
-                                if (fitToWidth) Modifier.fillMaxWidth()
+                                if (isFitted) Modifier.fillMaxWidth()
                                 else Modifier.horizontalScroll(wagonHScroll)
                             )
                             .padding(12.dp),
-                        contentAlignment = if (fitToWidth) Alignment.Center else Alignment.CenterStart
+                        contentAlignment = if (isFitted) Alignment.Center else Alignment.CenterStart
                     ) {
                         Box(
                             modifier = Modifier
@@ -868,19 +938,48 @@ fun WagonSeatMapView(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Wagon $activeKey · Miejsce ${inspectedEntry.seatNo}",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textPrimary
-                            )
-                            if (compText != null) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = compText,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.seatEmerald
+                                    text = "Wagon $activeKey · Miejsce ${inspectedEntry.seatNo}",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary
                                 )
+                                if (compText != null) {
+                                    Text(
+                                        text = compText,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.seatEmerald
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = {
+                                    copySeatToClipboard(context, "Wagon $activeKey, miejsce ${inspectedEntry.seatNo}")
+                                },
+                                color = colors.card,
+                                shape = RoundedCornerShape(9.dp),
+                                border = BorderStroke(1.dp, colors.hairline)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentCopy,
+                                        contentDescription = "Kopiuj numer wagonu i miejsca",
+                                        tint = colors.brandNavy,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "Kopiuj",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.brandNavy
+                                    )
+                                }
                             }
                         }
                         if (inspectedEntry.tags.isNotEmpty()) {

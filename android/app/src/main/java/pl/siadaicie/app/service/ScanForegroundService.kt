@@ -60,6 +60,7 @@ data class ScanProgressState(
     val bikeSuggestion: String? = null,
     val fullRouteBookingUrl: String? = null,
     val loadedFromHistoryAtMs: Long? = null,
+    val distinctProfiles: List<OptimizationProfile> = emptyList(),
     val debugWebView: android.webkit.WebView? = null
 )
 
@@ -171,6 +172,7 @@ class ScanForegroundService : Service() {
             val current = _state.value
             val map = current.availabilityMap ?: return
             val strategies = computeStrategiesForMap(map, profile, seatFilters, currentPassengerCount, currentGroupMode)
+            val distinctProfiles = computeDistinctProfilesForMap(map, seatFilters, currentPassengerCount, currentGroupMode)
             _state.value = current.copy(
                 strategies = strategies,
                 noSeatmapMode = map.noSeatmapMode,
@@ -178,6 +180,7 @@ class ScanForegroundService : Service() {
                 alternateClassAvailable = map.alternateClassAvailable,
                 bikeSuggestion = SeatOptimizer.computeBikeSuggestion(map, profile, seatFilters, strategies),
                 fullRouteBookingUrl = current.fullRouteBookingUrl ?: buildFullRouteBookingUrl(map),
+                distinctProfiles = distinctProfiles,
                 error = if (strategies.isEmpty()) buildFilteredEmptyMessage(map, current.ticketClass, seatFilters) else null
             )
         }
@@ -195,6 +198,12 @@ class ScanForegroundService : Service() {
             val strategies = computeStrategiesForMap(
                 item.availabilityMap,
                 profile,
+                seatFilters,
+                currentPassengerCount,
+                currentGroupMode
+            )
+            val distinctProfiles = computeDistinctProfilesForMap(
+                item.availabilityMap,
                 seatFilters,
                 currentPassengerCount,
                 currentGroupMode
@@ -218,7 +227,8 @@ class ScanForegroundService : Service() {
                 alternateClassAvailable = item.availabilityMap.alternateClassAvailable,
                 bikeSuggestion = SeatOptimizer.computeBikeSuggestion(item.availabilityMap, profile, seatFilters, strategies),
                 fullRouteBookingUrl = buildFullRouteBookingUrl(item.availabilityMap),
-                loadedFromHistoryAtMs = item.savedAtEpochMs
+                loadedFromHistoryAtMs = item.savedAtEpochMs,
+                distinctProfiles = distinctProfiles
             )
         }
 
@@ -298,6 +308,33 @@ class ScanForegroundService : Service() {
                 passengerCount = passengerCount,
                 groupMode = groupMode
             )
+        }
+
+        internal fun computeDistinctProfilesForMap(
+            map: FullTrainAvailabilityMap,
+            seatFilters: SeatFilterPrefs = currentSeatFilters,
+            passengerCount: Int = currentPassengerCount,
+            groupMode: GroupMode = currentGroupMode
+        ): List<OptimizationProfile> {
+            if (map.noSeatmapMode || map.segments.isEmpty()) return emptyList()
+            val candidates = if (map.fastPathUsed) {
+                listOf(OptimizationProfile.BALANCED, OptimizationProfile.MAX_PRIVACY)
+            } else {
+                OptimizationProfile.entries
+            }
+            val seen = HashSet<String>()
+            val kept = ArrayList<OptimizationProfile>(candidates.size)
+            for (prof in candidates) {
+                val top = computeStrategiesForMap(map, prof, seatFilters, passengerCount, groupMode).firstOrNull()
+                    ?: continue
+                val sig = top.steps.joinToString("|") { st ->
+                    "${st.seatUid}:${st.fromStationIdx}-${st.toStationIdx}:${st.isStanding}:${st.groupSeatUids.joinToString(",")}"
+                }
+                if (sig.isNotEmpty() && seen.add(sig)) {
+                    kept.add(prof)
+                }
+            }
+            return if (kept.size <= 1) emptyList() else kept
         }
     }
 
@@ -520,6 +557,13 @@ class ScanForegroundService : Service() {
                     groupMode = currentGroupMode.name
                 )
 
+                val distinctProfiles = computeDistinctProfilesForMap(
+                    map,
+                    seatFilters,
+                    currentPassengerCount,
+                    currentGroupMode
+                )
+
                 _state.value = _state.value.copy(
                     isRunning = false,
                     progress = 100,
@@ -532,6 +576,7 @@ class ScanForegroundService : Service() {
                     alternateClassAvailable = map.alternateClassAvailable,
                     bikeSuggestion = SeatOptimizer.computeBikeSuggestion(map, profile, seatFilters, strategies),
                     fullRouteBookingUrl = fullUrl,
+                    distinctProfiles = distinctProfiles,
                     error = null,
                     debugWebView = null
                 )

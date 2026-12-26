@@ -77,6 +77,7 @@ data class SearchUiState(
     val forceFullScan: Boolean = false,
     val debugWebViewEnabled: Boolean = false,
     val favorites: List<FavoriteRoute> = emptyList(),
+    val recentStations: List<String> = emptyList(),
     val isLoadingTrains: Boolean = false,
     val trainsError: String? = null,
     val trains: List<TrainConnection> = emptyList(),
@@ -107,9 +108,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadInitialUiState(): SearchUiState {
+        val savedTheme = prefs.getString("theme_mode", null)?.let { raw ->
+            try {
+                ThemeMode.valueOf(raw)
+            } catch (_: Exception) {
+                ThemeMode.SYSTEM
+            }
+        } ?: ThemeMode.SYSTEM
         return SearchUiState(
+            themeMode = savedTheme,
             directOnly = prefs.getBoolean("direct_only", true),
             favorites = loadFavorites(),
+            recentStations = loadRecentStations(),
             seatFilters = SeatFilterPrefs(
                 allowBike = prefs.getBoolean("allow_bike", false),
                 allowPregnant = prefs.getBoolean("allow_pregnant", false),
@@ -151,6 +161,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         prefs.edit().putString("favorite_routes_json", arr.toString()).apply()
+    }
+
+    private fun loadRecentStations(): List<String> {
+        val raw = prefs.getString("recent_stations_json", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val out = ArrayList<String>(arr.length())
+            for (i in 0 until arr.length()) {
+                val s = arr.optString(i, "").trim()
+                if (s.isNotEmpty() && out.none { it.equals(s, ignoreCase = true) }) {
+                    out.add(s)
+                }
+            }
+            out.take(6)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun recordRecentStations(vararg names: String) {
+        val current = _uiState.value.recentStations.toMutableList()
+        var changed = false
+        for (raw in names) {
+            val trimmed = raw.trim()
+            if (trimmed.length < 2) continue
+            current.removeAll { it.equals(trimmed, ignoreCase = true) }
+            current.add(0, trimmed)
+            changed = true
+        }
+        if (!changed) return
+        val updated = current.take(6)
+        val arr = JSONArray()
+        updated.forEach { arr.put(it) }
+        prefs.edit().putString("recent_stations_json", arr.toString()).apply()
+        _uiState.update { it.copy(recentStations = updated) }
     }
 
     private fun validateFavoriteRoute(
@@ -275,6 +320,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectFromStation(st: StationInfo) {
+        recordRecentStations(st.name)
         _uiState.update {
             it.copy(
                 fromQuery = st.name,
@@ -288,6 +334,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectToStation(st: StationInfo) {
+        recordRecentStations(st.name)
         _uiState.update {
             it.copy(
                 toQuery = st.name,
@@ -361,6 +408,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString("theme_mode", mode.name).apply()
         _uiState.update { it.copy(themeMode = mode) }
     }
 
@@ -547,6 +595,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(trainsError = "Podaj stację początkową i docelową.") }
             return
         }
+        recordRecentStations(to, from)
         dismissSuggestions()
         _uiState.update {
             it.copy(

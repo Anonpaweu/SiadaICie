@@ -50,7 +50,7 @@
       {
         "@type": "SoftwareApplication",
         "name": "SiadaICie",
-        "softwareVersion": "1.0.5",
+        "softwareVersion": "1.1.0",
         "operatingSystem": "Android 10+, Windows 10/11, Linux, macOS",
         "applicationCategory": "TravelApplication",
         "isAccessibleForFree": true,
@@ -62,7 +62,7 @@
         "screenshot": [
           "https://siadaicie.pl/screen-search.jpg",
           "https://siadaicie.pl/screen-plan.jpg",
-          "https://siadaicie.pl/screen-grid.jpg"
+          "https://siadaicie.pl/screen-wagon.jpg"
         ],
         "featureList": [
           "Wyszukiwanie wolnych miejsc w pociągach PKP Intercity (IC, TLK, EIC, EIP Pendolino) odcinek po odcinku",
@@ -1017,7 +1017,7 @@
       display: block;
       width: 100%;
       height: auto;
-      aspect-ratio: 576 / 1296;
+      aspect-ratio: 600 / 1200;
       object-fit: cover;
       border-radius: 22px;
       border: 1px solid var(--line);
@@ -1461,7 +1461,7 @@
           <summary>
             <span class="whats-new-title">
               <span class="whats-new-dot" aria-hidden="true"></span>
-              <span>Co nowego w wersji 1.0.5?</span>
+              <span>Co nowego w wersji 1.1.0?</span>
             </span>
             <svg class="whats-new-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
@@ -1469,13 +1469,13 @@
           </summary>
           <div class="whats-new-body">
             <ul class="whats-new-list">
-              <li><strong>Naprawiony odczyt schematów PKP e-IC:</strong> aplikacja obsługuje nowy system mapek wagonów Intercity (koniec z fałszywym „Brak wolnych miejsc” w pustych pociągach).</li>
-              <li><strong>Mądrzejsze przesiadki w pociągu:</strong> zamiast przerzucać do innego wagonu, apka wybiera wolny fotel tuż obok poprzedniego w tym samym wagonie.</li>
-              <li><strong>Prostszy ekran wyników i lepszy podgląd wagonu:</strong> mniej drobnego tekstu, widoczne wszystkie tryby bez ukrytego przewijania, okna, wejścia, stoliki i auto-przewijanie do wybranego miejsca.</li>
-              <li><strong>Zmiana liczby osób po skanie i mądrzejszy zegar:</strong> możesz przełączyć się na 2–8 osób bez ponownego skanowania, a godzina odjazdu sama ustawia się na teraz (lub 00:00 dla przyszłych dni).</li>
+              <li><strong>Odchudzony ekran wyników i filtry u góry:</strong> kompaktowe karty odcinków mieszczą cały plan bez długiego scrollowania, filtry i liczba osób (1–8) są od razu pod podsumowaniem, a zbędne tryby ukrywają się same.</li>
+              <li><strong>Kopiowanie miejsca 1 kliknięciem i szybki zakup:</strong> przycisk <em>Kopiuj</em> (Wagon X, miejsce Y) na kartach i mapie wagonu oraz przypięty dolny pasek <em>Kup na e-IC</em> przy biletach bez przesiadek.</li>
+              <li><strong>Interaktywny podgląd wagonu z przybliżaniem:</strong> domyślny widok całego wagonu na szerokość, powiększanie dwoma palcami (pinch-to-zoom) i automatyczne przewijanie do wybranego wagonu.</li>
+              <li><strong>Wygodniejszy ekran startowy:</strong> ostatnie stacje pod ręką, zwijana lista wcześniejszych i opóźnionych kursów oraz zapamiętywanie wybranego motywu.</li>
             </ul>
             <a href="https://github.com/Anonpaweu/SiadaICie/releases" target="_blank" rel="noopener noreferrer" class="whats-new-link">
-              <span>Pełna historia zmian na GitHubie</span>
+              <span>Pełna lista zmian na GitHubie</span>
               <span aria-hidden="true">&rarr;</span>
             </a>
           </div>
@@ -1573,24 +1573,24 @@
       <h2>Tak wygląda aplikacja na telefonie</h2>
       <div class="screens-grid">
         <figure class="screen-figure">
-          <img src="screen-search.jpg" alt="Ekran wyszukiwania połączeń PKP Intercity w aplikacji SiadaICie" class="screen-shot" width="576" height="1296" loading="lazy" decoding="async" />
+          <img src="screen-search.jpg" alt="Ekran wyszukiwania połączeń PKP Intercity i liczby pasażerów w aplikacji SiadaICie" class="screen-shot" width="600" height="1200" loading="lazy" decoding="async" />
           <figcaption>
-            <strong>1. Wybór pociągu i stacji startowej</strong>
-            Lista bezpośrednich połączeń z możliwością skanowania od wybranego przystanku w trakcie jazdy.
+            <strong>1. Wyszukiwanie i lista połączeń</strong>
+            Szybki wybór daty, godziny, klasy i liczby osób (1–8) oraz zwijana lista wcześniejszych i opóźnionych kursów.
           </figcaption>
         </figure>
         <figure class="screen-figure">
-          <img src="screen-plan.jpg" alt="Gotowy plan podziału biletów z linkami do e-IC w aplikacji SiadaICie" class="screen-shot" width="576" height="1296" loading="lazy" decoding="async" />
+          <img src="screen-plan.jpg" alt="Gotowy plan podziału biletów z kopiowaniem fotela i linkami do e-IC w aplikacji SiadaICie" class="screen-shot" width="600" height="1200" loading="lazy" decoding="async" />
           <figcaption>
-            <strong>2. Gotowy plan zakupu biletów</strong>
-            Numery wagonów, przedziałów i foteli z linkami do e-IC oraz uczciwe oznaczenie odcinków bez wolnych miejsc.
+            <strong>2. Gotowy plan i warianty podróży</strong>
+            Kompaktowe karty kroków z kopiowaniem numeru fotela, filtrami u góry i bezpośrednimi linkami do zakupu w e-IC.
           </figcaption>
         </figure>
         <figure class="screen-figure">
-          <img src="screen-grid.jpg" alt="Interaktywna siatka wolnych i specjalnych miejsc w aplikacji SiadaICie" class="screen-shot" width="576" height="1296" loading="lazy" decoding="async" />
+          <img src="screen-wagon.jpg" alt="Interaktywny podgląd układu wagonu z wolnymi fotelami i przybliżaniem w aplikacji SiadaICie" class="screen-shot" width="600" height="1200" loading="lazy" decoding="async" />
           <figcaption>
-            <strong>3. Siatka wolnych miejsc</strong>
-            Podgląd wszystkich wagonów na każdym odcinku: zielone to wolne zwykłe, pomarańczowe to miejsca specjalne.
+            <strong>3. Interaktywny podgląd wagonu</strong>
+            Cały schemat wagonu z przybliżaniem (pinch-to-zoom), sprawdzaniem wolnego miejsca obok i szybkim kopiowaniem.
           </figcaption>
         </figure>
       </div>

@@ -1809,7 +1809,7 @@ class EbiletWebViewScanner(
                 val fullDep = sFirst.departureTime.ifBlank { sFirst.arrivalTime }.ifBlank { departureTime ?: "12:00" }
                 val fullDate = RouteHelpers.computeSegmentDate(travelDate, sFirst.dayOffset)
 
-                onProgress(14, "Szybkie sprawdzanie (Fast-Path): ${sFirst.name} -> ${sLast.name}...")
+                onProgress(14, "Szybki skan: ${sFirst.name} -> ${sLast.name}...")
                 try {
                     val fullScan = withTimeout(75_000L) {
                         scanSingleRelation(
@@ -1822,7 +1822,7 @@ class EbiletWebViewScanner(
                             ticketClass = ticketClass,
                             fromEva = sFirst.evaCode,
                             toEva = sLast.evaCode,
-                            stepProgress = { msg -> onProgress(16, "Fast-Path: $msg") }
+                            stepProgress = { msg -> onProgress(16, "Szybki skan: $msg") }
                         )
                     }
                     if (hasAnyAllowedSeat(fullScan, seatFilters)) {
@@ -1853,7 +1853,7 @@ class EbiletWebViewScanner(
                     }
                 } catch (_: TimeoutCancellationException) {
                     Log.w(TAG, "Fast-Path timeout (75s) for ${sFirst.name} -> ${sLast.name}, falling back to segments")
-                    onProgress(22, "Fast-Path przekroczył limit czasu - przechodzę do skanowania odcinków...")
+                    onProgress(22, "Szybki skan przekroczył limit czasu - przechodzę do skanowania odcinków...")
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: GraphicReservationException) {
@@ -1862,12 +1862,12 @@ class EbiletWebViewScanner(
                     if (e.alternateClassAvailable) fpAltClassAvailable = true
                     onProgress(22, "Brak wolnego miejsca na całą trasę (${sFirst.name} -> ${sLast.name}) - przechodzę dalej...")
                 } catch (_: Exception) {
-                    onProgress(22, "Fast-Path niedostępny - sprawdzam dalej...")
+                    onProgress(22, "Szybki skan niedostępny - sprawdzam dalej...")
                 }
 
                 // 2. Adaptive Split Fast-Path when e-IC blocks full-route graphical seatmap on long routes
                 if (fpWagonsUnavailable && numSegments >= 8) {
-                    onProgress(23, "Schemat zablokowany dla całej relacji - sprawdzam Fast-Path połówkami trasy...")
+                    onProgress(23, "Schemat zablokowany dla całej relacji - sprawdzam połówkami trasy...")
                     val probeBudget = AtomicInteger(6)
 
                     suspend fun scanSubrange(aIdx: Int, bIdx: Int): Pair<SegmentAvailabilityMap?, Boolean> {

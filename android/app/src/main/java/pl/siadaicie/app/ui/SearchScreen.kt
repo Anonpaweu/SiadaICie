@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
@@ -144,6 +146,7 @@ fun SearchScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     var showFilters by remember { mutableStateOf(false) }
+    var showEarlierTrains by remember(ui.travelDate, ui.fromQuery, ui.toQuery, ui.trains.size) { mutableStateOf(false) }
     var showHistoryInfoDialog by remember { mutableStateOf(false) }
     var showMidJourneyInfoDialog by remember { mutableStateOf(false) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -159,8 +162,19 @@ fun SearchScreen(
         }
     }
 
-    val visibleTrains = ui.trains.filter { train ->
-        train.departure.trim().padStart(5, '0') >= ui.minDepartureTime
+    val (upcomingTrains, earlierTrains) = remember(ui.trains, ui.minDepartureTime, ui.travelDate, nowDate, nowTime) {
+        val up = ArrayList<TrainConnection>()
+        val prev = ArrayList<TrainConnection>()
+        ui.trains.forEach { train ->
+            val depPad = train.departure.trim().padStart(5, '0')
+            val isPast = isDeparturePastForDate(ui.travelDate, train.departure, 0, nowDate, nowTime)
+            if (depPad >= ui.minDepartureTime && !isPast) {
+                up.add(train)
+            } else {
+                prev.add(train)
+            }
+        }
+        up to prev
     }
 
     Scaffold(
@@ -202,23 +216,6 @@ fun SearchScreen(
                     }
                 },
                 actions = {
-                    Surface(
-                        onClick = onOpenSupport,
-                        shape = RoundedCornerShape(11.dp),
-                        color = colors.accentContainer,
-                        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f)),
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.LocalCafe,
-                                contentDescription = "Buy me a coffee",
-                                tint = colors.accent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Default.Tune,
@@ -226,6 +223,7 @@ fun SearchScreen(
                             tint = colors.textPrimary
                         )
                     }
+                    BuyCoffeeTopBarAction(onClick = onOpenSupport)
                 }
             )
         }
@@ -410,183 +408,259 @@ fun SearchScreen(
                             }
                         }
 
-                        // Date, time filter & class controls
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Surface(
-                                onClick = onOpenDate,
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.cardTonal
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CalendarMonth,
-                                        contentDescription = null,
-                                        tint = colors.brandNavy,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = formatDatePl(ui.travelDate),
-                                        color = colors.textPrimary,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 13.sp
-                                    )
-                                }
+                        // Recent stations quick-fill row (when From or To is empty)
+                        val showRecentRow = ui.recentStations.isNotEmpty() &&
+                            (ui.fromQuery.isBlank() || ui.toQuery.isBlank()) &&
+                            ui.fromSuggestions.isEmpty() &&
+                            ui.toSuggestions.isEmpty()
+                        if (showRecentRow) {
+                            val fillingFrom = ui.fromQuery.isBlank()
+                            val otherQuery = if (fillingFrom) ui.toQuery.trim() else ui.fromQuery.trim()
+                            val recentCandidates = ui.recentStations.filterNot {
+                                otherQuery.isNotEmpty() && it.equals(otherQuery, ignoreCase = true)
                             }
-
-                            val isTimeFiltered = ui.minDepartureTime != "00:00"
-                            Surface(
-                                onClick = onOpenTime,
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isTimeFiltered) colors.accentContainer else colors.cardTonal
-                            ) {
+                            if (recentCandidates.isNotEmpty()) {
                                 Row(
-                                    modifier = Modifier.padding(
-                                        start = 12.dp,
-                                        end = if (isTimeFiltered) 6.dp else 12.dp,
-                                        top = 9.dp,
-                                        bottom = 9.dp
-                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Schedule,
-                                        contentDescription = null,
-                                        tint = if (isTimeFiltered) colors.accent else colors.brandNavy,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (isTimeFiltered) "Od ${ui.minDepartureTime}" else "Od 00:00",
-                                        color = if (isTimeFiltered) colors.accent else colors.textPrimary,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 13.sp
+                                        text = if (fillingFrom) "Ostatnie (skąd):" else "Ostatnie (dokąd):",
+                                        fontSize = 11.sp,
+                                        color = colors.textSecondary
                                     )
-                                    if (isTimeFiltered) {
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .clickable { onResetTime() },
-                                            contentAlignment = Alignment.Center
+                                    recentCandidates.forEach { stName ->
+                                        Surface(
+                                            onClick = {
+                                                val info = StationInfo(
+                                                    evaCode = "",
+                                                    name = stName,
+                                                    normalizedName = stName.lowercase()
+                                                )
+                                                if (fillingFrom) onSelectFrom(info) else onSelectTo(info)
+                                                focusManager.clearFocus()
+                                                keyboardController?.hide()
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = colors.cardTonal,
+                                            border = BorderStroke(1.dp, colors.hairline)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Close,
-                                                contentDescription = "Resetuj godzinę",
-                                                tint = colors.accent,
-                                                modifier = Modifier.size(14.dp)
+                                            Text(
+                                                text = stName,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = colors.textPrimary,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                                             )
                                         }
                                     }
-                                }
-                            }
-
-                            SingleChoiceSegmentedButtonRow(
-                                modifier = Modifier.height(38.dp)
-                            ) {
-                                listOf(2 to "Kl. 2", 1 to "Kl. 1").forEachIndexed { idx, (cls, label) ->
-                                    SegmentedButton(
-                                        selected = ui.ticketClass == cls,
-                                        onClick = { onSelectClass(cls) },
-                                        icon = {},
-                                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
-                                        colors = SegmentedButtonDefaults.colors(
-                                            activeContainerColor = colors.brandNavy,
-                                            activeContentColor = MaterialTheme.colorScheme.onPrimary,
-                                            inactiveContainerColor = colors.cardTonal,
-                                            inactiveContentColor = colors.textSecondary,
-                                            activeBorderColor = Color.Transparent,
-                                            inactiveBorderColor = Color.Transparent
-                                        ),
-                                        label = {
-                                            Text(
-                                                text = label,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
-                                    )
                                 }
                             }
                         }
 
-                        // Passenger count stepper (1..8)
-                        Surface(
-                            color = colors.cardTonal,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, colors.hairline),
-                            modifier = Modifier.fillMaxWidth()
+                        // Compact 2-row controls: Date + Time, then Class + Passengers
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column {
-                                    Text(
-                                        text = "Liczba pasażerów",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.textPrimary
-                                    )
-                                    Text(
-                                        text = if (ui.passengerCount == 1) "1 osoba (pojedynczy fotel)" else "${ui.passengerCount} os. (tryb grupowy)",
-                                        fontSize = 11.sp,
-                                        color = colors.textSecondary
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                Surface(
+                                    onClick = onOpenDate,
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.cardTonal,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp)
                                 ) {
-                                    Surface(
-                                        onClick = { onPassengerCountChange((ui.passengerCount - 1).coerceAtLeast(1)) },
-                                        enabled = ui.passengerCount > 1,
-                                        color = colors.card,
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, colors.hairline),
-                                        modifier = Modifier.size(34.dp)
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = "-",
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (ui.passengerCount > 1) colors.textPrimary else colors.textSecondary
-                                            )
+                                        Icon(
+                                            imageVector = Icons.Default.CalendarMonth,
+                                            contentDescription = null,
+                                            tint = colors.brandNavy,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = formatDatePl(ui.travelDate),
+                                            color = colors.textPrimary,
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+
+                                val isTimeFiltered = ui.minDepartureTime != "00:00"
+                                Surface(
+                                    onClick = onOpenTime,
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isTimeFiltered) colors.accentContainer else colors.cardTonal,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(
+                                            start = 10.dp,
+                                            end = if (isTimeFiltered) 6.dp else 10.dp
+                                        ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Schedule,
+                                            contentDescription = null,
+                                            tint = if (isTimeFiltered) colors.accent else colors.brandNavy,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isTimeFiltered) "Od ${ui.minDepartureTime}" else "Od 00:00",
+                                            color = if (isTimeFiltered) colors.accent else colors.textPrimary,
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                        if (isTimeFiltered) {
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable { onResetTime() },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = "Resetuj godzinę",
+                                                    tint = colors.accent,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            }
                                         }
                                     }
-                                    Text(
-                                        text = "${ui.passengerCount}",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.textPrimary
-                                    )
-                                    Surface(
-                                        onClick = { onPassengerCountChange((ui.passengerCount + 1).coerceAtMost(8)) },
-                                        enabled = ui.passengerCount < 8,
-                                        color = colors.card,
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, colors.hairline),
-                                        modifier = Modifier.size(34.dp)
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SingleChoiceSegmentedButtonRow(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp)
+                                ) {
+                                    listOf(2 to "Kl. 2", 1 to "Kl. 1").forEachIndexed { idx, (cls, label) ->
+                                        SegmentedButton(
+                                            selected = ui.ticketClass == cls,
+                                            onClick = { onSelectClass(cls) },
+                                            icon = {},
+                                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
+                                            colors = SegmentedButtonDefaults.colors(
+                                                activeContainerColor = colors.brandNavy,
+                                                activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                                                inactiveContainerColor = colors.cardTonal,
+                                                inactiveContentColor = colors.textSecondary,
+                                                activeBorderColor = Color.Transparent,
+                                                inactiveBorderColor = Color.Transparent
+                                            ),
+                                            label = {
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+
+                                val isGroup = ui.passengerCount >= 2
+                                Surface(
+                                    color = if (isGroup) colors.accentContainer else colors.cardTonal,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = if (isGroup) BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f)) else null,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = "+",
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (ui.passengerCount < 8) colors.textPrimary else colors.textSecondary
+                                        Surface(
+                                            onClick = { onPassengerCountChange((ui.passengerCount - 1).coerceAtLeast(1)) },
+                                            enabled = ui.passengerCount > 1,
+                                            color = colors.card,
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.dp, colors.hairline),
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = "-",
+                                                    fontSize = 15.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (ui.passengerCount > 1) colors.textPrimary else colors.textSecondary
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Person,
+                                                contentDescription = null,
+                                                tint = if (isGroup) colors.accent else colors.textSecondary,
+                                                modifier = Modifier.size(15.dp)
                                             )
+                                            Text(
+                                                text = "${ui.passengerCount} os.",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isGroup) colors.accent else colors.textPrimary,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                        Surface(
+                                            onClick = { onPassengerCountChange((ui.passengerCount + 1).coerceAtMost(8)) },
+                                            enabled = ui.passengerCount < 8,
+                                            color = colors.card,
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.dp, colors.hairline),
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = "+",
+                                                    fontSize = 15.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (ui.passengerCount < 8) colors.textPrimary else colors.textSecondary
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -749,8 +823,8 @@ fun SearchScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (ui.minDepartureTime != "00:00") {
-                                "Połączenia (${visibleTrains.size} z ${ui.trains.size})"
+                            text = if (earlierTrains.isNotEmpty()) {
+                                "Połączenia (${upcomingTrains.size} z ${ui.trains.size})"
                             } else {
                                 "Połączenia (${ui.trains.size})"
                             },
@@ -758,17 +832,44 @@ fun SearchScreen(
                             fontSize = 15.sp,
                             color = colors.textPrimary
                         )
-                        if (ui.minDepartureTime != "00:00") {
-                            Text(
-                                text = "od ${ui.minDepartureTime}",
-                                fontSize = 12.sp,
-                                color = colors.textSecondary
-                            )
+                        if (earlierTrains.isNotEmpty()) {
+                            Surface(
+                                onClick = { showEarlierTrains = !showEarlierTrains },
+                                color = if (showEarlierTrains) colors.accentContainer else colors.cardTonal,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (showEarlierTrains) colors.accent.copy(alpha = 0.45f) else colors.hairline
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = if (showEarlierTrains) {
+                                            "Ukryj wcześniejsze"
+                                        } else {
+                                            "Wcześniejsze (${earlierTrains.size})"
+                                        },
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (showEarlierTrains) colors.accent else colors.textSecondary
+                                    )
+                                    Icon(
+                                        imageVector = if (showEarlierTrains) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        contentDescription = null,
+                                        tint = if (showEarlierTrains) colors.accent else colors.textSecondary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                if (visibleTrains.isEmpty()) {
+                if (upcomingTrains.isEmpty() && !showEarlierTrains) {
                     item(key = "empty_filtered") {
                         Surface(
                             color = colors.card,
@@ -781,19 +882,74 @@ fun SearchScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "Brak pociągów po godzinie ${ui.minDepartureTime}.",
+                                    text = "Brak nadchodzących pociągów po godzinie ${ui.minDepartureTime}.",
                                     color = colors.textSecondary,
                                     fontSize = 14.sp
                                 )
-                                TextButton(onClick = onResetTime) {
-                                    Text("Pokaż cały dzień (od 00:00)", color = colors.accent)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (earlierTrains.isNotEmpty()) {
+                                        TextButton(onClick = { showEarlierTrains = true }) {
+                                            Text("Pokaż wcześniejsze (${earlierTrains.size})", color = colors.accent)
+                                        }
+                                    }
+                                    if (ui.minDepartureTime != "00:00") {
+                                        TextButton(onClick = onResetTime) {
+                                            Text("Resetuj godzinę", color = colors.textSecondary)
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                } else {
+                }
+
+                if (showEarlierTrains && earlierTrains.isNotEmpty()) {
+                    item(key = "earlier_trains_label") {
+                        Text(
+                            text = "Wcześniejsze / odjechały (${earlierTrains.size})",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                        )
+                    }
                     items(
-                        items = visibleTrains,
+                        items = earlierTrains,
+                        key = { "prev_${it.trainNumber}_${it.departure}" }
+                    ) { train ->
+                        val tKey = "${train.trainNumber}_${train.departure}"
+                        BoardingPassTrainCard(
+                            train = train,
+                            travelDate = ui.travelDate,
+                            nowDate = nowDate,
+                            nowTime = nowTime,
+                            enabled = !scan.isRunning,
+                            stops = ui.trainRoutesByKey[tKey].orEmpty(),
+                            isLoadingStops = tKey in ui.loadingRouteKeys,
+                            stopsError = ui.routeErrorsByKey[tKey],
+                            selectedStartStop = ui.selectedStartStopByKey[tKey],
+                            onExpandStops = { onExpandTrainStops(train) },
+                            onSelectStartStop = { stop -> onSelectStartStop(train, stop) },
+                            onShowStartStopInfo = { showMidJourneyInfoDialog = true },
+                            onClick = { onSelectTrain(train) }
+                        )
+                    }
+                    if (upcomingTrains.isNotEmpty()) {
+                        item(key = "upcoming_trains_label") {
+                            Text(
+                                text = "Nadchodzące (${upcomingTrains.size})",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textSecondary,
+                                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (upcomingTrains.isNotEmpty()) {
+                    items(
+                        items = upcomingTrains,
                         key = { "${it.trainNumber}_${it.departure}" }
                     ) { train ->
                         val tKey = "${train.trainNumber}_${train.departure}"
@@ -1505,6 +1661,31 @@ private fun formatDurationCompact(raw: String): String {
     return raw
 }
 
+@Composable
+internal fun BuyCoffeeTopBarAction(onClick: () -> Unit) {
+    val colors = LocalRailColors.current
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(48.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(11.dp),
+            color = colors.accentContainer,
+            border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f)),
+            modifier = Modifier.size(36.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.LocalCafe,
+                    contentDescription = "Wesprzyj autora (BuyCoffee)",
+                    tint = colors.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SeatFilterChipsSection(
@@ -1538,7 +1719,7 @@ internal fun SeatFilterChipsSection(
                     label = { Text(label, fontSize = 12.sp) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = colors.brandNavy,
-                        selectedLabelColor = Color.White,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                         containerColor = colors.cardTonal,
                         labelColor = colors.textSecondary
                     ),

@@ -62,7 +62,9 @@ object NonGrmScanner {
         val isStanding: Boolean,
         val durationMin: Int,
         val pricePln: Double?,
-        val standingStatus: String?
+        val standingStatus: String?,
+        val isScrapeError: Boolean = false,
+        val errorReason: String? = null
     )
 
     data class NonGrmPlan(
@@ -176,7 +178,7 @@ object NonGrmScanner {
 
         val payload = JSONObject().apply {
             put("metoda", "wyszukajPolaczenia")
-            put("wersja", "1.6.20_desktop")
+            put("wersja", EicAppVersion.desktopWersja())
             put("url", "https://ebilet.intercity.pl/wyszukiwanie")
             put("dataWyjazdu", "$travelDate 00:00:00")
             put("dataPrzyjazdu", "$endDate 23:59:59")
@@ -306,12 +308,13 @@ object NonGrmScanner {
         return Triple(shortCodes.toMap(), category, exactDeps.toMap())
     }
 
-    private fun formatDepDateTime(stop: StationStop, travelDate: String, exactDeps: Map<String, String>): String {
+    internal fun formatDepDateTime(stop: StationStop, travelDate: String, exactDeps: Map<String, String>): String {
         val exact = exactDeps[stop.evaCode]
         if (!exact.isNullOrBlank()) return exact
         val segDate = RouteHelpers.computeSegmentDate(travelDate, stop.dayOffset)
-        val hhmm = stop.departureTime.ifBlank { stop.arrivalTime }.ifBlank { "12:00" }.trim()
-        return if (hhmm.length == 5) "$segDate $hhmm:00" else "$segDate 12:00:00"
+        val rawTime = stop.departureTime.ifBlank { stop.arrivalTime }.trim()
+        val normalized = RouteHelpers.normalizeHhMm(rawTime) ?: "12:00"
+        return "$segDate $normalized:00"
     }
 
     private suspend fun checkSprawdzCenyPair(
@@ -319,8 +322,10 @@ object NonGrmScanner {
         query: PairQuery,
         trainNumInt: Int,
         category: String,
-        ticketClass: Int
+        ticketClass: Int,
+        passengerCount: Int = 1
     ): SprawdzCenyResult? {
+        val effectiveK = passengerCount.coerceIn(1, 6)
         val polArr = JSONArray().apply {
             put(
                 JSONObject().apply {
@@ -342,9 +347,14 @@ object NonGrmScanner {
                 }
             )
         }
+        val podrozniArr = JSONArray().apply {
+            repeat(effectiveK) {
+                put(JSONObject().apply { put("kodZakupowyZnizki", 1010) })
+            }
+        }
         val payload = JSONObject().apply {
             put("metoda", "sprawdzCenyLite")
-            put("wersja", "1.6.20_desktop")
+            put("wersja", EicAppVersion.desktopWersja())
             put("url", "https://ebilet.intercity.pl/wyszukiwanie")
             put("jezyk", "PL")
             put("biletTyp", 1)
@@ -357,12 +367,7 @@ object NonGrmScanner {
                 }
             )
             put("polaczenia", polArr)
-            put(
-                "podrozni",
-                JSONArray().apply {
-                    put(JSONObject().apply { put("kodZakupowyZnizki", 1010) })
-                }
-            )
+            put("podrozni", podrozniArr)
             put("urzadzenieNr", 956)
         }
 
@@ -394,15 +399,28 @@ object NonGrmScanner {
         val merged = ArrayList<NonGrmLeg>(legs.size)
         for (leg in legs) {
             val prev = merged.lastOrNull()
-            if (leg.isStanding && prev != null && prev.isStanding && prev.endIdx == leg.startIdx) {
-                val prevSt = prev.standingStatus ?: "AVAILABLE"
-                val curSt = leg.standingStatus ?: "AVAILABLE"
-                val chosen = if ((STANDING_PRIORITY[prevSt] ?: 0) >= (STANDING_PRIORITY[curSt] ?: 0)) prevSt else curSt
-                merged[merged.lastIndex] = prev.copy(
-                    endIdx = leg.endIdx,
-                    durationMin = prev.durationMin + leg.durationMin,
-                    standingStatus = chosen
-                )
+            if (leg.isStanding &&
+                prev != null &&
+                prev.isStanding &&
+                prev.isScrapeError == leg.isScrapeError &&
+                prev.endIdx == leg.startIdx
+            ) {
+                if (leg.isScrapeError) {
+                    merged[merged.lastIndex] = prev.copy(
+                        endIdx = leg.endIdx,
+                        durationMin = prev.durationMin + leg.durationMin,
+                        errorReason = prev.errorReason ?: leg.errorReason
+                    )
+                } else {
+                    val prevSt = prev.standingStatus ?: "AVAILABLE"
+                    val curSt = leg.standingStatus ?: "AVAILABLE"
+                    val chosen = if ((STANDING_PRIORITY[prevSt] ?: 0) >= (STANDING_PRIORITY[curSt] ?: 0)) prevSt else curSt
+                    merged[merged.lastIndex] = prev.copy(
+                        endIdx = leg.endIdx,
+                        durationMin = prev.durationMin + leg.durationMin,
+                        standingStatus = chosen
+                    )
+                }
             } else {
                 merged.add(leg)
             }
@@ -459,7 +477,18 @@ object NonGrmScanner {
             val fromSid = shortCodes[fromStop.evaCode]
             if (fromSid == null) {
                 val dur = RouteHelpers.computeDurationMin(fromStop, stops[curr + 1], 20)
-                rawLegs.add(NonGrmLeg(curr, curr + 1, true, dur, null, fullRouteStatus ?: "OVERBOOKED"))
+                rawLegs.add(
+                    NonGrmLeg(
+                        startIdx = curr,
+                        endIdx = curr + 1,
+                        isStanding = true,
+                        durationMin = dur,
+                        pricePln = null,
+                        standingStatus = null,
+                        isScrapeError = true,
+                        errorReason = "SCRAPE_ERROR: Brak kodu stacji e-IC dla ${fromStop.name}."
+                    )
+                )
                 curr++
                 continue
             }
@@ -473,7 +502,18 @@ object NonGrmScanner {
             val validJs = ((curr + 1)..n).filter { shortCodes[stops[it].evaCode] != null }
             if (validJs.isEmpty()) {
                 val dur = RouteHelpers.computeDurationMin(fromStop, stops[curr + 1], 20)
-                rawLegs.add(NonGrmLeg(curr, curr + 1, true, dur, null, fullRouteStatus ?: "OVERBOOKED"))
+                rawLegs.add(
+                    NonGrmLeg(
+                        startIdx = curr,
+                        endIdx = curr + 1,
+                        isStanding = true,
+                        durationMin = dur,
+                        pricePln = null,
+                        standingStatus = null,
+                        isScrapeError = true,
+                        errorReason = "SCRAPE_ERROR: Brak kodów stacji docelowych e-IC od ${fromStop.name}."
+                    )
+                )
                 curr++
                 continue
             }
@@ -547,6 +587,21 @@ object NonGrmScanner {
                     )
                 )
                 curr = bestJ
+            } else if (firstHop == null && cacheJ.values.all { it == null }) {
+                val dur = RouteHelpers.computeDurationMin(fromStop, stops[curr + 1], 20)
+                rawLegs.add(
+                    NonGrmLeg(
+                        startIdx = curr,
+                        endIdx = curr + 1,
+                        isStanding = true,
+                        durationMin = dur,
+                        pricePln = null,
+                        standingStatus = null,
+                        isScrapeError = true,
+                        errorReason = "SCRAPE_ERROR: Błąd sieci podczas odczytu cen e-IC dla ${fromStop.name} -> ${stops[curr + 1].name}."
+                    )
+                )
+                curr++
             } else {
                 val gapStatus = firstHop?.standingStatus ?: fullRouteStatus ?: "AVAILABLE"
                 val dur = RouteHelpers.computeDurationMin(fromStop, stops[curr + 1], 20)
@@ -579,7 +634,8 @@ object NonGrmScanner {
         depTime: String?,
         ticketClass: Int,
         transport: EicHttpTransport,
-        onProgress: (Int, String) -> Unit
+        onProgress: (Int, String) -> Unit,
+        passengerCount: Int = 1
     ): FullTrainAvailabilityMap {
         if (stops.size < 2) {
             throw IllegalStateException("Nie udało się ustalić listy przystanków dla $trainNumber.")
@@ -587,9 +643,47 @@ object NonGrmScanner {
 
         val (trainNumStr, _) = extractTrainDigitsAndCategory(trainNumber)
         val trainNumInt = trainNumStr.toIntOrNull() ?: 0
+        val numSegs = stops.size - 1
+        val firstDep = stops.first().departureTime.ifBlank { stops.first().arrivalTime }.ifBlank { depTime ?: "08:00" }
 
         onProgress(28, "Pobieranie identyfikatorów stacji e-IC (bez blokowania miejsc)...")
         val (shortCodes, category, exactDeps) = resolveEicShortCodes(stops, trainNumber, travelDate, transport)
+
+        if (shortCodes.size < 2) {
+            onProgress(100, "Błąd połączenia z e-IC przy odczycie stacji.")
+            val errSegments = (0 until numSegs).map { i ->
+                val sf = stops[i]
+                val st = stops[i + 1]
+                val dep = sf.departureTime.ifBlank { sf.arrivalTime }.ifBlank { firstDep }
+                val arr = st.arrivalTime.ifBlank { st.departureTime }
+                val dur = RouteHelpers.computeDurationMin(sf, st, 20)
+                SegmentAvailabilityMap(
+                    segmentIndex = i,
+                    fromStation = sf.name,
+                    toStation = st.name,
+                    departureTime = dep,
+                    durationMin = dur,
+                    fromEva = sf.evaCode,
+                    toEva = st.evaCode,
+                    segmentDate = RouteHelpers.computeSegmentDate(travelDate, sf.dayOffset),
+                    carriages = emptyMap(),
+                    seatTags = emptyMap(),
+                    status = "SCRAPE_ERROR",
+                    errorReason = "SCRAPE_ERROR: Nie udało się pobrać identyfikatorów stacji z e-IC (błąd sieci lub brak odpowiedzi).",
+                    standingStatus = null,
+                    arrivalTime = arr
+                )
+            }
+            return FullTrainAvailabilityMap(
+                trainNumber = trainNumber,
+                travelDate = travelDate,
+                fastPathUsed = false,
+                totalRouteSegments = numSegs,
+                noSeatmapMode = true,
+                fullRouteStandingStatus = null,
+                segments = errSegments
+            )
+        }
 
         val plan = planNonGrmLegs(
             stops = stops,
@@ -597,16 +691,17 @@ object NonGrmScanner {
             exactDeps = exactDeps,
             travelDate = travelDate,
             checkPairFn = { query ->
-                checkSprawdzCenyPair(transport, query, trainNumInt, category, ticketClass)
+                checkSprawdzCenyPair(transport, query, trainNumInt, category, ticketClass, passengerCount)
             },
             onProgress = onProgress
         )
 
         onProgress(100, "Zakończono analizę połączenia bez schematu miejsc!")
 
-        val numSegs = stops.size - 1
         val segToken = arrayOfNulls<String>(numSegs)
         val segStanding = arrayOfNulls<String>(numSegs)
+        val segError = arrayOfNulls<String>(numSegs)
+        val segPrice = arrayOfNulls<Double>(numSegs)
         var seatedCounter = 1
 
         for (leg in plan.legs) {
@@ -615,6 +710,12 @@ object NonGrmScanner {
                 seatedCounter++
                 for (k in leg.startIdx until leg.endIdx) {
                     segToken[k] = token
+                    segPrice[k] = leg.pricePln
+                }
+            } else if (leg.isScrapeError) {
+                val errTxt = leg.errorReason ?: "SCRAPE_ERROR: Błąd odczytu odcinka e-IC."
+                for (k in leg.startIdx until leg.endIdx) {
+                    segError[k] = errTxt
                 }
             } else {
                 val stStatus = leg.standingStatus ?: "AVAILABLE"
@@ -624,14 +725,16 @@ object NonGrmScanner {
             }
         }
 
-        val firstDep = stops.first().departureTime.ifBlank { stops.first().arrivalTime }.ifBlank { depTime ?: "08:00" }
         val segmentsOut = (0 until numSegs).map { i ->
             val sf = stops[i]
             val st = stops[i + 1]
             val dep = sf.departureTime.ifBlank { sf.arrivalTime }.ifBlank { firstDep }
+            val arr = st.arrivalTime.ifBlank { st.departureTime }
             val dur = RouteHelpers.computeDurationMin(sf, st, 20)
             val tok = segToken[i]
+            val errTxt = segError[i]
             val isOk = tok != null
+            val isErr = !isOk && errTxt != null
             SegmentAvailabilityMap(
                 segmentIndex = i,
                 fromStation = sf.name,
@@ -643,9 +746,19 @@ object NonGrmScanner {
                 segmentDate = RouteHelpers.computeSegmentDate(travelDate, sf.dayOffset),
                 carriages = if (tok != null) mapOf("0" to listOf(tok)) else emptyMap(),
                 seatTags = emptyMap(),
-                status = if (isOk) "OK" else "SOLD_OUT",
-                errorReason = if (isOk) null else "Brak miejsc ogólnodostępnych w Klasie $ticketClass.",
-                standingStatus = if (isOk) null else segStanding[i]
+                status = when {
+                    isOk -> "OK"
+                    isErr -> "SCRAPE_ERROR"
+                    else -> "SOLD_OUT"
+                },
+                errorReason = when {
+                    isOk -> null
+                    isErr -> errTxt
+                    else -> "Brak miejsc ogólnodostępnych w Klasie $ticketClass."
+                },
+                standingStatus = if (isOk || isErr) null else segStanding[i],
+                arrivalTime = arr,
+                pricePln = segPrice[i]
             )
         }
 
@@ -656,7 +769,8 @@ object NonGrmScanner {
             totalRouteSegments = numSegs,
             noSeatmapMode = true,
             fullRouteStandingStatus = plan.fullRouteStandingStatus,
-            segments = segmentsOut
+            segments = segmentsOut,
+            fullRoutePricePln = plan.fullRoutePricePln
         )
     }
 }

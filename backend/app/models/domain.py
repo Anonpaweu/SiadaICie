@@ -115,6 +115,7 @@ class SegmentAvailabilityMap(BaseModel):
     from_station: str
     to_station: str
     departure_time: str = ""
+    arrival_time: str = ""
     duration_min: Optional[int] = None
     from_eva: str = ""
     to_eva: str = ""
@@ -134,6 +135,8 @@ class FullTrainAvailabilityMap(BaseModel):
     full_route_standing_status: Optional[str] = None
     no_seatmap_mode: bool = False
     carriage_order: List[int] = Field(default_factory=list)
+    unavailable_carriages: List[int] = Field(default_factory=list)
+    wars_carriage_no: Optional[int] = None
     wagon_layouts: Dict[str, Any] = Field(default_factory=dict)
     segments: List[SegmentAvailabilityMap] = Field(default_factory=list)
 

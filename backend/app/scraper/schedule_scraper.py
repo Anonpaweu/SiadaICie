@@ -289,6 +289,115 @@ def get_station_epa_map(eva_codes: List[str]) -> Dict[str, str]:
         conn.close()
 
 
+_HAFAS_RTINFO_DELAY_RE = re.compile(
+    r'class\s*=\s*["\']rtinfo["\'][^>]*>[^<]*?\+\s*(\d+)(?:&nbsp;|&#160;|\s)*min',
+    re.IGNORECASE | re.DOTALL,
+)
+_HAFAS_TP_ROW_RE = re.compile(
+    r'<tr[^>]*(?:class="[^"]*(?:tpOverview|footable-detail-show)[^"]*"'
+    r'|id="focus_guiVCtrl_connection_detailsOut_select_[^"]*")[^>]*>(.*?)(?=</tr>|<tr\b|$)',
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+def parse_hafas_delay_minutes(html_chunk: str) -> Optional[int]:
+    """
+    Parses live HAFAS departure delay minutes from rozklad-pkp.pl HTML row chunks.
+    Confirmed live patterns:
+      - <span class="rtinfo">ok.&nbsp;+15&nbsp;min.</span> -> 15
+      - rt_on_time.gif (without +N min) -> 0
+      - no prognosis marker -> None (unknown)
+    Restricts to the departure ('odj.') block before arrival ('przyj.') when both markers
+    exist so 'alt="...przyjazd..."' or arrival-only delays never corrupt departure prognosis.
+    """
+    if not html_chunk:
+        return None
+    dep_sub = html_chunk
+    has_bounded_dep = False
+    odj_m = re.search(r"\bodj\b", html_chunk, re.IGNORECASE)
+    if odj_m:
+        tail = html_chunk[odj_m.start() :]
+        przyj_m = re.search(r"\bprzyj\b", tail, re.IGNORECASE)
+        if przyj_m:
+            dep_sub = tail[: przyj_m.start()]
+            has_bounded_dep = True
+        else:
+            dep_sub = tail
+
+    m = _HAFAS_RTINFO_DELAY_RE.search(dep_sub)
+    if m:
+        return int(m.group(1))
+    if "rt_on_time.gif" in dep_sub.lower():
+        return 0
+    if not has_bounded_dep and dep_sub is not html_chunk:
+        m_any = _HAFAS_RTINFO_DELAY_RE.search(html_chunk)
+        if m_any:
+            return int(m_any.group(1))
+    return None
+
+
+def _pad_hhmm(raw: str) -> str:
+    m = re.match(r"^(\d{1,2}):(\d{2})$", (raw or "").strip())
+    if not m:
+        return (raw or "").strip()
+    return f"{int(m.group(1)):02d}:{int(m.group(2)):02d}"
+
+
+def parse_tp_connections_from_html(html_text: str) -> Tuple[List[Dict], List[int]]:
+    """
+    Parses connection rows from rozklad-pkp.pl /pl/tp HTML.
+    Handles both standard `tpOverview` rows and the highlighted `selected footable-detail-show`
+    row so that the selected connection is never dropped or absorbed into the preceding row.
+    """
+    trains: List[Dict] = []
+    all_dep_minutes: List[int] = []
+    for m in _HAFAS_TP_ROW_RE.finditer(html_text or ""):
+        chunk = m.group(1)
+
+        dep_match = re.search(r'\bodj\b.*?<span>(\d{1,2}:\d{2})</span>', chunk, re.DOTALL | re.IGNORECASE)
+        dep_time = _pad_hhmm(dep_match.group(1)) if dep_match else ""
+        if not dep_time:
+            continue
+        all_dep_minutes.append(time_to_minutes(dep_time))
+
+        # Strict PKP Intercity category match - iterate through alts in this row only
+        clean_name = ""
+        for a in re.findall(r'alt="([^"]*)"', chunk):
+            c = clean_pkp_train_name(a)
+            if c:
+                clean_name = c
+                break
+        if not clean_name:
+            continue
+
+        arr_match = re.search(r'\bprzyj\b.*?<span>(\d{1,2}:\d{2})</span>', chunk, re.DOTALL | re.IGNORECASE)
+        dur_match = re.search(r'czas przejazdu:(?:&nbsp;|\s*)(\d+:\d{2})', chunk)
+        changes_match = re.search(r'przesiadki:\s*(\d+)', chunk)
+
+        arr_time = _pad_hhmm(arr_match.group(1)) if arr_match else ""
+        duration = dur_match.group(1) if dur_match else ""
+        changes = int(changes_match.group(1)) if changes_match else 0
+        delay_minutes = parse_hafas_delay_minutes(chunk)
+
+        # Suffix with train commercial name if available (e.g. "EIC 1804 BOLESŁAW PRUS")
+        name_m = re.search(r'Nazwa:(?:&nbsp;|\s*)([A-ZĄĆĘŁŃÓŚŹŻ\s\-]+)', chunk)
+        train_display = clean_name
+        if name_m:
+            t_subname = name_m.group(1).strip()
+            if len(t_subname) >= 3 and not any(k in t_subname for k in ["KIERUNEK", "ODLEG", "WAGON", "KLIMATYZACJA"]):
+                train_display = f"{clean_name} {t_subname}"
+
+        trains.append({
+            "train_number": train_display,
+            "departure": dep_time,
+            "arrival": arr_time,
+            "duration": duration,
+            "changes": changes,
+            "delay_minutes": delay_minutes,
+        })
+    return trains, all_dep_minutes
+
+
 def _fetch_single_window_with_meta(
     from_name: str,
     from_eva: str,
@@ -327,56 +436,7 @@ def _fetch_single_window_with_meta(
         )
         if r.status_code != 200:
             return [], []
-
-        trains = []
-        all_dep_minutes: List[int] = []
-        for m in re.finditer(
-            r'<tr[^>]+class="[^"]*tpOverview[^"]*"[^>]*>(.*?)(?=<tr[^>]+class="[^"]*tpOverview|$)',
-            r.text,
-            re.DOTALL,
-        ):
-            chunk = m.group(1)
-
-            dep_match = re.search(r'odj.*?<span>(\d{1,2}:\d{2})</span>', chunk, re.DOTALL | re.IGNORECASE)
-            dep_time = dep_match.group(1) if dep_match else ""
-            if dep_time:
-                all_dep_minutes.append(time_to_minutes(dep_time))
-
-            # Strict PKP Intercity category match - iterate through alts in chunk
-            clean_name = ""
-            for a in re.findall(r'alt="([^"]*)"', chunk):
-                c = clean_pkp_train_name(a)
-                if c:
-                    clean_name = c
-                    break
-            if not clean_name:
-                continue
-
-            arr_match = re.search(r'przyj.*?<span>(\d{1,2}:\d{2})</span>', chunk, re.DOTALL | re.IGNORECASE)
-            dur_match = re.search(r'czas przejazdu:&nbsp;(\d+:\d{2})', chunk)
-            changes_match = re.search(r'przesiadki:\s*(\d+)', chunk)
-
-            arr_time = arr_match.group(1) if arr_match else ""
-            duration = dur_match.group(1) if dur_match else ""
-            changes = int(changes_match.group(1)) if changes_match else 0
-
-            # Suffix with train commercial name if available (e.g. "EIC 1804 BOLESŁAW PRUS")
-            name_m = re.search(r'Nazwa:&nbsp;([A-ZĄĆĘŁŃÓŚŹŻ\s\-]+)', chunk)
-            train_display = clean_name
-            if name_m:
-                t_subname = name_m.group(1).strip()
-                if len(t_subname) >= 3 and not any(k in t_subname for k in ["KIERUNEK", "ODLEG", "WAGON", "KLIMATYZACJA"]):
-                    train_display = f"{clean_name} {t_subname}"
-
-            if dep_time:
-                trains.append({
-                    "train_number": train_display,
-                    "departure": dep_time,
-                    "arrival": arr_time,
-                    "duration": duration,
-                    "changes": changes,
-                })
-        return trains, all_dep_minutes
+        return parse_tp_connections_from_html(r.text)
     except Exception as e:
         logger.warning(f"Live timetable query error for window {time_str}: {e}")
         return [], []
@@ -508,28 +568,32 @@ def fetch_live_train_connections(
     direct_results = [direct_trains]
     transfer_results = [transfer_trains]
 
-    all_trains = []
-    seen = set()
+    all_trains: List[Dict] = []
+    seen_idx: Dict[Tuple[str, str], int] = {}
+
+    def _merge_train(t: Dict) -> None:
+        t_code = re.match(r'^[A-Z]+\s*\d+', t["train_number"])
+        code_str = t_code.group(0) if t_code else t["train_number"]
+        key = (code_str, t["departure"])
+        if key not in seen_idx:
+            seen_idx[key] = len(all_trains)
+            all_trains.append(t)
+        else:
+            existing = all_trains[seen_idx[key]]
+            if existing.get("delay_minutes") is None and t.get("delay_minutes") is not None:
+                existing["delay_minutes"] = t["delay_minutes"]
+            if len(t.get("train_number", "")) > len(existing.get("train_number", "")):
+                existing["train_number"] = t["train_number"]
 
     # 1. Add direct trains first (priority)
     for batch in direct_results:
         for t in batch:
-            t_code = re.match(r'^[A-Z]+\s*\d+', t["train_number"])
-            code_str = t_code.group(0) if t_code else t["train_number"]
-            key = (code_str, t["departure"])
-            if key not in seen:
-                seen.add(key)
-                all_trains.append(t)
+            _merge_train(t)
 
     # 2. Add transfer connections if direct_only is False
     for batch in transfer_results:
         for t in batch:
-            t_code = re.match(r'^[A-Z]+\s*\d+', t["train_number"])
-            code_str = t_code.group(0) if t_code else t["train_number"]
-            key = (code_str, t["departure"])
-            if key not in seen:
-                seen.add(key)
-                all_trains.append(t)
+            _merge_train(t)
 
     all_trains.sort(key=lambda x: x["departure"])
     return all_trains

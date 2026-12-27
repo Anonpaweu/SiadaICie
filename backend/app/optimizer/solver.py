@@ -18,6 +18,7 @@ from backend.app.engine.scorer import get_profile_multipliers
 from backend.app.scraper.grm_parser import (
     _pkp_compartment_neighbors,
     is_seat_allowed,
+    normalize_hhmm,
     seat_priority_tier,
     seat_tier_penalty,
 )
@@ -49,6 +50,9 @@ class PathStep(BaseModel):
     from_station_name: str
     to_station_name: str
     duration_min: int
+    departure_time: Optional[str] = None
+    arrival_time: Optional[str] = None
+    price_pln: Optional[float] = None
     is_standing: bool = False
     transfer_instruction: Optional[str] = None
     compartment: Optional[int] = None
@@ -82,6 +86,8 @@ class OptimizationStrategy(BaseModel):
 class OptimizerConfig(BaseModel):
     profile: OptimizationProfile = OptimizationProfile.BALANCED
     seat_filters: SeatFilterPrefs = SeatFilterPrefs()
+    excluded_carriages: List[int] = []
+    excluded_seats: List[str] = []
     w_duration: float = 1000.0
     w_final_bonus: float = 250.0
     p_base_transfer: float = 1000.0  # W_TICKET = 1000.0
@@ -92,6 +98,37 @@ class OptimizerConfig(BaseModel):
     wars_carriage_no: Optional[int] = None
     # Lista par wagonów bez przejścia międzywagonowego (np. podwójny Flirt/Pendolino: [(8, 9)])
     disconnected_carriages: List[Tuple[int, int]] = []
+
+
+def _add_minutes_hhmm(hhmm: str, delta_min: int) -> Optional[str]:
+    norm = normalize_hhmm(hhmm)
+    if not norm:
+        return None
+    hh, mm = int(norm[:2]), int(norm[3:5])
+    total = (hh * 60 + mm + int(delta_min)) % 1440
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
+def _resolve_step_times(
+    start_seg: int,
+    end_seg: int,
+    duration_min: int,
+    departure_times: Optional[List[str]] = None,
+    arrival_times: Optional[List[str]] = None,
+) -> Tuple[Optional[str], Optional[str]]:
+    """Resolves (departure_time, arrival_time) in HH:MM format for a step spanning [start_seg, end_seg)."""
+    dep_t: Optional[str] = None
+    if departure_times and 0 <= start_seg < len(departure_times):
+        dep_t = normalize_hhmm(departure_times[start_seg])
+
+    arr_t: Optional[str] = None
+    if arrival_times and 0 <= end_seg - 1 < len(arrival_times):
+        arr_t = normalize_hhmm(arrival_times[end_seg - 1])
+    if arr_t is None and departure_times and 0 <= end_seg < len(departure_times):
+        arr_t = normalize_hhmm(departure_times[end_seg])
+    if arr_t is None and dep_t is not None:
+        arr_t = _add_minutes_hhmm(dep_t, duration_min)
+    return dep_t, arr_t
 
 
 def parse_profile(raw_profile: Optional[str]) -> OptimizationProfile:
@@ -216,6 +253,29 @@ def _build_layout_seat_index(
     return index
 
 
+def _is_direct_pkp_neighbor_pair(
+    seat_a: SeatMeta,
+    seat_b: SeatMeta,
+    comp_a: Optional[int],
+    comp_b: Optional[int],
+) -> bool:
+    """Exact Tier-1 PKP compartment fallback neighbor check shared by penalty & DP precomputation."""
+    if comp_a is None or comp_a != comp_b:
+        return False
+    s_a_str = str(seat_a.seat_no)
+    s_b_str = str(seat_b.seat_no)
+    int_a = int(s_a_str) if s_a_str.isdigit() else None
+    if comp_a >= 1 and int_a is not None and int_a >= 10:
+        base = comp_a * 10
+        full_slots = sorted({str(base + u) for u in (1, 2, 3, 4, 5, 6)} | {s_a_str, s_b_str})
+    else:
+        full_slots = sorted({s_a_str, s_b_str})
+    return (
+        s_b_str in _pkp_compartment_neighbors(s_a_str, full_slots)
+        or s_a_str in _pkp_compartment_neighbors(s_b_str, full_slots)
+    )
+
+
 def calculate_transfer_penalty(
     seat_a: SeatMeta,
     seat_b: SeatMeta,
@@ -309,16 +369,8 @@ def calculate_transfer_penalty(
                 (entry_a is not None and s_b_str in entry_a["neighbors"])
                 or (entry_b is not None and s_a_str in entry_b["neighbors"])
             )
-        if not is_direct_nbr and entry_a is None and entry_b is None and comp_a is not None and comp_a == comp_b:
-            if comp_a >= 1 and int_a is not None and int_a >= 10:
-                base = comp_a * 10
-                full_slots = sorted({str(base + u) for u in (1, 2, 3, 4, 5, 6)} | {s_a_str, s_b_str})
-            else:
-                full_slots = sorted({s_a_str, s_b_str})
-            is_direct_nbr = (
-                s_b_str in _pkp_compartment_neighbors(s_a_str, full_slots)
-                or s_a_str in _pkp_compartment_neighbors(s_b_str, full_slots)
-            )
+        if not is_direct_nbr and entry_a is None and entry_b is None:
+            is_direct_nbr = _is_direct_pkp_neighbor_pair(seat_a, seat_b, comp_a, comp_b)
 
         if is_direct_nbr:
             dist_penalty = 4.0 + 0.05 * min(20, seat_diff)
@@ -766,6 +818,397 @@ def score_single_block(
     return score
 
 
+def _build_direct_neighbor_uids(
+    seats_by_car: Dict[int, List[SeatMeta]],
+    layout_index: Optional[Dict[int, Dict[str, Any]]],
+) -> Tuple[Dict[str, Set[str]], Set[int]]:
+    """
+    Builds exact direct-neighbor UID sets per carriage matching Tier 1 in calculate_transfer_penalty,
+    plus a set of carriages whose fallback compartment exceeds 16 seats (so Step 2 uses the universal
+    Tier-1 lower bound 4.0 * dist_mult instead of 12.0 * dist_mult, guaranteeing 100% exactness).
+    """
+    direct_nbrs: Dict[str, Set[str]] = {}
+    tier1_bounded_cars: Set[int] = set()
+    for c_no, car_metas in seats_by_car.items():
+        uids_by_seat_no: Dict[str, List[str]] = {}
+        for m in car_metas:
+            uids_by_seat_no.setdefault(str(m.seat_no), []).append(m.seat_uid)
+
+        car_idx = layout_index.get(c_no) if layout_index else None
+        car_seats = car_idx["seats"] if car_idx else {}
+
+        missing_by_comp: Dict[int, List[SeatMeta]] = {}
+        for m in car_metas:
+            s_str = str(m.seat_no)
+            entry = car_seats.get(s_str)
+            if entry is not None:
+                for n_no in entry["neighbors"]:
+                    for n_uid in uids_by_seat_no.get(n_no, ()):
+                        if n_uid != m.seat_uid:
+                            direct_nbrs.setdefault(m.seat_uid, set()).add(n_uid)
+                            direct_nbrs.setdefault(n_uid, set()).add(m.seat_uid)
+            else:
+                int_s = int(s_str) if s_str.isdigit() else None
+                comp = (
+                    m.compartment_no
+                    if m.compartment_no is not None
+                    else (int_s // 10 if int_s is not None and int_s >= 10 else (1 if int_s is not None else None))
+                )
+                if comp is not None:
+                    missing_by_comp.setdefault(comp, []).append(m)
+
+        # Exact pairwise PKP compartment fallback for pairs where neither seat is in wagon_layouts
+        for comp, comp_metas in missing_by_comp.items():
+            cnt = len(comp_metas)
+            if cnt < 2:
+                continue
+            if cnt > 16:
+                tier1_bounded_cars.add(c_no)
+                continue
+            for idx_i in range(cnt):
+                m_i = comp_metas[idx_i]
+                for idx_j in range(idx_i + 1, cnt):
+                    m_j = comp_metas[idx_j]
+                    if m_i.seat_uid == m_j.seat_uid:
+                        continue
+                    if _is_direct_pkp_neighbor_pair(m_i, m_j, comp, comp):
+                        direct_nbrs.setdefault(m_i.seat_uid, set()).add(m_j.seat_uid)
+                    if _is_direct_pkp_neighbor_pair(m_j, m_i, comp, comp):
+                        direct_nbrs.setdefault(m_j.seat_uid, set()).add(m_i.seat_uid)
+
+    return direct_nbrs, tier1_bounded_cars
+
+
+def _run_factored_dag_dp(
+    active_blocks: List[AvailabilityBlock],
+    num_segments: int,
+    score_fn: Any,
+    config: OptimizerConfig,
+    require_at_least_one_seat: bool = False,
+    wagon_layouts: Optional[Dict[str, Any]] = None,
+    carriage_order: Optional[List[int]] = None,
+    layout_index: Optional[Dict[int, Dict[str, Any]]] = None,
+) -> Optional[Tuple[float, List[AvailabilityBlock]]]:
+    """
+    Exact O(S * N^2 + N * S * pruned_S) factored DAG DP mathematically equivalent to the
+    naive O(S^2 * N^3) block-to-block DP.
+
+    Exploits two exact properties of the recurrence:
+      1. Transfer penalty depends only on (seat_u, seat_v), never on start_seg of block u or end_seg of block v.
+         Therefore, at every boundary segment e, each next seat v is represented solely by its best block
+         starting at e (best_from[e][v]), and all blocks of seat u ending at e share one optimal continuation
+         (best_cont[e][u]).
+      2. Grouping best_from[e] by carriage sorted by descending DP value and checking Tier-1 direct neighbors
+         first enables exact branch-and-bound pruning using Tier-2 (12.0 * dist_mult) and cross-carriage
+         (100 * delta_c^2 * dist_mult) lower bounds.
+    """
+    if num_segments <= 0 or not active_blocks:
+        return None
+
+    dist_mult, transfer_mult = get_profile_multipliers(config.profile)
+    base_transfer = config.p_base_transfer * transfer_mult
+    stand_seat_pen = (
+        config.p_base_transfer * transfer_mult * 0.35 + 100.0
+        if require_at_least_one_seat
+        else base_transfer + 100.0
+    )
+    same_car_non_nbr_min_pen = base_transfer + 12.0 * dist_mult
+    same_car_tier1_min_pen = base_transfer + 4.0 * dist_mult
+
+    l_idx = layout_index if layout_index is not None else (_build_layout_seat_index(wagon_layouts) if wagon_layouts else None)
+
+    car_pos: Dict[int, int] = {}
+    if carriage_order:
+        for idx_c, c_val in enumerate(carriage_order):
+            if c_val not in car_pos:
+                car_pos[c_val] = idx_c
+
+    cross_car_lb_cache: Dict[Tuple[int, int], float] = {}
+
+    def _cross_car_min_pen(c_a: int, c_b: int) -> float:
+        key = (c_a, c_b)
+        cached = cross_car_lb_cache.get(key)
+        if cached is not None:
+            return cached
+        use_order = bool(car_pos and c_a in car_pos and c_b in car_pos)
+        if use_order:
+            idx_a = car_pos[c_a]
+            idx_b = car_pos[c_b]
+            delta_c = abs(idx_a - idx_b)
+        else:
+            idx_a = -1
+            idx_b = -1
+            delta_c = abs(c_a - c_b)
+
+        for disc_1, disc_2 in config.disconnected_carriages:
+            if use_order and disc_1 in car_pos and disc_2 in car_pos:
+                i1, i2 = car_pos[disc_1], car_pos[disc_2]
+                if min(idx_a, idx_b) <= min(i1, i2) and max(idx_a, idx_b) >= max(i1, i2):
+                    val = base_transfer + 600.0 * dist_mult
+                    cross_car_lb_cache[key] = val
+                    return val
+            else:
+                if min(c_a, c_b) <= min(disc_1, disc_2) and max(c_a, c_b) >= max(disc_1, disc_2):
+                    val = base_transfer + 600.0 * dist_mult
+                    cross_car_lb_cache[key] = val
+                    return val
+
+        dist_pen = 100.0 * (delta_c ** 2)
+        if config.wars_carriage_no is not None:
+            w_no = config.wars_carriage_no
+            if use_order and w_no in car_pos:
+                idx_w = car_pos[w_no]
+                if min(idx_a, idx_b) < idx_w < max(idx_a, idx_b):
+                    dist_pen += config.w_wars_crossing_penalty
+            elif min(c_a, c_b) < w_no < max(c_a, c_b):
+                dist_pen += config.w_wars_crossing_penalty
+
+        val = base_transfer + dist_pen * dist_mult
+        cross_car_lb_cache[key] = val
+        return val
+
+    blocks_by_start: List[List[AvailabilityBlock]] = [[] for _ in range(num_segments)]
+    block_map: Dict[str, AvailabilityBlock] = {}
+    unique_seats_by_car: Dict[int, Dict[str, SeatMeta]] = {}
+    for b in active_blocks:
+        if 0 <= b.start_seg < num_segments:
+            blocks_by_start[b.start_seg].append(b)
+            block_map[b.block_id] = b
+            if not b.is_standing:
+                unique_seats_by_car.setdefault(b.seat.carriage_no, {})[b.seat.seat_uid] = b.seat
+
+    seats_by_car = {c: list(m_dict.values()) for c, m_dict in unique_seats_by_car.items()}
+    direct_nbrs, tier1_bounded_cars = _build_direct_neighbor_uids(seats_by_car, l_idx)
+
+    dp: Dict[str, Tuple[float, Optional[str]]] = {}
+    dp_seated: Dict[str, Tuple[float, Optional[str]]] = {}
+
+    # Per boundary segment e (1..num_segments-1):
+    # - best_standing_dp[e]: (val, block_id) for best standing block starting at e in dp
+    # - best_standing_dp_seated[e]: (val, block_id) for best standing block starting at e in dp_seated
+    # - best_global_seated[e]: (val, block_id) for best seated block starting at e in dp
+    # - best_from_by_uid[e]: {seat_uid: (val, block_id, seat_meta)}
+    # - car_groups[e]: List[(carriage_no, max_val, List[(val, block_id, seat_meta)])]
+    # - car_groups_map[e]: {carriage_no: (max_val, List[(val, block_id, seat_meta)])}
+    best_standing_dp: List[Optional[Tuple[float, str]]] = [None] * (num_segments + 1)
+    best_standing_dp_seated: List[Optional[Tuple[float, str]]] = [None] * (num_segments + 1)
+    best_global_seated: List[Optional[Tuple[float, str]]] = [None] * (num_segments + 1)
+    best_from_by_uid: List[Dict[str, Tuple[float, str, SeatMeta]]] = [{} for _ in range(num_segments + 1)]
+    car_groups: List[List[Tuple[int, float, List[Tuple[float, str, SeatMeta]]]]] = [[] for _ in range(num_segments + 1)]
+    car_groups_map: List[Dict[int, Tuple[float, List[Tuple[float, str, SeatMeta]]]]] = [{} for _ in range(num_segments + 1)]
+    best_cont_cache: List[Dict[str, Optional[Tuple[float, str]]]] = [{} for _ in range(num_segments + 1)]
+
+    def _get_seated_continuation(end_seg: int, seat_u: SeatMeta) -> Optional[Tuple[float, str]]:
+        cache_e = best_cont_cache[end_seg]
+        uid_u = seat_u.seat_uid
+        if uid_u in cache_e:
+            return cache_e[uid_u]
+
+        best_val = float("-inf")
+        best_id: Optional[str] = None
+
+        st_entry = best_standing_dp[end_seg]
+        if st_entry is not None:
+            cand = st_entry[0] - stand_seat_pen
+            if cand > best_val:
+                best_val = cand
+                best_id = st_entry[1]
+
+        c_u = seat_u.carriage_no
+        by_uid_e = best_from_by_uid[end_seg]
+
+        # 1. Evaluate Tier-1 direct neighbors in same carriage first to tighten bound immediately
+        nbr_set = direct_nbrs.get(uid_u)
+        if nbr_set:
+            for n_uid in nbr_set:
+                n_entry = by_uid_e.get(n_uid)
+                if n_entry is None:
+                    continue
+                pen = calculate_transfer_penalty(
+                    seat_u,
+                    n_entry[2],
+                    False,
+                    config,
+                    wagon_layouts=wagon_layouts,
+                    carriage_order=carriage_order,
+                    _layout_index=l_idx,
+                )
+                cand = n_entry[0] - pen
+                if cand > best_val:
+                    best_val = cand
+                    best_id = n_entry[1]
+
+        # 2. Evaluate remaining seats in same carriage using exact lower bound (Tier-2 12.0, or Tier-1 4.0 for large fallback comps)
+        same_car_grp = car_groups_map[end_seg].get(c_u)
+        if same_car_grp is not None:
+            same_max, same_entries = same_car_grp
+            same_car_lb = same_car_tier1_min_pen if c_u in tier1_bounded_cars else same_car_non_nbr_min_pen
+            if best_id is None or (same_max - same_car_lb) >= best_val - 1e-9:
+                for e_val, e_bid, e_seat in same_entries:
+                    if best_id is not None and (e_val - same_car_lb) < best_val - 1e-9:
+                        break
+                    if e_seat.seat_uid == uid_u or (nbr_set and e_seat.seat_uid in nbr_set):
+                        continue
+                    pen = calculate_transfer_penalty(
+                        seat_u,
+                        e_seat,
+                        False,
+                        config,
+                        wagon_layouts=wagon_layouts,
+                        carriage_order=carriage_order,
+                        _layout_index=l_idx,
+                    )
+                    cand = e_val - pen
+                    if cand > best_val:
+                        best_val = cand
+                        best_id = e_bid
+
+        # 3. Evaluate other carriages with exact carriage-to-carriage lower bound
+        for c_other, grp_max, grp_entries in car_groups[end_seg]:
+            if c_other == c_u:
+                continue
+            min_pen = _cross_car_min_pen(c_u, c_other)
+            if best_id is not None and (grp_max - min_pen) < best_val - 1e-9:
+                continue
+            for e_val, e_bid, e_seat in grp_entries:
+                if best_id is not None and (e_val - min_pen) < best_val - 1e-9:
+                    break
+                pen = calculate_transfer_penalty(
+                    seat_u,
+                    e_seat,
+                    False,
+                    config,
+                    wagon_layouts=wagon_layouts,
+                    carriage_order=carriage_order,
+                    _layout_index=l_idx,
+                )
+                cand = e_val - pen
+                if cand > best_val:
+                    best_val = cand
+                    best_id = e_bid
+
+        res_cont = (best_val, best_id) if best_id is not None else None
+        cache_e[uid_u] = res_cont
+        return res_cont
+
+    for s_idx in range(num_segments - 1, -1, -1):
+        for b in blocks_by_start[s_idx]:
+            b_score = score_fn(b)
+            if b.end_seg == num_segments:
+                dp[b.block_id] = (b_score, None)
+                if require_at_least_one_seat and not b.is_standing:
+                    dp_seated[b.block_id] = (b_score, None)
+                continue
+
+            e_seg = b.end_seg
+            if b.is_standing:
+                best_val = float("-inf")
+                best_id: Optional[str] = None
+                st_dp = best_standing_dp[e_seg]
+                if st_dp is not None and st_dp[0] > best_val:
+                    best_val = st_dp[0]
+                    best_id = st_dp[1]
+                gs = best_global_seated[e_seg]
+                if gs is not None:
+                    cand = gs[0] - stand_seat_pen
+                    if cand > best_val:
+                        best_val = cand
+                        best_id = gs[1]
+                if best_id is not None:
+                    dp[b.block_id] = (b_score + best_val, best_id)
+
+                if require_at_least_one_seat:
+                    best_s_val = float("-inf")
+                    best_s_id: Optional[str] = None
+                    st_s_dp = best_standing_dp_seated[e_seg]
+                    if st_s_dp is not None and st_s_dp[0] > best_s_val:
+                        best_s_val = st_s_dp[0]
+                        best_s_id = st_s_dp[1]
+                    if gs is not None:
+                        cand = gs[0] - stand_seat_pen
+                        if cand > best_s_val:
+                            best_s_val = cand
+                            best_s_id = gs[1]
+                    if best_s_id is not None:
+                        dp_seated[b.block_id] = (b_score + best_s_val, best_s_id)
+            else:
+                cont = _get_seated_continuation(e_seg, b.seat)
+                if cont is not None:
+                    tot = b_score + cont[0]
+                    dp[b.block_id] = (tot, cont[1])
+                    if require_at_least_one_seat:
+                        dp_seated[b.block_id] = (tot, cont[1])
+
+        # Build boundary tables for s_idx (used when s_idx > 0 as end_seg for earlier blocks)
+        if s_idx > 0:
+            by_uid: Dict[str, Tuple[float, str, SeatMeta]] = {}
+            best_st: Optional[Tuple[float, str]] = None
+            best_st_s: Optional[Tuple[float, str]] = None
+            best_gs: Optional[Tuple[float, str]] = None
+            for b in blocks_by_start[s_idx]:
+                dp_entry = dp.get(b.block_id)
+                if dp_entry is not None:
+                    val_b = dp_entry[0]
+                    if b.is_standing:
+                        if best_st is None or val_b > best_st[0]:
+                            best_st = (val_b, b.block_id)
+                    else:
+                        if best_gs is None or val_b > best_gs[0]:
+                            best_gs = (val_b, b.block_id)
+                        prev_u = by_uid.get(b.seat.seat_uid)
+                        if prev_u is None or val_b > prev_u[0]:
+                            by_uid[b.seat.seat_uid] = (val_b, b.block_id, b.seat)
+                if require_at_least_one_seat and b.is_standing:
+                    dps_entry = dp_seated.get(b.block_id)
+                    if dps_entry is not None and (best_st_s is None or dps_entry[0] > best_st_s[0]):
+                        best_st_s = (dps_entry[0], b.block_id)
+
+            best_standing_dp[s_idx] = best_st
+            best_standing_dp_seated[s_idx] = best_st_s
+            best_global_seated[s_idx] = best_gs
+            best_from_by_uid[s_idx] = by_uid
+
+            by_car: Dict[int, List[Tuple[float, str, SeatMeta]]] = {}
+            for item in by_uid.values():
+                by_car.setdefault(item[2].carriage_no, []).append(item)
+
+            grp_list: List[Tuple[int, float, List[Tuple[float, str, SeatMeta]]]] = []
+            grp_map: Dict[int, Tuple[float, List[Tuple[float, str, SeatMeta]]]] = {}
+            for c_no, items in by_car.items():
+                items.sort(key=lambda x: x[0], reverse=True)
+                mx = items[0][0]
+                grp_list.append((c_no, mx, items))
+                grp_map[c_no] = (mx, items)
+            grp_list.sort(key=lambda x: x[1], reverse=True)
+            car_groups[s_idx] = grp_list
+            car_groups_map[s_idx] = grp_map
+
+    best_total_score = float("-inf")
+    best_start_id: Optional[str] = None
+    start_table = dp_seated if require_at_least_one_seat else dp
+
+    for b in blocks_by_start[0]:
+        entry = start_table.get(b.block_id)
+        if entry is not None and entry[0] > best_total_score:
+            best_total_score = entry[0]
+            best_start_id = b.block_id
+
+    if best_start_id is None:
+        return None
+
+    path: List[AvailabilityBlock] = []
+    curr_id: Optional[str] = best_start_id
+    seated_satisfied = not require_at_least_one_seat
+    while curr_id is not None:
+        curr_block = block_map[curr_id]
+        path.append(curr_block)
+        if not curr_block.is_standing:
+            seated_satisfied = True
+        curr_id = (dp if seated_satisfied else dp_seated)[curr_id][1]
+
+    return best_total_score, path
+
+
 def find_optimal_path(
     blocks: List[AvailabilityBlock],
     station_names: List[str],
@@ -777,6 +1220,7 @@ def find_optimal_path(
     privacy_ctx: Optional[Dict[str, Dict[str, Any]]] = None,
     wagon_layouts: Optional[Dict[str, Any]] = None,
     carriage_order: Optional[List[int]] = None,
+    _layout_index: Optional[Dict[int, Dict[str, Any]]] = None,
 ) -> Optional[Tuple[float, List[AvailabilityBlock]]]:
     """
     Rozwiązuje problem najdłuższej (najbardziej opłacalnej) ścieżki w grafie DAG od stacji 0 do N
@@ -784,8 +1228,7 @@ def find_optimal_path(
     """
     excluded_seats_set = excluded_primary_seats or set()
     excluded_carriages_set = excluded_carriages or set()
-    layout_index = _build_layout_seat_index(wagon_layouts) if wagon_layouts else None
-    _, transfer_mult = get_profile_multipliers(config.profile)
+    layout_index = _layout_index if _layout_index is not None else (_build_layout_seat_index(wagon_layouts) if wagon_layouts else None)
 
     num_segments = len(segment_durations)
     total_trip_min = sum(segment_durations)
@@ -812,98 +1255,31 @@ def find_optimal_path(
                 privacy_ctx=privacy_ctx,
                 wagon_layouts=wagon_layouts,
                 carriage_order=carriage_order,
+                _layout_index=layout_index,
             )
             if seated_res is not None:
                 return seated_res
 
-    blocks_by_start: Dict[int, List[AvailabilityBlock]] = {i: [] for i in range(num_segments)}
-    for b in active_blocks:
-        blocks_by_start[b.start_seg].append(b)
+    def _score(b: AvailabilityBlock) -> float:
+        return score_single_block(
+            b,
+            total_trip_min,
+            num_segments,
+            config,
+            segment_durations=segment_durations,
+            privacy_ctx=privacy_ctx,
+        )
 
-    dp: Dict[str, Tuple[float, Optional[str]]] = {}
-    dp_seated: Dict[str, Tuple[float, Optional[str]]] = {}
-    block_map: Dict[str, AvailabilityBlock] = {b.block_id: b for b in active_blocks}
-
-    for s_idx in range(num_segments - 1, -1, -1):
-        for b in blocks_by_start[s_idx]:
-            b_score = score_single_block(
-                b,
-                total_trip_min,
-                num_segments,
-                config,
-                segment_durations=segment_durations,
-                privacy_ctx=privacy_ctx,
-            )
-
-            if b.end_seg == num_segments:
-                dp[b.block_id] = (b_score, None)
-                if not b.is_standing:
-                    dp_seated[b.block_id] = (b_score, None)
-                continue
-
-            best_next_val = -1e12
-            best_next_id = None
-            best_seated_next_val = -1e12
-            best_seated_next_id = None
-
-            for next_b in blocks_by_start[b.end_seg]:
-                if not b.is_standing and b.seat.seat_uid == next_b.seat.seat_uid:
-                    continue
-
-                penalty = calculate_transfer_penalty(
-                    b.seat,
-                    next_b.seat,
-                    next_b.is_standing,
-                    config,
-                    wagon_layouts=wagon_layouts,
-                    carriage_order=carriage_order,
-                    _layout_index=layout_index,
-                )
-                if require_at_least_one_seat and (b.is_standing != next_b.is_standing):
-                    penalty = config.p_base_transfer * transfer_mult * 0.35 + 100.0
-
-                if next_b.block_id in dp:
-                    candidate_val = b_score - penalty + dp[next_b.block_id][0]
-                    if candidate_val > best_next_val:
-                        best_next_val = candidate_val
-                        best_next_id = next_b.block_id
-
-                if require_at_least_one_seat:
-                    target_table = dp if not b.is_standing else dp_seated
-                    if next_b.block_id in target_table:
-                        seated_val = b_score - penalty + target_table[next_b.block_id][0]
-                        if seated_val > best_seated_next_val:
-                            best_seated_next_val = seated_val
-                            best_seated_next_id = next_b.block_id
-
-            if best_next_id is not None:
-                dp[b.block_id] = (best_next_val, best_next_id)
-            if require_at_least_one_seat and best_seated_next_id is not None:
-                dp_seated[b.block_id] = (best_seated_next_val, best_seated_next_id)
-
-    best_total_score = -1e12
-    best_start_id = None
-    start_table = dp_seated if require_at_least_one_seat else dp
-
-    for b in blocks_by_start[0]:
-        if b.block_id in start_table and start_table[b.block_id][0] > best_total_score:
-            best_total_score = start_table[b.block_id][0]
-            best_start_id = b.block_id
-
-    if best_start_id is None:
-        return None
-
-    path: List[AvailabilityBlock] = []
-    curr_id: Optional[str] = best_start_id
-    seated_satisfied = not require_at_least_one_seat
-    while curr_id is not None:
-        curr_block = block_map[curr_id]
-        path.append(curr_block)
-        if not curr_block.is_standing:
-            seated_satisfied = True
-        curr_id = (dp if seated_satisfied else dp_seated)[curr_id][1]
-
-    return best_total_score, path
+    return _run_factored_dag_dp(
+        active_blocks=active_blocks,
+        num_segments=num_segments,
+        score_fn=_score,
+        config=config,
+        require_at_least_one_seat=require_at_least_one_seat,
+        wagon_layouts=wagon_layouts,
+        carriage_order=carriage_order,
+        layout_index=layout_index,
+    )
 
 
 def solve_top_strategies(
@@ -915,6 +1291,8 @@ def solve_top_strategies(
     top_k: int = 3,
     wagon_layouts: Optional[Dict[str, Any]] = None,
     carriage_order: Optional[List[int]] = None,
+    departure_times: Optional[List[str]] = None,
+    arrival_times: Optional[List[str]] = None,
 ) -> List[OptimizationStrategy]:
     """
     Główny punkt wejściowy silnika optymalizacji. Zwraca Top K zróżnicowanych strategii podróży.
@@ -922,8 +1300,14 @@ def solve_top_strategies(
     if config is None:
         config = OptimizerConfig()
 
+    user_excluded_seats: Set[str] = {str(s).strip() for s in (config.excluded_seats or []) if str(s).strip()}
+    user_excluded_carriages: Set[int] = {int(c) for c in (config.excluded_carriages or [])}
+
     has_any_allowed = any(
-        uid in seats_meta and is_seat_allowed(seats_meta[uid].seat_tags, config.seat_filters)
+        uid in seats_meta
+        and uid not in user_excluded_seats
+        and seats_meta[uid].carriage_no not in user_excluded_carriages
+        and is_seat_allowed(seats_meta[uid].seat_tags, config.seat_filters)
         for uid in availability_matrix
     )
     if availability_matrix and not has_any_allowed:
@@ -935,18 +1319,19 @@ def solve_top_strategies(
         wagon_layouts=wagon_layouts,
         num_segments=len(segment_durations),
     )
+    layout_index = _build_layout_seat_index(wagon_layouts) if wagon_layouts else None
     is_privacy_profile = config.profile == OptimizationProfile.MAX_PRIVACY
 
     strategies: List[OptimizationStrategy] = []
-    excluded_seats: Set[str] = set()
-    excluded_carriages: Set[int] = set()
+    excluded_seats: Set[str] = set(user_excluded_seats)
+    excluded_carriages: Set[int] = set(user_excluded_carriages)
     seen_signatures: Set[Tuple[Tuple[str, int, int], ...]] = set()
 
     for rank in range(1, top_k + 1):
         # First attempt with carriage diversity (if we already picked carriages in previous ranks)
         res = None
         prev_had_standing = any(s.total_standing_min > 0 for s in strategies)
-        if excluded_carriages:
+        if excluded_carriages != user_excluded_carriages:
             pruned_div = _prune_equivalent_seats(
                 availability_matrix,
                 seats_meta,
@@ -967,6 +1352,7 @@ def solve_top_strategies(
                     privacy_ctx=privacy_ctx,
                     wagon_layouts=wagon_layouts,
                     carriage_order=carriage_order,
+                    _layout_index=layout_index,
                 )
                 if (
                     candidate is not None
@@ -983,6 +1369,7 @@ def solve_top_strategies(
                         privacy_ctx=privacy_ctx,
                         wagon_layouts=wagon_layouts,
                         carriage_order=carriage_order,
+                        _layout_index=layout_index,
                     )
                 if candidate is not None and any(not b.is_standing for b in candidate[1]):
                     # Only accept carriage-diverse candidate if it doesn't force standing when seated strategies exist
@@ -990,13 +1377,13 @@ def solve_top_strategies(
                     if not has_standing or prev_had_standing:
                         res = candidate
 
-        # Fallback: exclude only previously chosen primary seats
+        # Fallback: exclude previously chosen primary seats + ALWAYS enforce user-excluded carriages
         if res is None:
             pruned = _prune_equivalent_seats(
                 availability_matrix,
                 seats_meta,
                 excluded_seats,
-                set(),
+                user_excluded_carriages,
                 config.seat_filters,
                 privacy_ctx=privacy_ctx,
                 preserve_privacy_distinct=is_privacy_profile,
@@ -1011,6 +1398,7 @@ def solve_top_strategies(
                 privacy_ctx=privacy_ctx,
                 wagon_layouts=wagon_layouts,
                 carriage_order=carriage_order,
+                _layout_index=layout_index,
             )
             if (
                 res is not None
@@ -1026,6 +1414,7 @@ def solve_top_strategies(
                     privacy_ctx=privacy_ctx,
                     wagon_layouts=wagon_layouts,
                     carriage_order=carriage_order,
+                    _layout_index=layout_index,
                 )
 
         if res is None:
@@ -1065,11 +1454,12 @@ def solve_top_strategies(
             alt_metas: List[SeatMeta] = []
             if not b.is_standing:
                 for o_uid, o_vec in availability_matrix.items():
-                    if o_uid != b.seat.seat_uid:
+                    if o_uid != b.seat.seat_uid and o_uid not in user_excluded_seats:
                         o_meta = seats_meta.get(o_uid)
                         if (
                             o_meta
                             and o_meta.carriage_no == b.seat.carriage_no
+                            and o_meta.carriage_no not in user_excluded_carriages
                             and is_seat_allowed(o_meta.seat_tags, config.seat_filters)
                         ):
                             if all(o_vec[k] == 1 for k in range(b.start_seg, b.end_seg)):
@@ -1091,6 +1481,9 @@ def solve_top_strategies(
             adj_ratio, comp_ratio, p_label = _compute_block_privacy_metrics(
                 b, segment_durations, privacy_ctx
             )
+            step_dep, step_arr = _resolve_step_times(
+                b.start_seg, b.end_seg, b.duration_min, departure_times, arrival_times
+            )
 
             steps.append(
                 PathStep(
@@ -1102,6 +1495,8 @@ def solve_top_strategies(
                     from_station_name=station_names[b.start_seg],
                     to_station_name=station_names[b.end_seg],
                     duration_min=b.duration_min,
+                    departure_time=step_dep,
+                    arrival_time=step_arr,
                     is_standing=b.is_standing,
                     transfer_instruction=instruction,
                     compartment=comp_no,
@@ -1361,15 +1756,22 @@ def _solve_group_together(
     top_k: int,
     wagon_layouts: Optional[Dict[str, Any]],
     carriage_order: Optional[List[int]] = None,
+    departure_times: Optional[List[str]] = None,
+    arrival_times: Optional[List[str]] = None,
 ) -> List[OptimizationStrategy]:
     num_segments = len(segment_durations)
     total_trip_min = max(1, sum(segment_durations))
     nbr_map = _build_neighbor_uid_map(seats_meta, wagon_layouts)
     layout_index = _build_layout_seat_index(wagon_layouts) if wagon_layouts else None
+    user_excluded_seats: Set[str] = {str(s).strip() for s in (config.excluded_seats or []) if str(s).strip()}
+    user_excluded_carriages: Set[int] = {int(c) for c in (config.excluded_carriages or [])}
 
     allowed_uids = [
         uid for uid in availability_matrix
-        if uid in seats_meta and is_seat_allowed(seats_meta[uid].seat_tags, config.seat_filters)
+        if uid in seats_meta
+        and uid not in user_excluded_seats
+        and seats_meta[uid].carriage_no not in user_excluded_carriages
+        and is_seat_allowed(seats_meta[uid].seat_tags, config.seat_filters)
     ]
     if availability_matrix and not allowed_uids:
         return []
@@ -1379,19 +1781,25 @@ def _solve_group_together(
     seen_sigs: Set[Tuple[Any, ...]] = set()
 
     for rank in range(1, top_k + 1):
-        # Generate group candidate blocks for each [i, j)
+        # Generate group candidate blocks for each [i, j) using incremental intersection
         group_blocks: List[Dict[str, Any]] = []
+        active_uids = [u for u in allowed_uids if u not in excluded_uids]
         for i in range(num_segments):
             dur = 0
+            free_here = [
+                u for u in active_uids
+                if i < len(availability_matrix[u]) and availability_matrix[u][i] == 1
+            ]
             for j in range(i + 1, num_segments + 1):
+                if j > i + 1:
+                    seg_idx = j - 1
+                    free_here = [
+                        u for u in free_here
+                        if seg_idx < len(availability_matrix[u]) and availability_matrix[u][seg_idx] == 1
+                    ]
                 dur += segment_durations[j - 1]
-                free_here = [
-                    u for u in allowed_uids
-                    if u not in excluded_uids
-                    and all(k_seg < len(availability_matrix[u]) and availability_matrix[u][k_seg] == 1 for k_seg in range(i, j))
-                ]
                 if len(free_here) < passenger_count:
-                    continue
+                    break
 
                 by_car: Dict[int, List[str]] = {}
                 for u in free_here:
@@ -1561,6 +1969,9 @@ def _solve_group_together(
         for idx, gb in enumerate(path):
             from_name = station_names[gb["start_seg"]]
             to_name = station_names[gb["end_seg"]]
+            step_dep, step_arr = _resolve_step_times(
+                gb["start_seg"], gb["end_seg"], gb["duration_min"], departure_times, arrival_times
+            )
             if gb["is_standing"]:
                 standing_min += gb["duration_min"]
                 steps.append(
@@ -1573,6 +1984,8 @@ def _solve_group_together(
                         from_station_name=from_name,
                         to_station_name=to_name,
                         duration_min=gb["duration_min"],
+                        departure_time=step_dep,
+                        arrival_time=step_arr,
                         is_standing=True,
                         passenger_index=0,
                     )
@@ -1585,6 +1998,8 @@ def _solve_group_together(
                         "from_station_name": from_name,
                         "to_station_name": to_name,
                         "duration_min": gb["duration_min"],
+                        "departure_time": step_dep,
+                        "arrival_time": step_arr,
                         "is_standing": True,
                     })
                 purchase_instructions.append(
@@ -1620,11 +2035,13 @@ def _solve_group_together(
 
             transfer_instr = None
             if idx > 0 and not path[idx - 1]["is_standing"]:
-                prev_car = path[idx - 1]["carriage_no"]
-                if prev_car == car_no:
+                prev_cars = sorted({seats_meta[u].carriage_no for u in path[idx - 1]["uids"] if u in seats_meta})
+                if len(distinct_cars) == 1 and len(prev_cars) == 1 and prev_cars[0] == car_no:
                     transfer_instr = f"Na stacji {from_name} przesiądźcie się razem w wagonie {car_no} na miejsca: {seat_no_label}."
-                else:
+                elif len(distinct_cars) == 1:
                     transfer_instr = f"Na stacji {from_name} przejdźcie razem do wagonu {car_no} na miejsca: {seat_no_label}."
+                else:
+                    transfer_instr = f"Na stacji {from_name} przesiadka grupy na miejsca: {seat_no_label}."
 
             steps.append(
                 PathStep(
@@ -1636,6 +2053,8 @@ def _solve_group_together(
                     from_station_name=from_name,
                     to_station_name=to_name,
                     duration_min=gb["duration_min"],
+                    departure_time=step_dep,
+                    arrival_time=step_arr,
                     is_standing=False,
                     transfer_instruction=transfer_instr,
                     compartment=comp_no,
@@ -1654,6 +2073,8 @@ def _solve_group_together(
                     "from_station_name": from_name,
                     "to_station_name": to_name,
                     "duration_min": gb["duration_min"],
+                    "departure_time": step_dep,
+                    "arrival_time": step_arr,
                     "is_standing": False,
                 })
 
@@ -1732,6 +2153,8 @@ def _solve_group_split_allowed(
     top_k: int,
     wagon_layouts: Optional[Dict[str, Any]],
     carriage_order: Optional[List[int]] = None,
+    departure_times: Optional[List[str]] = None,
+    arrival_times: Optional[List[str]] = None,
 ) -> List[OptimizationStrategy]:
     """
     Finds longest-seat individual paths for K passengers (disjoint seats per segment),
@@ -1741,6 +2164,18 @@ def _solve_group_split_allowed(
     total_trip_min = max(1, sum(segment_durations))
     nbr_map = _build_neighbor_uid_map(seats_meta, wagon_layouts)
     layout_index = _build_layout_seat_index(wagon_layouts) if wagon_layouts else None
+    user_excluded_seats: Set[str] = {str(s).strip() for s in (config.excluded_seats or []) if str(s).strip()}
+    user_excluded_carriages: Set[int] = {int(c) for c in (config.excluded_carriages or [])}
+
+    has_any_allowed = any(
+        uid in seats_meta
+        and uid not in user_excluded_seats
+        and seats_meta[uid].carriage_no not in user_excluded_carriages
+        and is_seat_allowed(seats_meta[uid].seat_tags, config.seat_filters)
+        for uid in availability_matrix
+    )
+    if availability_matrix and not has_any_allowed:
+        return []
 
     strategies: List[OptimizationStrategy] = []
     banned_first_seats: Set[str] = set()
@@ -1750,6 +2185,9 @@ def _solve_group_split_allowed(
         rem_matrix: Dict[str, List[int]] = {
             uid: list(vec) for uid, vec in availability_matrix.items()
             if uid not in banned_first_seats
+            and uid not in user_excluded_seats
+            and uid in seats_meta
+            and seats_meta[uid].carriage_no not in user_excluded_carriages
         }
 
         all_steps: List[PathStep] = []
@@ -1777,12 +2215,6 @@ def _solve_group_split_allowed(
                 wagon_layouts=wagon_layouts,
             )
             blocks = generate_candidate_blocks(pruned, seats_meta, segment_durations)
-            # Run lightweight DP with gentle proximity bonus (max +90 << p_base_transfer 1000)
-            blocks_by_start: Dict[int, List[AvailabilityBlock]] = {i: [] for i in range(num_segments)}
-            block_map: Dict[str, AvailabilityBlock] = {}
-            for b in blocks:
-                blocks_by_start[b.start_seg].append(b)
-                block_map[b.block_id] = b
 
             def _score_p_block(b: AvailabilityBlock) -> float:
                 sc = score_single_block(b, total_trip_min, num_segments, config)
@@ -1810,49 +2242,21 @@ def _solve_group_split_allowed(
                         prox_bonus += 30.0 / seg_cnt
                 return sc + prox_bonus
 
-            dp: Dict[str, Tuple[float, Optional[str]]] = {}
-            for s_idx in range(num_segments - 1, -1, -1):
-                for b in blocks_by_start[s_idx]:
-                    sc = _score_p_block(b)
-                    if b.end_seg == num_segments:
-                        dp[b.block_id] = (sc, None)
-                        continue
-                    best_v = -1e12
-                    best_n = None
-                    for nb in blocks_by_start[b.end_seg]:
-                        if not b.is_standing and b.seat.seat_uid == nb.seat.seat_uid:
-                            continue
-                        if nb.block_id in dp:
-                            v = sc - calculate_transfer_penalty(
-                                b.seat,
-                                nb.seat,
-                                nb.is_standing,
-                                config,
-                                wagon_layouts=wagon_layouts,
-                                carriage_order=carriage_order,
-                                _layout_index=layout_index,
-                            ) + dp[nb.block_id][0]
-                            if v > best_v:
-                                best_v = v
-                                best_n = nb.block_id
-                    if best_n is not None:
-                        dp[b.block_id] = (best_v, best_n)
-
-            best_tot = -1e12
-            best_sid = None
-            for b in blocks_by_start[0]:
-                if b.block_id in dp and dp[b.block_id][0] > best_tot:
-                    best_tot = dp[b.block_id][0]
-                    best_sid = b.block_id
-            if best_sid is None:
+            res_p = _run_factored_dag_dp(
+                active_blocks=blocks,
+                num_segments=num_segments,
+                score_fn=_score_p_block,
+                config=config,
+                require_at_least_one_seat=False,
+                wagon_layouts=wagon_layouts,
+                carriage_order=carriage_order,
+                layout_index=layout_index,
+            )
+            if res_p is None:
                 break
 
-            p_path: List[AvailabilityBlock] = []
-            c_id = best_sid
-            while c_id is not None:
-                p_path.append(block_map[c_id])
-                c_id = dp[c_id][1]
-            p_path = _merge_consecutive_standing_blocks(p_path)
+            best_tot, raw_p_path = res_p
+            p_path = _merge_consecutive_standing_blocks(raw_p_path)
             total_score_acc += best_tot
 
             p_seated = [b for b in p_path if not b.is_standing]
@@ -1882,6 +2286,9 @@ def _solve_group_split_allowed(
                     s_int = int(b.seat.seat_no)
                     comp_no = s_int // 10 if s_int >= 10 else 1
 
+                step_dep, step_arr = _resolve_step_times(
+                    b.start_seg, b.end_seg, b.duration_min, departure_times, arrival_times
+                )
                 step_obj = PathStep(
                     seat_uid=b.seat.seat_uid,
                     carriage_no=b.seat.carriage_no,
@@ -1891,6 +2298,8 @@ def _solve_group_split_allowed(
                     from_station_name=from_name,
                     to_station_name=to_name,
                     duration_min=b.duration_min,
+                    departure_time=step_dep,
+                    arrival_time=step_arr,
                     is_standing=b.is_standing,
                     compartment=comp_no,
                     seat_tags=list(b.seat.seat_tags),
@@ -1906,6 +2315,8 @@ def _solve_group_split_allowed(
                     "from_station_name": from_name,
                     "to_station_name": to_name,
                     "duration_min": b.duration_min,
+                    "departure_time": step_dep,
+                    "arrival_time": step_arr,
                     "is_standing": b.is_standing,
                 })
                 if not b.is_standing:
@@ -1972,6 +2383,8 @@ def solve_group_strategies(
     passenger_count: int = 1,
     group_mode: str = "TOGETHER",
     carriage_order: Optional[List[int]] = None,
+    departure_times: Optional[List[str]] = None,
+    arrival_times: Optional[List[str]] = None,
 ) -> List[OptimizationStrategy]:
     """
     Unified entrypoint supporting 1..8 passengers:
@@ -1990,6 +2403,8 @@ def solve_group_strategies(
             top_k=top_k,
             wagon_layouts=wagon_layouts,
             carriage_order=carriage_order,
+            departure_times=departure_times,
+            arrival_times=arrival_times,
         )
 
     cfg = config or OptimizerConfig()
@@ -2005,6 +2420,8 @@ def solve_group_strategies(
             top_k=top_k,
             wagon_layouts=wagon_layouts,
             carriage_order=carriage_order,
+            departure_times=departure_times,
+            arrival_times=arrival_times,
         )
     return _solve_group_together(
         availability_matrix=availability_matrix,
@@ -2016,4 +2433,6 @@ def solve_group_strategies(
         top_k=top_k,
         wagon_layouts=wagon_layouts,
         carriage_order=carriage_order,
+        departure_times=departure_times,
+        arrival_times=arrival_times,
     )

@@ -22,7 +22,8 @@ data class StationStop(
     val departureTime: String = "",
     val metropolitanGroup: String? = null,
     val isMainHub: Boolean = false,
-    val dayOffset: Int = 0
+    val dayOffset: Int = 0,
+    val isFallback: Boolean = false
 )
 
 data class RouteSegment(
@@ -42,7 +43,8 @@ data class TrainConnection(
     val departure: String,
     val arrival: String,
     val duration: String,
-    val changes: Int
+    val changes: Int,
+    val delayMinutes: Int? = null
 )
 
 data class SeatFilterPrefs(
@@ -71,7 +73,11 @@ data class SegmentAvailabilityMap(
     val status: String = "OK",
     val errorReason: String? = null,
     val standingStatus: String? = null,
-    val alternateClassAvailable: Boolean = false
+    val alternateClassAvailable: Boolean = false,
+    val arrivalTime: String = "",
+    val pricePln: Double? = null,
+    val partialWagonWarning: String? = null,
+    val isTimeout: Boolean = false
 )
 
 data class WagonSeatLayout(
@@ -107,7 +113,11 @@ data class FullTrainAvailabilityMap(
     val alternateClassAvailable: Boolean = false,
     val carriageOrder: List<Int> = emptyList(),
     val wagonLayouts: Map<String, WagonLayout> = emptyMap(),
-    val segments: List<SegmentAvailabilityMap> = emptyList()
+    val segments: List<SegmentAvailabilityMap> = emptyList(),
+    val unavailableCarriages: List<Int> = emptyList(),
+    val warsCarriageNo: Int? = null,
+    val disconnectedCarriages: List<Pair<Int, Int>> = emptyList(),
+    val fullRoutePricePln: Double? = null
 )
 
 object RouteHelpers {
@@ -174,6 +184,22 @@ object RouteHelpers {
         val hh = parts[0].toIntOrNull() ?: return 0
         val mm = parts[1].toIntOrNull() ?: return 0
         return hh * 60 + mm
+    }
+
+    fun normalizeHhMm(raw: String): String? {
+        val parts = raw.trim().split(":")
+        if (parts.size < 2) return null
+        val hh = parts[0].toIntOrNull() ?: return null
+        val mm = parts[1].toIntOrNull() ?: return null
+        if (hh !in 0..23 || mm !in 0..59) return null
+        return "%02d:%02d".format(hh, mm)
+    }
+
+    fun addMinutesToTime(tStr: String, deltaMin: Int): String {
+        val norm = normalizeHhMm(tStr) ?: return tStr.trim()
+        val baseMin = timeToMinutes(norm)
+        val total = Math.floorMod(baseMin + deltaMin, 24 * 60)
+        return "%02d:%02d".format(total / 60, total % 60)
     }
 
     fun computeDurationMin(fromStop: StationStop, toStop: StationStop, fallbackMin: Int = 30): Int {

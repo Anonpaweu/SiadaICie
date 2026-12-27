@@ -4,29 +4,121 @@ import logging
 import os
 import sqlite3
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any, Optional, Set
 
 logger = logging.getLogger(__name__)
 
+
+def get_user_data_dir() -> Path:
+    """Returns the OS-standard writable per-user data directory for SiadaICie."""
+    if sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support" / "SiadaICie"
+    elif sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "SiadaICie"
+    else:
+        base = Path.home() / ".local" / "share" / "SiadaICie"
+    base.mkdir(parents=True, exist_ok=True)
+    return base
+
+
+def get_user_logs_dir() -> Path:
+    """Returns a writable logs directory inside the user data directory (safe for /Applications & Program Files)."""
+    logs_dir = get_user_data_dir() / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    return logs_dir
+
+
 if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
     DB_DIR = Path(sys._MEIPASS) / "backend" / "app" / "db"
     SCHEMA_PATH = DB_DIR / "schema.sql"
-    if sys.platform == "darwin":
-        _user_data_dir = Path.home() / "Library" / "Application Support" / "SiadaICie"
-    elif sys.platform == "win32":
-        _user_data_dir = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "SiadaICie"
-    else:
-        _user_data_dir = Path.home() / ".local" / "share" / "SiadaICie"
-    _user_data_dir.mkdir(parents=True, exist_ok=True)
-    DEFAULT_DB_PATH = _user_data_dir / "pkp_optimizer.db"
+    DEFAULT_DB_PATH = get_user_data_dir() / "pkp_optimizer.db"
 else:
     DB_DIR = Path(__file__).resolve().parent
     SCHEMA_PATH = DB_DIR / "schema.sql"
     DEFAULT_DB_PATH = DB_DIR / "pkp_optimizer.db"
 
 _INITIALIZED_DBS: Set[str] = set()
+_BACKGROUND_REFRESH_STARTED: Set[str] = set()
+
+
+def find_bundled_stations_db() -> Optional[Path]:
+    """Locates the bundled pre-seeded stations.db (1050 official stations with ic_id) for instant offline startup."""
+    candidates = [
+        DB_DIR / "stations.db",
+        Path(__file__).resolve().parents[3] / "android" / "app" / "src" / "main" / "assets" / "stations.db",
+    ]
+    for candidate in candidates:
+        try:
+            if candidate.is_file() and candidate.stat().st_size > 0:
+                return candidate
+        except OSError:
+            continue
+    return None
+
+
+def seed_stations_from_bundled_db(db_path: Optional[str] = None, bundled_path: Optional[Path] = None) -> int:
+    """Copies pre-seeded official stations (including ic_id / EPA codes) from bundled stations.db offline."""
+    src_path = bundled_path or find_bundled_stations_db()
+    if src_path is None:
+        return 0
+    init_db(db_path)
+
+    src_conn = sqlite3.connect(f"file:{src_path}?mode=ro", uri=True)
+    src_conn.row_factory = sqlite3.Row
+    try:
+        rows = src_conn.execute(
+            """
+            SELECT eva_code, name, normalized_name, metropolitan_group, is_main_hub, ic_id
+            FROM stations
+            """
+        ).fetchall()
+    except Exception as e:
+        logger.warning(f"[DB] Failed reading bundled stations.db ({src_path}): {e}")
+        return 0
+    finally:
+        src_conn.close()
+
+    if not rows:
+        return 0
+
+    records = [
+        (
+            row["eva_code"],
+            row["name"],
+            row["normalized_name"],
+            row["metropolitan_group"],
+            row["is_main_hub"],
+            row["ic_id"],
+        )
+        for row in rows
+        if row["eva_code"] and row["name"]
+    ]
+    if not records:
+        return 0
+
+    dst_conn = get_connection(db_path)
+    try:
+        dst_conn.executemany(
+            """
+            INSERT INTO stations (eva_code, name, normalized_name, metropolitan_group, is_main_hub, ic_id)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(eva_code) DO UPDATE SET
+                name = excluded.name,
+                normalized_name = excluded.normalized_name,
+                metropolitan_group = COALESCE(excluded.metropolitan_group, stations.metropolitan_group),
+                is_main_hub = excluded.is_main_hub,
+                ic_id = COALESCE(NULLIF(excluded.ic_id, ''), stations.ic_id)
+            """,
+            records,
+        )
+        dst_conn.commit()
+        logger.info(f"[DB] Seeded {len(records)} official stations offline from bundled {src_path.name}.")
+        return len(records)
+    finally:
+        dst_conn.close()
 
 
 def _resolve_db_path(db_path: Optional[str] = None) -> str:
@@ -58,28 +150,60 @@ def init_db(db_path: Optional[str] = None, force: bool = False) -> None:
         conn.close()
 
 
-def ensure_stations_seeded(db_path: Optional[str] = None) -> int:
-    """Ensure DB schema exists and seed official stations if the stations table is empty."""
+def ensure_stations_seeded(db_path: Optional[str] = None, allow_network: bool = False) -> int:
+    """
+    Ensure DB schema exists and seed official stations immediately offline from bundled stations.db
+    (never blocking startup on slow/missing network). If bundled DB is missing, falls back to built-in
+    FALLBACK_STATIONS (or live fetch when allow_network=True).
+    """
     init_db(db_path)
     conn = get_connection(db_path)
     try:
         cur = conn.cursor()
         cur.execute("SELECT COUNT(*) FROM stations")
         count = cur.fetchone()[0]
-        if count > 0:
+        if count >= 100:
             return count
     finally:
         conn.close()
 
-    try:
-        from backend.app.db.seed_stations import seed_stations_table
+    seeded = seed_stations_from_bundled_db(db_path=db_path)
+    if seeded > 0:
+        return seeded
 
-        seeded = seed_stations_table(db_path=db_path)
-        logger.info(f"[DB] Auto-seeded {seeded} stations on startup.")
+    try:
+        from backend.app.db.seed_stations import seed_fallback_stations_offline, seed_stations_table
+
+        if allow_network:
+            seeded = seed_stations_table(db_path=db_path)
+        else:
+            seeded = seed_fallback_stations_offline(db_path=db_path)
+        logger.info(f"[DB] Auto-seeded {seeded} stations on startup (allow_network={allow_network}).")
         return seeded
     except Exception as e:
         logger.warning(f"[DB] Could not auto-seed stations table: {e}")
         return 0
+
+
+def refresh_stations_in_background(db_path: Optional[str] = None) -> Optional[threading.Thread]:
+    """Starts a non-blocking daemon thread to refresh stations from live e-IC 2.0 in the background."""
+    resolved = _resolve_db_path(db_path)
+    if resolved in _BACKGROUND_REFRESH_STARTED:
+        return None
+    _BACKGROUND_REFRESH_STARTED.add(resolved)
+
+    def _worker() -> None:
+        try:
+            from backend.app.db.seed_stations import seed_stations_table
+
+            count = seed_stations_table(db_path=db_path)
+            logger.info(f"[DB] Background live station refresh finished ({count} stations).")
+        except Exception as exc:
+            logger.debug(f"[DB] Background live station refresh skipped/failed: {exc}")
+
+    t = threading.Thread(target=_worker, name="stations-live-refresh", daemon=True)
+    t.start()
+    return t
 
 
 def cleanup_expired_cache(ttl_seconds: int = 600, db_path: Optional[str] = None) -> int:

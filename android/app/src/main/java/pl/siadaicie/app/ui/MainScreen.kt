@@ -106,6 +106,7 @@ private const val SUPPORT_COFFEE_URL = "https://buycoffee.to/anonpaweu"
 fun MainScreen(viewModel: MainViewModel) {
     val ui by viewModel.uiState.collectAsState()
     val scan by viewModel.scanState.collectAsState()
+    val tripState by viewModel.tripAssistantState.collectAsState()
     val history by viewModel.history.collectAsState()
     val context = LocalContext.current
     val colors = LocalRailColors.current
@@ -153,8 +154,13 @@ fun MainScreen(viewModel: MainViewModel) {
                 onSeatFiltersChange = handleSeatFilterChange,
                 onSearchTrains = viewModel::searchTrains,
                 onSelectTrain = viewModel::startTrainScan,
+                onAutoShiftScan = viewModel::autoShiftScanFromStop,
+                onManualTrainScan = viewModel::startManualTrainScan,
+                onClearManualTrainError = viewModel::clearManualTrainError,
                 onExpandTrainStops = viewModel::loadTrainRouteStops,
+                onRefreshTrainStops = viewModel::refreshTrainRouteStops,
                 onSelectStartStop = viewModel::toggleSelectedStartStop,
+                onRefreshDateRollover = viewModel::refreshDateIfRolledOver,
                 onOpenSettings = { showSettings = true },
                 onOpenSupport = { openExternalBrowserSafe(context, SUPPORT_COFFEE_URL) },
                 onOpenCurrentScan = viewModel::openScanScreen,
@@ -169,15 +175,26 @@ fun MainScreen(viewModel: MainViewModel) {
             AppScreen.SCAN_RESULT -> ResultScreen(
                 ui = ui,
                 scan = scan,
+                tripState = tripState,
                 onBack = viewModel::navigateBackToSearch,
                 onCancelScan = viewModel::cancelScan,
                 onRetryScan = viewModel::retryLastScan,
+                onRetryFailedSegments = viewModel::retryFailedSegmentsOnly,
                 onForceFullScan = viewModel::forceFullRescan,
                 onProfileChange = viewModel::setProfile,
                 onPassengerCountChange = viewModel::setPassengerCount,
                 onGroupModeChange = viewModel::setGroupMode,
                 onSeatFiltersChange = handleSeatFilterChange,
                 onSelectStrategy = viewModel::selectStrategy,
+                onExcludeCarriage = viewModel::excludeCarriage,
+                onExcludeSeatUid = viewModel::excludeSeatUid,
+                onRemoveExcludedCarriage = viewModel::removeExcludedCarriage,
+                onRemoveExcludedSeat = viewModel::removeExcludedSeat,
+                onClearExclusions = viewModel::clearExclusions,
+                onStartTripAssistant = viewModel::startTripAssistant,
+                onStopTripAssistant = viewModel::stopTripAssistant,
+                onShiftTripDelay = viewModel::shiftTripDelay,
+                onSetTripDelay = viewModel::setTripDelay,
                 onOpenBooking = { url -> openUrlSafe(context, url) },
                 onOpenSupport = { openExternalBrowserSafe(context, SUPPORT_COFFEE_URL) }
             )

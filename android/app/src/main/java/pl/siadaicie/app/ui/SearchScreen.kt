@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterList
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -99,6 +101,7 @@ import androidx.compose.ui.unit.sp
 import pl.siadaicie.app.R
 import pl.siadaicie.app.data.ScanHistoryItem
 import pl.siadaicie.app.data.ScanHistorySerializer
+import pl.siadaicie.app.domain.RouteHelpers
 import pl.siadaicie.app.domain.SeatFilterPrefs
 import pl.siadaicie.app.domain.StationInfo
 import pl.siadaicie.app.domain.StationStop
@@ -106,9 +109,34 @@ import pl.siadaicie.app.domain.TrainConnection
 import pl.siadaicie.app.optimizer.SeatOptimizer
 import pl.siadaicie.app.service.ScanProgressState
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+internal const val EIC_SALES_CUTOFF_MINUTES = 5
+
+internal fun resolveMaintenanceWindowMessage(
+    nowWarsaw: ZonedDateTime = ZonedDateTime.now(WARSAW_ZONE)
+): Pair<String, String>? {
+    val date = nowWarsaw.toLocalDate()
+    val hour = nowWarsaw.hour
+    val minute = nowWarsaw.minute
+    val isFirstDay = date.dayOfMonth == 1
+    val isLastDay = date.dayOfMonth == date.lengthOfMonth()
+    val title = when {
+        isFirstDay && (hour == 0 || (hour == 1 && minute == 0)) ->
+            "Nocna przerwa serwisowa na przełomie miesięcy (do godz. 01:00)"
+        isLastDay && hour == 23 && minute >= 45 ->
+            "Nocna przerwa serwisowa na przełomie miesięcy (23:45 - 01:00)"
+        (hour == 23 && minute >= 45) || (hour == 0 && minute <= 30) ->
+            "Codzienna nocna przerwa serwisowa (23:45 - 00:30)"
+        else -> null
+    } ?: return null
+    val body = "W tych godzinach systemy PKP Intercity przeprowadzają przerwę techniczną. Skanowanie i zakup biletów w e-IC mogą być chwilowo niedostępne."
+    return title to body
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -130,8 +158,13 @@ fun SearchScreen(
     onSeatFiltersChange: (SeatFilterPrefs) -> Unit,
     onSearchTrains: () -> Unit,
     onSelectTrain: (TrainConnection) -> Unit,
+    onAutoShiftScan: (TrainConnection, StationStop) -> Unit,
+    onManualTrainScan: (String, String) -> Unit,
+    onClearManualTrainError: () -> Unit,
     onExpandTrainStops: (TrainConnection) -> Unit,
+    onRefreshTrainStops: (TrainConnection) -> Unit,
     onSelectStartStop: (TrainConnection, StationStop) -> Unit,
+    onRefreshDateRollover: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSupport: () -> Unit,
     onOpenCurrentScan: () -> Unit,
@@ -146,18 +179,25 @@ fun SearchScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     var showFilters by remember { mutableStateOf(false) }
+    var showManualTrainInput by remember { mutableStateOf(false) }
+    var manualTrainNo by remember { mutableStateOf("") }
+    var manualDepTime by remember { mutableStateOf("") }
     var showEarlierTrains by remember(ui.travelDate, ui.fromQuery, ui.toQuery, ui.trains.size) { mutableStateOf(false) }
     var showHistoryInfoDialog by remember { mutableStateOf(false) }
     var showMidJourneyInfoDialog by remember { mutableStateOf(false) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val nowDate = remember(nowMs) { LocalDate.now() }
-    val nowTime = remember(nowMs) { LocalTime.now() }
+    val nowZoned = remember(nowMs) { ZonedDateTime.now(WARSAW_ZONE) }
+    val nowDate = remember(nowZoned) { nowZoned.toLocalDate() }
+    val nowTime = remember(nowZoned) { nowZoned.toLocalTime() }
+    val maintenanceAlert = remember(nowZoned) { resolveMaintenanceWindowMessage(nowZoned) }
 
     LaunchedEffect(history.size) {
         nowMs = System.currentTimeMillis()
+        onRefreshDateRollover()
         while (true) {
             delay(30_000L)
             nowMs = System.currentTimeMillis()
+            onRefreshDateRollover()
             onRefreshHistory()
         }
     }
@@ -165,10 +205,31 @@ fun SearchScreen(
     val (upcomingTrains, earlierTrains) = remember(ui.trains, ui.minDepartureTime, ui.travelDate, nowDate, nowTime) {
         val up = ArrayList<TrainConnection>()
         val prev = ArrayList<TrainConnection>()
+        val minDepMin = RouteHelpers.timeToMinutes(ui.minDepartureTime).coerceAtLeast(0)
         ui.trains.forEach { train ->
-            val depPad = train.departure.trim().padStart(5, '0')
-            val isPast = isDeparturePastForDate(ui.travelDate, train.departure, 0, nowDate, nowTime)
-            if (depPad >= ui.minDepartureTime && !isPast) {
+            val delayMin = train.delayMinutes?.takeIf { it > 0 } ?: 0
+            val depMin = RouteHelpers.timeToMinutes(train.departure)
+            val effectiveDepMin = if (depMin >= 0) depMin + delayMin else -1
+            val isSalesClosed = isDeparturePastForDate(
+                travelDate = ui.travelDate,
+                timeStr = train.departure,
+                dayOffset = 0,
+                nowDate = nowDate,
+                nowTime = nowTime,
+                cutoffMinutes = EIC_SALES_CUTOFF_MINUTES
+            )
+            // Keep delayed trains whose scheduled sales cutoff passed, yet real (delayed) departure
+            // hasn't happened yet, right in the main upcoming list (while respecting minDepartureTime).
+            val isDelayedStillWaiting = isSalesClosed && delayMin > 0 && !isDeparturePastForDate(
+                travelDate = ui.travelDate,
+                timeStr = train.departure,
+                dayOffset = 0,
+                nowDate = nowDate,
+                nowTime = nowTime,
+                cutoffMinutes = -delayMin
+            )
+            val meetsMinTime = if (effectiveDepMin >= 0) effectiveDepMin >= minDepMin else true
+            if (meetsMinTime && (!isSalesClosed || isDelayedStillWaiting)) {
                 up.add(train)
             } else {
                 prev.add(train)
@@ -241,11 +302,64 @@ fun SearchScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (scan.isRunning || scan.strategies.isNotEmpty()) {
+            if (maintenanceAlert != null) {
+                item(key = "maintenance_alert") {
+                    Surface(
+                        color = colors.corridorAmberContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, colors.corridorAmber.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = colors.corridorAmber,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(18.dp)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = maintenanceAlert.first,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp,
+                                    color = colors.corridorAmber
+                                )
+                                Text(
+                                    text = maintenanceAlert.second,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp,
+                                    color = colors.textPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            val hasReopenableScan = shouldShowReopenableScanBanner(scan)
+            if (hasReopenableScan) {
                 item(key = "active_banner") {
+                    val bannerBg = when {
+                        scan.isRunning -> colors.accentContainer
+                        scan.strategies.isNotEmpty() -> colors.seatEmeraldContainer
+                        scan.error != null -> colors.errorContainer
+                        else -> colors.corridorAmberContainer
+                    }
+                    val bannerAccent = when {
+                        scan.isRunning -> colors.accent
+                        scan.strategies.isNotEmpty() -> colors.seatEmerald
+                        scan.error != null -> colors.errorRed
+                        else -> colors.corridorAmber
+                    }
                     Surface(
                         onClick = onOpenCurrentScan,
-                        color = if (scan.isRunning) colors.accentContainer else colors.seatEmeraldContainer,
+                        color = bannerBg,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -256,17 +370,27 @@ fun SearchScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (scan.isRunning) {
-                                        "Skanowanie ${scan.trainNumber} (${scan.progress}%)"
-                                    } else {
-                                        "Gotowe wyniki dla ${scan.trainNumber}"
+                                    text = when {
+                                        scan.isRunning ->
+                                            "Skanowanie ${scan.trainNumber} (${scan.progress}%)"
+                                        scan.strategies.isNotEmpty() ->
+                                            "Gotowe wyniki dla ${scan.trainNumber}"
+                                        scan.error != null ->
+                                            "Błąd skanu ${scan.trainNumber}"
+                                        else ->
+                                            "Zakończono skan ${scan.trainNumber} (0 wariantów)"
                                     },
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
-                                    color = if (scan.isRunning) colors.accent else colors.seatEmerald
+                                    color = bannerAccent
                                 )
                                 Text(
-                                    text = if (scan.isRunning) scan.statusMessage else "Dotknij, aby otworzyć szczegóły wariantów",
+                                    text = when {
+                                        scan.isRunning -> scan.statusMessage
+                                        scan.strategies.isNotEmpty() -> "Dotknij, aby otworzyć szczegóły wariantów"
+                                        scan.error != null -> scan.error
+                                        else -> "Dotknij, aby zobaczyć szczegóły, Klasę 1 lub siatkę"
+                                    },
                                     fontSize = 11.sp,
                                     color = colors.textSecondary,
                                     maxLines = 1,
@@ -276,7 +400,7 @@ fun SearchScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = null,
-                                tint = if (scan.isRunning) colors.accent else colors.seatEmerald,
+                                tint = bannerAccent,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -665,6 +789,14 @@ fun SearchScreen(
                                     }
                                 }
                             }
+                            if (ui.passengerCount > 6) {
+                                Text(
+                                    text = "PKP e-IC pozwala kupić maks. 6 biletów w jednej transakcji — dla ${ui.passengerCount} os. podziel zakup na 2 transakcje.",
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    color = colors.corridorAmber
+                                )
+                            }
                         }
 
                         Button(
@@ -699,6 +831,178 @@ fun SearchScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Szukaj pociągów", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            }
+                        }
+
+                        // Collapsible manual train number fallback (for rozklad-pkp.pl outages / missing delayed trains)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        showManualTrainInput = !showManualTrainInput
+                                        onClearManualTrainError()
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = null,
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Wpisz numer ręcznie",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colors.textSecondary
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (showManualTrainInput) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+
+                            AnimatedVisibility(visible = showManualTrainInput) {
+                                Surface(
+                                    color = colors.cardTonal,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, colors.hairline),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "Tryb awaryjny, gdy rozklad-pkp.pl nie zwraca pociągu lub skład jest opóźniony.",
+                                            fontSize = 11.sp,
+                                            color = colors.textSecondary
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                color = colors.card,
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, colors.hairline),
+                                                modifier = Modifier
+                                                    .weight(1.3f)
+                                                    .height(40.dp)
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.CenterStart,
+                                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                                ) {
+                                                    if (manualTrainNo.isEmpty()) {
+                                                        Text(
+                                                            text = "np. IC 1646 lub 1646",
+                                                            fontSize = 13.sp,
+                                                            color = colors.textSecondary.copy(alpha = 0.7f)
+                                                        )
+                                                    }
+                                                    BasicTextField(
+                                                        value = manualTrainNo,
+                                                        onValueChange = {
+                                                            manualTrainNo = it
+                                                            onClearManualTrainError()
+                                                        },
+                                                        singleLine = true,
+                                                        cursorBrush = SolidColor(colors.accent),
+                                                        textStyle = TextStyle(
+                                                            color = colors.textPrimary,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        ),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                color = colors.card,
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, colors.hairline),
+                                                modifier = Modifier
+                                                    .width(86.dp)
+                                                    .height(40.dp)
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.CenterStart,
+                                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                                ) {
+                                                    if (manualDepTime.isEmpty()) {
+                                                        Text(
+                                                            text = "HH:MM",
+                                                            fontSize = 13.sp,
+                                                            color = colors.textSecondary.copy(alpha = 0.7f)
+                                                        )
+                                                    }
+                                                    BasicTextField(
+                                                        value = manualDepTime,
+                                                        onValueChange = {
+                                                            manualDepTime = it
+                                                            onClearManualTrainError()
+                                                        },
+                                                        singleLine = true,
+                                                        cursorBrush = SolidColor(colors.accent),
+                                                        textStyle = TextStyle(
+                                                            color = colors.textPrimary,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            fontFeatureSettings = "tnum"
+                                                        ),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    focusManager.clearFocus()
+                                                    keyboardController?.hide()
+                                                    onManualTrainScan(manualTrainNo, manualDepTime)
+                                                },
+                                                enabled = !scan.isRunning,
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = colors.brandNavy,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                                modifier = Modifier.height(40.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Skanuj",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
+                                        if (ui.manualTrainError != null) {
+                                            Text(
+                                                text = ui.manualTrainError,
+                                                fontSize = 11.5.sp,
+                                                color = colors.errorRed
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -803,12 +1107,43 @@ fun SearchScreen(
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = ui.trainsError,
-                            color = colors.errorRed,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(14.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = ui.trainsError,
+                                color = colors.errorRed,
+                                fontSize = 13.sp
+                            )
+                            if (!showManualTrainInput) {
+                                Surface(
+                                    onClick = { showManualTrainInput = true },
+                                    color = colors.card,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, colors.errorRed.copy(alpha = 0.35f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = null,
+                                            tint = colors.accent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Wpisz numer pociągu ręcznie",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.accent
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -929,7 +1264,9 @@ fun SearchScreen(
                             stopsError = ui.routeErrorsByKey[tKey],
                             selectedStartStop = ui.selectedStartStopByKey[tKey],
                             onExpandStops = { onExpandTrainStops(train) },
+                            onRefreshStops = { onRefreshTrainStops(train) },
                             onSelectStartStop = { stop -> onSelectStartStop(train, stop) },
+                            onAutoShiftScan = { stop -> onAutoShiftScan(train, stop) },
                             onShowStartStopInfo = { showMidJourneyInfoDialog = true },
                             onClick = { onSelectTrain(train) }
                         )
@@ -964,7 +1301,9 @@ fun SearchScreen(
                             stopsError = ui.routeErrorsByKey[tKey],
                             selectedStartStop = ui.selectedStartStopByKey[tKey],
                             onExpandStops = { onExpandTrainStops(train) },
+                            onRefreshStops = { onRefreshTrainStops(train) },
                             onSelectStartStop = { stop -> onSelectStartStop(train, stop) },
+                            onAutoShiftScan = { stop -> onAutoShiftScan(train, stop) },
                             onShowStartStopInfo = { showMidJourneyInfoDialog = true },
                             onClick = { onSelectTrain(train) }
                         )
@@ -1276,8 +1615,9 @@ internal fun isDeparturePastForDate(
     travelDate: String,
     timeStr: String,
     dayOffset: Int = 0,
-    nowDate: LocalDate = LocalDate.now(),
-    nowTime: LocalTime = LocalTime.now()
+    nowDate: LocalDate = LocalDate.now(WARSAW_ZONE),
+    nowTime: LocalTime = LocalTime.now(WARSAW_ZONE),
+    cutoffMinutes: Int = 0
 ): Boolean {
     val baseDate = try {
         LocalDate.parse(travelDate.trim(), DateTimeFormatter.ISO_LOCAL_DATE)
@@ -1285,14 +1625,16 @@ internal fun isDeparturePastForDate(
         return false
     }
     val effectiveDate = baseDate.plusDays(dayOffset.toLong())
-    if (effectiveDate.isBefore(nowDate)) return true
-    if (effectiveDate.isAfter(nowDate)) return false
     val parts = timeStr.trim().split(":")
-    if (parts.size < 2) return false
-    val hh = parts[0].toIntOrNull() ?: return false
-    val mm = parts[1].toIntOrNull() ?: return false
-    if (hh !in 0..23 || mm !in 0..59) return false
-    return LocalTime.of(hh, mm).isBefore(nowTime)
+    if (parts.size < 2) {
+        return effectiveDate.isBefore(nowDate)
+    }
+    val hh = parts[0].toIntOrNull() ?: return effectiveDate.isBefore(nowDate)
+    val mm = parts[1].toIntOrNull() ?: return effectiveDate.isBefore(nowDate)
+    if (hh !in 0..23 || mm !in 0..59) return effectiveDate.isBefore(nowDate)
+    val depDateTime = LocalDateTime.of(effectiveDate, LocalTime.of(hh, mm))
+    val cutoffDateTime = LocalDateTime.of(nowDate, nowTime).plusMinutes(cutoffMinutes.toLong())
+    return depDateTime.isBefore(cutoffDateTime)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1308,20 +1650,66 @@ private fun BoardingPassTrainCard(
     stopsError: String?,
     selectedStartStop: StationStop?,
     onExpandStops: () -> Unit,
+    onRefreshStops: () -> Unit,
     onSelectStartStop: (StationStop) -> Unit,
+    onAutoShiftScan: (StationStop) -> Unit,
     onShowStartStopInfo: () -> Unit,
     onClick: () -> Unit
 ) {
     val colors = LocalRailColors.current
     var expanded by remember(train.trainNumber, train.departure) { mutableStateOf(false) }
-    val isOriginDeparted = isDeparturePastForDate(travelDate, train.departure, 0, nowDate, nowTime)
+    val hasChanges = train.changes > 0
+    val delayMin = train.delayMinutes?.takeIf { it > 0 }
+    val delayedDeparture = remember(train.departure, delayMin) {
+        if (delayMin != null && train.departure.isNotBlank()) {
+            RouteHelpers.addMinutesToTime(train.departure, delayMin)
+        } else null
+    }
+    val isOriginDeparted = isDeparturePastForDate(
+        travelDate, train.departure, 0, nowDate, nowTime, EIC_SALES_CUTOFF_MINUTES
+    )
+    val isOriginStrictlyPast = isDeparturePastForDate(
+        travelDate, train.departure, 0, nowDate, nowTime, 0
+    )
     val isEffectiveDeparted = if (selectedStartStop != null) {
         val selTime = selectedStartStop.departureTime.ifBlank { selectedStartStop.arrivalTime }
-        isDeparturePastForDate(travelDate, selTime, selectedStartStop.dayOffset, nowDate, nowTime)
+        isDeparturePastForDate(
+            travelDate, selTime, selectedStartStop.dayOffset, nowDate, nowTime, EIC_SALES_CUTOFF_MINUTES
+        )
     } else {
         isOriginDeparted
     }
-    val canScan = enabled && !isEffectiveDeparted
+    val isOriginDelayedStillWaiting = isOriginDeparted && delayMin != null && !isDeparturePastForDate(
+        travelDate, train.departure, 0, nowDate, nowTime, -delayMin
+    )
+    val effectiveStopTime = selectedStartStop?.let {
+        it.departureTime.ifBlank { it.arrivalTime }
+    } ?: train.departure
+    val effectiveStopDayOffset = selectedStartStop?.dayOffset ?: 0
+    val isDelayedStillWaiting = isEffectiveDeparted && delayMin != null && !isDeparturePastForDate(
+        travelDate, effectiveStopTime, effectiveStopDayOffset, nowDate, nowTime, -delayMin
+    )
+    val arrivalDayOffset = remember(train.departure, train.arrival) {
+        val dMin = RouteHelpers.timeToMinutes(train.departure)
+        val aMin = RouteHelpers.timeToMinutes(train.arrival)
+        if (dMin >= 0 && aMin >= 0 && aMin < dMin) 1 else 0
+    }
+    val isArrivalStillInFuture = train.arrival.isNotBlank() && !isDeparturePastForDate(
+        travelDate, train.arrival, arrivalDayOffset, nowDate, nowTime, -(delayMin ?: 0)
+    )
+    val isPhysicallyStillRunning = isOriginDelayedStillWaiting || isArrivalStillInFuture
+    val firstSellableStop = remember(stops, travelDate, nowDate, nowTime) {
+        if (stops.size < 2) null
+        else stops.dropLast(1).firstOrNull { st ->
+            val tLbl = st.departureTime.ifBlank { st.arrivalTime }
+            !isDeparturePastForDate(
+                travelDate, tLbl, st.dayOffset, nowDate, nowTime, EIC_SALES_CUTOFF_MINUTES
+            )
+        }
+    }
+    val canScan = enabled && !hasChanges && (!isEffectiveDeparted || isPhysicallyStillRunning)
+    val isInTransitScan = !hasChanges && isEffectiveDeparted && isPhysicallyStillRunning && !isDelayedStillWaiting
+    val isAmberScanButton = isDelayedStillWaiting || isInTransitScan
     val brand = train.trainNumber.trim().split(Regex("\\s+")).firstOrNull()?.uppercase().orEmpty()
     val (badgeBg, badgeFg) = when (brand) {
         "EIP" -> Color(0xFFFEF3C7) to Color(0xFF92400E)
@@ -1347,7 +1735,7 @@ private fun BoardingPassTrainCard(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
@@ -1366,7 +1754,7 @@ private fun BoardingPassTrainCard(
                         }
                         Text(
                             text = train.trainNumber,
-                            color = if (isEffectiveDeparted) colors.textSecondary else colors.textPrimary,
+                            color = if (isEffectiveDeparted || hasChanges) colors.textSecondary else colors.textPrimary,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp,
                             maxLines = 1,
@@ -1376,31 +1764,75 @@ private fun BoardingPassTrainCard(
 
                     Text(
                         text = when {
-                            isEffectiveDeparted -> "Odjechał"
-                            train.changes == 0 -> "Bezpośredni"
-                            else -> SeatOptimizer.formatTransfersPl(train.changes)
+                            hasChanges -> SeatOptimizer.formatTransfersPl(train.changes)
+                            isDelayedStillWaiting -> "Przed odjazdem"
+                            isInTransitScan -> "W trasie (skan GRM)"
+                            isEffectiveDeparted && !isPhysicallyStillRunning -> "Zakończył bieg"
+                            isEffectiveDeparted && isOriginStrictlyPast -> "Odjechał"
+                            isEffectiveDeparted -> "Sprzedaż zamknięta (<5 min)"
+                            delayMin != null -> "Opóźniony"
+                            else -> "Bezpośredni"
                         },
                         color = when {
-                            isEffectiveDeparted -> colors.corridorAmber
-                            train.changes == 0 -> colors.seatEmerald
-                            else -> colors.textSecondary
+                            hasChanges -> colors.corridorAmber
+                            isEffectiveDeparted && !isPhysicallyStillRunning -> colors.textSecondary
+                            isEffectiveDeparted || delayMin != null -> colors.corridorAmber
+                            else -> colors.seatEmerald
                         },
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
+                if (delayMin != null && !delayedDeparture.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Surface(
+                            color = colors.corridorAmberContainer,
+                            shape = RoundedCornerShape(7.dp),
+                            border = BorderStroke(1.dp, colors.corridorAmber.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = "+$delayMin min -> $delayedDeparture",
+                                color = colors.corridorAmber,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                        if (isDelayedStillWaiting) {
+                            Text(
+                                text = "wciąż przed odjazdem",
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                val clockFontSize = if (isAmberScanButton) 20.sp else 22.sp
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = train.departure.ifBlank { "--:--" },
+                        maxLines = 1,
+                        softWrap = false,
                         style = TextStyle(
-                            fontSize = 22.sp,
+                            fontSize = clockFontSize,
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum",
-                            color = if (isOriginDeparted) colors.textSecondary else colors.textPrimary,
+                            color = if (isOriginDeparted || hasChanges) colors.textSecondary else colors.textPrimary,
                             textDecoration = if (isOriginDeparted) TextDecoration.LineThrough else TextDecoration.None
                         )
                     )
@@ -1409,14 +1841,17 @@ private fun BoardingPassTrainCard(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 12.dp)
+                            .padding(horizontal = if (isAmberScanButton) 8.dp else 12.dp)
                     ) {
                         if (train.duration.isNotBlank()) {
                             Text(
                                 text = formatDurationCompact(train.duration),
                                 fontSize = 11.sp,
                                 color = colors.textSecondary,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(3.dp))
                         }
@@ -1430,46 +1865,151 @@ private fun BoardingPassTrainCard(
 
                     Text(
                         text = train.arrival.ifBlank { "--:--" },
+                        maxLines = 1,
+                        softWrap = false,
                         style = TextStyle(
-                            fontSize = 22.sp,
+                            fontSize = clockFontSize,
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum",
-                            color = if (isEffectiveDeparted) colors.textSecondary else colors.textPrimary
+                            color = if (isEffectiveDeparted || hasChanges) colors.textSecondary else colors.textPrimary
                         )
                     )
 
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(if (isAmberScanButton) 8.dp else 12.dp))
 
                     Surface(
-                        color = if (isEffectiveDeparted) colors.cardTonal else colors.accentContainer,
+                        color = when {
+                            !canScan -> colors.cardTonal
+                            isAmberScanButton -> colors.corridorAmberContainer
+                            else -> colors.accentContainer
+                        },
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(
+                                horizontal = if (isAmberScanButton) 9.dp else 10.dp,
+                                vertical = 6.dp
+                            ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Skanuj",
-                                color = if (isEffectiveDeparted) colors.textSecondary else colors.accent,
+                                text = when {
+                                    hasChanges -> "Niedostępne"
+                                    isDelayedStillWaiting -> "Skanuj (opóźn.)"
+                                    isInTransitScan -> "Skanuj w trasie"
+                                    else -> "Skanuj"
+                                },
+                                color = when {
+                                    !canScan -> colors.textSecondary
+                                    isAmberScanButton -> colors.corridorAmber
+                                    else -> colors.accent
+                                },
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                textDecoration = if (isEffectiveDeparted) TextDecoration.LineThrough else TextDecoration.None
+                                fontSize = if (isAmberScanButton) 11.5.sp else 12.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                textDecoration = if (!hasChanges && !canScan && isEffectiveDeparted) TextDecoration.LineThrough else TextDecoration.None
                             )
-                            Spacer(modifier = Modifier.width(3.dp))
+                            if (canScan) {
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    tint = if (isAmberScanButton) colors.corridorAmber else colors.accent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (hasChanges) {
+                    Surface(
+                        color = colors.corridorAmberContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, colors.corridorAmber.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Wymaga przesiadki (skan dostępny tylko dla bezpośrednich)",
+                            color = colors.corridorAmber,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                // 1-tap Auto-Shift suggestion only while train is still physically running
+                // (never on finished trains that already reached destination hours ago).
+                val canAutoShift = !hasChanges &&
+                    isOriginDeparted &&
+                    isPhysicallyStillRunning &&
+                    selectedStartStop == null &&
+                    (stops.size < 2 || firstSellableStop != null)
+                if (canAutoShift) {
+                    val autoShiftEnabled = enabled && !isLoadingStops
+                    Surface(
+                        onClick = {
+                            if (firstSellableStop != null) {
+                                onAutoShiftScan(firstSellableStop)
+                            } else {
+                                expanded = true
+                                onExpandStops()
+                            }
+                        },
+                        enabled = autoShiftEnabled,
+                        color = colors.accentContainer,
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = if (firstSellableStop != null) {
+                                        val stTime = firstSellableStop.departureTime.ifBlank { firstSellableStop.arrivalTime }
+                                        "Skanuj od najbliższej sprzedawalnej stacji: ${firstSellableStop.name}" +
+                                            (if (stTime.isNotBlank()) " ($stTime)" else "")
+                                    } else {
+                                        "Skanuj od najbliższej sprzedawalnej stacji"
+                                    },
+                                    color = colors.accent,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = when {
+                                        isDelayedStillWaiting ->
+                                            "Opóźnienie +$delayMin min · e-IC zamyka sprzedaż 5 min przed planowym odjazdem — użyj „Skanuj (opóźn.)” powyżej lub wybierz stację z trasy poniżej."
+                                        isInTransitScan ->
+                                            "Możesz też kliknąć „Skanuj w trasie” powyżej (podgląd GRM), a do zakupu biletu wybrać stację z tego kafelka lub z trasy poniżej."
+                                        else ->
+                                            "e-IC zamyka sprzedaż 5 min przed odjazdem — wybierz najbliższą stację na trasie poniżej."
+                                    },
+                                    color = colors.textSecondary,
+                                    fontSize = 10.5.sp
+                                )
+                            }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = null,
-                                tint = if (isEffectiveDeparted) colors.textSecondary else colors.accent,
-                                modifier = Modifier.size(14.dp)
+                                tint = colors.accent,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
                 }
             }
 
+            if (!hasChanges) {
             HorizontalDivider(color = colors.hairline.copy(alpha = 0.6f))
 
-            val highlightStopPicker = isEffectiveDeparted
+            val highlightStopPicker = isEffectiveDeparted && isPhysicallyStillRunning
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1487,8 +2027,14 @@ private fun BoardingPassTrainCard(
                     text = when {
                         selectedStartStop != null && !isEffectiveDeparted ->
                             "Skanuj od: ${selectedStartStop.name} (zmień)"
+                        selectedStartStop != null ->
+                            "Skanuj od: ${selectedStartStop.name} (GRM · zmień)"
+                        expanded ->
+                            "Zwiń trasę i listę stacji"
                         highlightStopPicker ->
-                            "Pociąg odjechał — rozwiń trasę i wybierz kolejną stację"
+                            "Sprzedaż zamknięta — wybierz stację na trasie"
+                        isEffectiveDeparted && !isPhysicallyStillRunning ->
+                            "Pokaż trasę (pociąg już dotarł)"
                         else ->
                             "Pokaż trasę i wybierz stację startową"
                     },
@@ -1558,11 +2104,38 @@ private fun BoardingPassTrainCard(
                             }
                         }
                         stopsError != null -> {
-                            Text(
-                                text = stopsError,
-                                fontSize = 12.sp,
-                                color = colors.errorRed
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = stopsError,
+                                    fontSize = 12.sp,
+                                    color = colors.errorRed
+                                )
+                                Surface(
+                                    onClick = onRefreshStops,
+                                    color = colors.card,
+                                    shape = RoundedCornerShape(9.dp),
+                                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.5f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = null,
+                                            tint = colors.accent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Odśwież trasę",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.accent
+                                        )
+                                    }
+                                }
+                            }
                         }
                         stops.size >= 2 -> {
                             FlowRow(
@@ -1573,12 +2146,17 @@ private fun BoardingPassTrainCard(
                                 val selectableStops = stops.dropLast(1)
                                 val firstUpcomingIdx = selectableStops.indexOfFirst { st ->
                                     val tLbl = st.departureTime.ifBlank { st.arrivalTime }
-                                    !isDeparturePastForDate(travelDate, tLbl, st.dayOffset, nowDate, nowTime)
+                                    !isDeparturePastForDate(
+                                        travelDate, tLbl, st.dayOffset, nowDate, nowTime, EIC_SALES_CUTOFF_MINUTES
+                                    )
                                 }
                                 selectableStops.forEachIndexed { idx, stop ->
                                     val timeLabel = stop.departureTime.ifBlank { stop.arrivalTime }
-                                    val isPastStop = isDeparturePastForDate(travelDate, timeLabel, stop.dayOffset, nowDate, nowTime)
-                                    val isSel = !isPastStop &&
+                                    val isPastStop = isDeparturePastForDate(
+                                        travelDate, timeLabel, stop.dayOffset, nowDate, nowTime, EIC_SALES_CUTOFF_MINUTES
+                                    )
+                                    val stopClickable = !isPastStop || isPhysicallyStillRunning
+                                    val isSel = stopClickable &&
                                         selectedStartStop != null &&
                                         selectedStartStop.seq == stop.seq &&
                                         selectedStartStop.name == stop.name
@@ -1586,20 +2164,22 @@ private fun BoardingPassTrainCard(
                                         selectedStartStop == null &&
                                         idx == firstUpcomingIdx
                                     Surface(
-                                        onClick = { if (!isPastStop) onSelectStartStop(stop) },
-                                        enabled = !isPastStop,
+                                        onClick = { if (stopClickable) onSelectStartStop(stop) },
+                                        enabled = stopClickable,
                                         color = when {
-                                            isPastStop -> colors.cardTonal.copy(alpha = 0.7f)
                                             isSel -> colors.accent
                                             isFirstUpcomingHighlight -> colors.accentContainer
+                                            isPastStop && isPhysicallyStillRunning -> colors.corridorAmberContainer.copy(alpha = 0.65f)
+                                            isPastStop -> colors.cardTonal.copy(alpha = 0.7f)
                                             else -> colors.card
                                         },
                                         shape = RoundedCornerShape(10.dp),
                                         border = BorderStroke(
                                             1.dp,
                                             when {
-                                                isPastStop -> colors.hairline.copy(alpha = 0.5f)
                                                 isSel || isFirstUpcomingHighlight -> colors.accent
+                                                isPastStop && isPhysicallyStillRunning -> colors.corridorAmber.copy(alpha = 0.45f)
+                                                isPastStop -> colors.hairline.copy(alpha = 0.5f)
                                                 else -> colors.hairline
                                             }
                                         )
@@ -1609,12 +2189,13 @@ private fun BoardingPassTrainCard(
                                             fontSize = 11.sp,
                                             fontWeight = if (isSel || isFirstUpcomingHighlight) FontWeight.Bold else FontWeight.Medium,
                                             color = when {
-                                                isPastStop -> colors.textSecondary.copy(alpha = 0.65f)
                                                 isSel -> Color.White
                                                 isFirstUpcomingHighlight -> colors.accent
+                                                isPastStop && isPhysicallyStillRunning -> colors.corridorAmber
+                                                isPastStop -> colors.textSecondary.copy(alpha = 0.65f)
                                                 else -> colors.textPrimary
                                             },
-                                            textDecoration = if (isPastStop) TextDecoration.LineThrough else TextDecoration.None,
+                                            textDecoration = if (isPastStop && !isPhysicallyStillRunning) TextDecoration.LineThrough else TextDecoration.None,
                                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                                         )
                                     }
@@ -1635,6 +2216,7 @@ private fun BoardingPassTrainCard(
                     }
                 }
             }
+            } // end if (!hasChanges)
         }
     }
 }
@@ -1660,6 +2242,12 @@ private fun formatDurationCompact(raw: String): String {
     }
     return raw
 }
+
+internal fun shouldShowReopenableScanBanner(scan: ScanProgressState): Boolean =
+    scan.isRunning ||
+        scan.strategies.isNotEmpty() ||
+        scan.availabilityMap != null ||
+        scan.error != null
 
 @Composable
 internal fun BuyCoffeeTopBarAction(onClick: () -> Unit) {

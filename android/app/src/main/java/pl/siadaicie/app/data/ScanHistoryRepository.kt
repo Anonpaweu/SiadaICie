@@ -8,6 +8,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import pl.siadaicie.app.domain.FullTrainAvailabilityMap
 import pl.siadaicie.app.domain.SegmentAvailabilityMap
+import pl.siadaicie.app.domain.WagonCorridorInfo
+import pl.siadaicie.app.domain.WagonLayout
+import pl.siadaicie.app.domain.WagonSeatLayout
 import pl.siadaicie.app.optimizer.OptimizationStrategy
 import java.io.File
 
@@ -39,9 +42,122 @@ object ScanHistorySerializer {
         ticketClass: Int
     ): String = "${fromStation.trim()}|${toStation.trim()}|${travelDate.trim()}|${trainNumber.trim()}|$ticketClass"
 
+    private fun encodeWagonLayouts(layouts: Map<String, WagonLayout>): JSONObject {
+        val out = JSONObject()
+        for ((key, lay) in layouts) {
+            val corrObj = JSONObject().apply {
+                put("position", lay.corridor.position)
+                put("y1", lay.corridor.y1 ?: JSONObject.NULL)
+                put("y2", lay.corridor.y2 ?: JSONObject.NULL)
+            }
+            val seatsArr = JSONArray()
+            for (s in lay.seats) {
+                seatsArr.put(
+                    JSONObject().apply {
+                        put("seatNo", s.seatNo)
+                        put("x", s.x)
+                        put("y", s.y)
+                        put("compartment", s.compartment ?: JSONObject.NULL)
+                        put("tags", JSONArray(s.tags))
+                        put("neighbors", JSONArray(s.neighbors))
+                    }
+                )
+            }
+            out.put(
+                key,
+                JSONObject().apply {
+                    put("carriageNo", lay.carriageNo)
+                    put("source", lay.source)
+                    put("layoutType", lay.layoutType)
+                    put("corridor", corrObj)
+                    put("seats", seatsArr)
+                }
+            )
+        }
+        return out
+    }
+
+    private fun decodeWagonLayouts(obj: JSONObject?): Map<String, WagonLayout> {
+        if (obj == null) return emptyMap()
+        val out = LinkedHashMap<String, WagonLayout>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val lObj = obj.optJSONObject(key) ?: continue
+            val corrObj = lObj.optJSONObject("corridor")
+            val y1 = if (corrObj != null && !corrObj.isNull("y1")) {
+                corrObj.optDouble("y1").takeIf { !it.isNaN() }
+            } else null
+            val y2 = if (corrObj != null && !corrObj.isNull("y2")) {
+                corrObj.optDouble("y2").takeIf { !it.isNaN() }
+            } else null
+            val corridor = WagonCorridorInfo(
+                position = corrObj?.optString("position", "bottom")?.ifBlank { "bottom" } ?: "bottom",
+                y1 = y1,
+                y2 = y2
+            )
+            val seatsArr = lObj.optJSONArray("seats") ?: JSONArray()
+            val seats = ArrayList<WagonSeatLayout>(seatsArr.length())
+            for (i in 0 until seatsArr.length()) {
+                val sObj = seatsArr.optJSONObject(i) ?: continue
+                val seatNo = sObj.optString("seatNo", "")
+                if (seatNo.isEmpty()) continue
+                val comp = if (sObj.isNull("compartment")) null else sObj.optInt("compartment")
+                val tagsArr = sObj.optJSONArray("tags")
+                val tags = ArrayList<String>(tagsArr?.length() ?: 0)
+                if (tagsArr != null) {
+                    for (t in 0 until tagsArr.length()) {
+                        val tv = tagsArr.optString(t, "")
+                        if (tv.isNotEmpty()) tags.add(tv)
+                    }
+                }
+                val nbrsArr = sObj.optJSONArray("neighbors")
+                val nbrs = ArrayList<String>(nbrsArr?.length() ?: 0)
+                if (nbrsArr != null) {
+                    for (n in 0 until nbrsArr.length()) {
+                        val nv = nbrsArr.optString(n, "")
+                        if (nv.isNotEmpty()) nbrs.add(nv)
+                    }
+                }
+                seats.add(
+                    WagonSeatLayout(
+                        seatNo = seatNo,
+                        x = sObj.optDouble("x", 0.0).let { if (it.isNaN()) 0.0 else it },
+                        y = sObj.optDouble("y", 0.0).let { if (it.isNaN()) 0.0 else it },
+                        compartment = comp,
+                        tags = tags,
+                        neighbors = nbrs
+                    )
+                )
+            }
+            out[key] = WagonLayout(
+                carriageNo = lObj.optInt("carriageNo", key.toIntOrNull() ?: 0),
+                source = lObj.optString("source", "grm_svg").ifBlank { "grm_svg" },
+                layoutType = lObj.optString("layoutType", "compartment").ifBlank { "compartment" },
+                corridor = corridor,
+                seats = seats
+            )
+        }
+        return out
+    }
+
+    private fun decodeIntList(arr: JSONArray?): List<Int> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<Int>(arr.length())
+        for (i in 0 until arr.length()) {
+            val v = arr.optInt(i, Int.MIN_VALUE)
+            if (v != Int.MIN_VALUE) out.add(v)
+        }
+        return out
+    }
+
     fun encode(items: List<ScanHistoryItem>): String {
         val arr = JSONArray()
         for (item in items.take(MAX_ITEMS)) {
+            val discArr = JSONArray()
+            for ((a, b) in item.availabilityMap.disconnectedCarriages) {
+                discArr.put(JSONArray().put(a).put(b))
+            }
             val mapObj = JSONObject().apply {
                 put("trainNumber", item.availabilityMap.trainNumber)
                 put("travelDate", item.availabilityMap.travelDate)
@@ -49,6 +165,13 @@ object ScanHistorySerializer {
                 put("totalRouteSegments", item.availabilityMap.totalRouteSegments)
                 put("noSeatmapMode", item.availabilityMap.noSeatmapMode)
                 put("fullRouteStandingStatus", item.availabilityMap.fullRouteStandingStatus ?: JSONObject.NULL)
+                put("alternateClassAvailable", item.availabilityMap.alternateClassAvailable)
+                put("carriageOrder", JSONArray(item.availabilityMap.carriageOrder))
+                put("unavailableCarriages", JSONArray(item.availabilityMap.unavailableCarriages))
+                put("warsCarriageNo", item.availabilityMap.warsCarriageNo ?: JSONObject.NULL)
+                put("disconnectedCarriages", discArr)
+                put("fullRoutePricePln", item.availabilityMap.fullRoutePricePln ?: JSONObject.NULL)
+                put("wagonLayouts", encodeWagonLayouts(item.availabilityMap.wagonLayouts))
                 val segArr = JSONArray()
                 for (seg in item.availabilityMap.segments) {
                     val carObj = JSONObject()
@@ -65,6 +188,7 @@ object ScanHistorySerializer {
                             put("fromStation", seg.fromStation)
                             put("toStation", seg.toStation)
                             put("departureTime", seg.departureTime)
+                            put("arrivalTime", seg.arrivalTime)
                             put("durationMin", seg.durationMin)
                             put("fromEva", seg.fromEva)
                             put("toEva", seg.toEva)
@@ -74,6 +198,10 @@ object ScanHistorySerializer {
                             put("status", seg.status)
                             put("errorReason", seg.errorReason ?: JSONObject.NULL)
                             put("standingStatus", seg.standingStatus ?: JSONObject.NULL)
+                            put("alternateClassAvailable", seg.alternateClassAvailable)
+                            put("pricePln", seg.pricePln ?: JSONObject.NULL)
+                            put("partialWagonWarning", seg.partialWagonWarning ?: JSONObject.NULL)
+                            put("isTimeout", seg.isTimeout)
                         }
                     )
                 }
@@ -140,6 +268,7 @@ object ScanHistorySerializer {
                             if (tList.isNotEmpty()) seatTags[uid] = tList
                         }
                     }
+                    val pricePln = if (sObj.isNull("pricePln")) null else sObj.optDouble("pricePln").takeIf { !it.isNaN() }
                     segs.add(
                         SegmentAvailabilityMap(
                             segmentIndex = sObj.optInt("segmentIndex", j),
@@ -154,10 +283,27 @@ object ScanHistorySerializer {
                             seatTags = seatTags,
                             status = sObj.optString("status", "OK"),
                             errorReason = if (sObj.isNull("errorReason")) null else sObj.optString("errorReason"),
-                            standingStatus = if (sObj.isNull("standingStatus")) null else sObj.optString("standingStatus")
+                            standingStatus = if (sObj.isNull("standingStatus")) null else sObj.optString("standingStatus"),
+                            alternateClassAvailable = sObj.optBoolean("alternateClassAvailable", false),
+                            arrivalTime = sObj.optString("arrivalTime", ""),
+                            pricePln = pricePln,
+                            partialWagonWarning = if (sObj.isNull("partialWagonWarning")) null else sObj.optString("partialWagonWarning"),
+                            isTimeout = sObj.optBoolean("isTimeout", false)
                         )
                     )
                 }
+                val discList = ArrayList<Pair<Int, Int>>()
+                val discArr = mapObj.optJSONArray("disconnectedCarriages")
+                if (discArr != null) {
+                    for (d in 0 until discArr.length()) {
+                        val pairArr = discArr.optJSONArray(d) ?: continue
+                        if (pairArr.length() >= 2) {
+                            discList.add(pairArr.optInt(0) to pairArr.optInt(1))
+                        }
+                    }
+                }
+                val warsNo = if (mapObj.isNull("warsCarriageNo")) null else mapObj.optInt("warsCarriageNo").takeIf { it > 0 }
+                val fullPrice = if (mapObj.isNull("fullRoutePricePln")) null else mapObj.optDouble("fullRoutePricePln").takeIf { !it.isNaN() }
                 val map = FullTrainAvailabilityMap(
                     trainNumber = mapObj.optString("trainNumber", ""),
                     travelDate = mapObj.optString("travelDate", ""),
@@ -165,7 +311,14 @@ object ScanHistorySerializer {
                     totalRouteSegments = mapObj.optInt("totalRouteSegments", segs.size),
                     noSeatmapMode = mapObj.optBoolean("noSeatmapMode", false),
                     fullRouteStandingStatus = if (mapObj.isNull("fullRouteStandingStatus")) null else mapObj.optString("fullRouteStandingStatus"),
-                    segments = segs
+                    alternateClassAvailable = mapObj.optBoolean("alternateClassAvailable", false),
+                    carriageOrder = decodeIntList(mapObj.optJSONArray("carriageOrder")),
+                    wagonLayouts = decodeWagonLayouts(mapObj.optJSONObject("wagonLayouts")),
+                    segments = segs,
+                    unavailableCarriages = decodeIntList(mapObj.optJSONArray("unavailableCarriages")),
+                    warsCarriageNo = warsNo,
+                    disconnectedCarriages = discList,
+                    fullRoutePricePln = fullPrice
                 )
                 result.add(
                     ScanHistoryItem(

@@ -9,18 +9,28 @@ Uses e-IC's public read-only endpoints (zero browser/WebView overhead, zero seat
 import asyncio
 from datetime import date, timedelta
 import logging
+import os
 import re
+import sys
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 import httpx
 
 from backend.app.models.schemas import AnalyzeResponse, StepResponse, StrategyResponse
 from backend.app.optimizer.solver import format_transfers_pl
-from backend.app.scraper.grm_parser import build_eic_search_url
+from backend.app.scraper.grm_parser import (
+    build_eic_search_url,
+    get_eic_app_version,
+    normalize_hhmm,
+)
 from backend.app.scraper.route_resolver import StationStop, filter_and_merge_stops
 from backend.app.scraper.schedule_scraper import get_system_ssl_context, resolve_real_route
 
 logger = logging.getLogger(__name__)
+
+# Verified live on 2026-12-27: PKP e-IC sprawdzCenyLite supports up to 6 passengers per request;
+# K >= 7 returns komunikatKod=10019 ("wybrany pociag lub usluga nie sa dostepne").
+EIC_MAX_PAX_PER_BOOKING = 6
 
 
 def compute_segment_date(travel_date: str, day_offset: int = 0) -> str:
@@ -33,19 +43,32 @@ def compute_segment_date(travel_date: str, day_offset: int = 0) -> str:
     except ValueError:
         return travel_date
 
-EIC_API_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    "Origin": "https://ebilet.intercity.pl",
-    "Referer": "https://ebilet.intercity.pl/",
-    "Content-Type": "application/json",
-    "Accept": "application/json, text/plain, */*",
-    "app-version": "1.6.20",
-}
+
+def _build_eic_api_headers() -> Dict[str, str]:
+    return {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Origin": "https://ebilet.intercity.pl",
+        "Referer": "https://ebilet.intercity.pl/",
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "app-version": get_eic_app_version(),
+    }
+
+
+EIC_API_HEADERS = _build_eic_api_headers()
 
 GRM_API_HEADERS = {
-    "User-Agent": "Mozilla/5.0",
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
     "Origin": "https://ebilet.intercity.pl",
     "Referer": "https://ebilet.intercity.pl/",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
 GRM_AVAILABLE_URL = "https://api-gateway.intercity.pl/grm/grm/available/{train_num}/{yyyymmdd}"
@@ -68,11 +91,58 @@ def extract_train_digits_and_category(train_number: str) -> Tuple[str, str]:
     return num, cat
 
 
+def _check_grm_available_via_browser(url: str) -> Optional[bool]:
+    """
+    Browser-context fallback for check_grm_available when bare httpx.get is blocked (403/429/WAF)
+    or fails transiently. Returns True/False if a definitive JSON response is received, else None.
+    """
+    if os.getenv("CI", "").strip().lower() == "true" or "pytest" in sys.modules:
+        return None
+
+    async def _run() -> Optional[bool]:
+        from playwright.async_api import async_playwright
+        from backend.app.scraper.ebilet_seat_scraper import get_browser_instance
+
+        async with async_playwright() as p:
+            browser, is_cdp = await get_browser_instance(p, headless=True)
+            context = None
+            try:
+                context = await browser.new_context(
+                    user_agent=GRM_API_HEADERS["User-Agent"],
+                    locale="pl-PL",
+                    timezone_id="Europe/Warsaw",
+                )
+                resp = await context.request.get(url, headers=GRM_API_HEADERS, timeout=8000)
+                if resp.status == 200:
+                    data = await resp.json()
+                    if isinstance(data, dict) and "available" in data:
+                        return data.get("available") is not False
+                return None
+            finally:
+                if context is not None:
+                    try:
+                        await context.close()
+                    except Exception:
+                        pass
+                if not is_cdp:
+                    try:
+                        await browser.close()
+                    except Exception:
+                        pass
+
+    try:
+        return asyncio.run(_run())
+    except Exception as exc:
+        logger.debug("check_grm_available browser fallback failed: %s", exc)
+        return None
+
+
 def check_grm_available(train_number: str, travel_date: str) -> bool:
     """
     Checks GET /grm/grm/available/{train_num}/{YYYYMMDD}.
     Returns False ONLY when the endpoint explicitly responds 200 with {"available": false}.
-    On network errors or unexpected responses, returns True so the standard GRM pipeline runs.
+    If bare httpx.get is blocked (403/429) or fails, tries a Playwright browser-context fallback
+    before safely defaulting to True so the standard GRM pipeline runs.
     """
     num, _ = extract_train_digits_and_category(train_number)
     if not num or not travel_date:
@@ -82,6 +152,7 @@ def check_grm_available(train_number: str, travel_date: str) -> bool:
         return True
 
     url = GRM_AVAILABLE_URL.format(train_num=num, yyyymmdd=yyyymmdd)
+    needs_browser_fallback = False
     try:
         r = httpx.get(
             url,
@@ -93,20 +164,36 @@ def check_grm_available(train_number: str, travel_date: str) -> bool:
             data = r.json()
             if isinstance(data, dict) and data.get("available") is False:
                 return False
+            return True
+        if r.status_code in (403, 429, 503):
+            needs_browser_fallback = True
     except Exception as exc:
         logger.debug("check_grm_available failed for %s (%s): %s", train_number, travel_date, exc)
+        needs_browser_fallback = True
+
+    if needs_browser_fallback:
+        fb_res = _check_grm_available_via_browser(url)
+        if fb_res is not None:
+            return fb_res
     return True
 
 
-def parse_sprawdz_ceny_entry(ceny_list: List[Dict[str, Any]], ticket_class: int) -> Dict[str, Any]:
+def parse_sprawdz_ceny_entry(
+    ceny_list: List[Dict[str, Any]],
+    ticket_class: int,
+    passenger_count: int = 1,
+) -> Dict[str, Any]:
     """
     Parses a single connection's `ceny` array from `sprawdzCenyLite` for `ticket_class`.
+    `cena` returned by e-IC is the total in grosze across all `podrozni` in the request,
+    so `price_pln` is normalized to per-person PLN when `passenger_count > 1`.
     Returns:
       - has_standard_seats: bool
       - standing_status: None | "AVAILABLE" | "SPECIAL_ONLY" | "OVERBOOKED"
       - price_pln: Optional[float]
       - message: str
     """
+    effective_pax = max(1, min(EIC_MAX_PAX_PER_BOOKING, int(passenger_count or 1)))
     candidates = [c for c in (ceny_list or []) if isinstance(c, dict) and c.get("klasa") == ticket_class]
     if not candidates:
         return {
@@ -118,7 +205,7 @@ def parse_sprawdz_ceny_entry(ceny_list: List[Dict[str, Any]], ticket_class: int)
 
     entry = next((c for c in candidates if c.get("rodzajMiejscaKod") == 1), candidates[0])
     cena_grosze = int(entry.get("cena") or 0)
-    price_pln = round(cena_grosze / 100.0, 2) if cena_grosze > 0 else None
+    price_pln = round((cena_grosze / 100.0) / effective_pax, 2) if cena_grosze > 0 else None
 
     komunikaty = entry.get("komunikaty") or []
     komunikat_tekst = str(entry.get("komunikatTekst") or "").strip()
@@ -158,9 +245,10 @@ async def _query_wyszukaj_polaczenia(
 ) -> Optional[Dict[str, Any]]:
     if not from_eva.isdigit() or not to_eva.isdigit():
         return None
+    app_ver = get_eic_app_version()
     payload = {
         "metoda": "wyszukajPolaczenia",
-        "wersja": "1.6.20_desktop",
+        "wersja": f"{app_ver}_desktop",
         "url": "https://ebilet.intercity.pl/wyszukiwanie",
         "dataWyjazdu": f"{travel_date} 00:00:00",
         "dataPrzyjazdu": f"{end_date} 23:59:59",
@@ -182,7 +270,7 @@ async def _query_wyszukaj_polaczenia(
         "urzadzenieNr": 956,
     }
     try:
-        r = await client.post(EIC_POCIAGI_URL, json=payload, headers=EIC_API_HEADERS, timeout=15.0)
+        r = await client.post(EIC_POCIAGI_URL, json=payload, headers=_build_eic_api_headers(), timeout=15.0)
         if r.status_code != 200:
             return None
         data = r.json()
@@ -277,9 +365,10 @@ def _format_dep_datetime(stop: StationStop, travel_date: str, exact_deps: Dict[s
     if stop.eva_code in exact_deps and exact_deps[stop.eva_code]:
         return exact_deps[stop.eva_code]
     seg_date = compute_segment_date(travel_date, stop.day_offset)
-    hhmm = (stop.departure_time or stop.arrival_time or "12:00").strip()
-    if len(hhmm) == 5:
-        return f"{seg_date} {hhmm}:00"
+    raw_t = (stop.departure_time or stop.arrival_time or "12:00").strip()
+    norm = normalize_hhmm(raw_t)
+    if norm:
+        return f"{seg_date} {norm}:00"
     return f"{seg_date} 12:00:00"
 
 
@@ -289,13 +378,19 @@ async def batch_check_sprawdz_ceny_lite(
     train_num_int: int,
     category: str,
     ticket_class: int,
+    passenger_count: int = 1,
 ) -> Dict[int, Dict[str, Any]]:
     """
     Batches multiple (pair_id, dep_datetime, from_short_id, to_short_id) queries into a single
     `sprawdzCenyLite` POST request without reserving or locking any seat.
+    Clamps `podrozni` count to EIC_MAX_PAX_PER_BOOKING (6) because e-IC returns komunikatKod=10019 for >=7.
     """
     if not pairs:
         return {}
+
+    effective_pax = max(1, min(EIC_MAX_PAX_PER_BOOKING, int(passenger_count or 1)))
+    app_ver = get_eic_app_version()
+    api_headers = _build_eic_api_headers()
 
     results: Dict[int, Dict[str, Any]] = {}
     chunk_size = 12
@@ -318,7 +413,7 @@ async def batch_check_sprawdz_ceny_lite(
         ]
         payload = {
             "metoda": "sprawdzCenyLite",
-            "wersja": "1.6.20_desktop",
+            "wersja": f"{app_ver}_desktop",
             "url": "https://ebilet.intercity.pl/wyszukiwanie",
             "jezyk": "PL",
             "biletTyp": 1,
@@ -328,13 +423,13 @@ async def batch_check_sprawdz_ceny_lite(
                 {"ofertaKod": 15, "uwzglednic": 0},
             ],
             "polaczenia": polaczenia,
-            "podrozni": [{"kodZakupowyZnizki": 1010}],
+            "podrozni": [{"kodZakupowyZnizki": 1010} for _ in range(effective_pax)],
             "urzadzenieNr": 956,
         }
         r = None
         for attempt in range(2):
             try:
-                r = await client.post(EIC_SPRZEDAZ_URL, json=payload, headers=EIC_API_HEADERS, timeout=20.0)
+                r = await client.post(EIC_SPRZEDAZ_URL, json=payload, headers=api_headers, timeout=20.0)
                 r.raise_for_status()
                 break
             except httpx.HTTPError as exc:
@@ -345,14 +440,25 @@ async def batch_check_sprawdz_ceny_lite(
         data = r.json() if r is not None else {}
         for item in data.get("cenyPolaczen", []):
             pid = int(item.get("idPolaczenia", -1))
-            results[pid] = parse_sprawdz_ceny_entry(item.get("ceny", []), ticket_class)
+            results[pid] = parse_sprawdz_ceny_entry(
+                item.get("ceny", []),
+                ticket_class,
+                passenger_count=effective_pax,
+            )
     return results
 
 
 def _merge_standing_legs(legs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     merged: List[Dict[str, Any]] = []
     for leg in legs:
-        if leg["is_standing"] and merged and merged[-1]["is_standing"] and merged[-1]["end_idx"] == leg["start_idx"]:
+        if (
+            leg["is_standing"]
+            and not leg.get("scrape_error")
+            and merged
+            and merged[-1]["is_standing"]
+            and not merged[-1].get("scrape_error")
+            and merged[-1]["end_idx"] == leg["start_idx"]
+        ):
             prev = merged[-1]
             prev_st = prev.get("standing_status") or "AVAILABLE"
             cur_st = leg.get("standing_status") or "AVAILABLE"
@@ -442,7 +548,9 @@ async def plan_non_grm_legs(
                     "is_standing": True,
                     "duration_min": dur,
                     "price_pln": None,
-                    "standing_status": full_route_status or "OVERBOOKED",
+                    "standing_status": None,
+                    "scrape_error": True,
+                    "error_reason": f"SCRAPE_ERROR: Brak identyfikatora stacji e-IC dla {from_stop.name} (błąd sieci lub rozkładu).",
                 }
             )
             curr += 1
@@ -463,7 +571,9 @@ async def plan_non_grm_legs(
                     "is_standing": True,
                     "duration_min": dur,
                     "price_pln": None,
-                    "standing_status": full_route_status or "OVERBOOKED",
+                    "standing_status": None,
+                    "scrape_error": True,
+                    "error_reason": f"SCRAPE_ERROR: Nie udało się pobrać identyfikatorów stacji docelowych z API e-IC.",
                 }
             )
             curr += 1
@@ -530,9 +640,25 @@ async def plan_non_grm_legs(
                     "duration_min": dur,
                     "price_pln": info["price_pln"] if info else None,
                     "standing_status": None,
+                    "scrape_error": False,
                 }
             )
             curr = best_j
+        elif first_hop is None:
+            dur = max(1, stops[curr + 1].arrival_min - from_stop.departure_min)
+            raw_legs.append(
+                {
+                    "start_idx": curr,
+                    "end_idx": curr + 1,
+                    "is_standing": True,
+                    "duration_min": dur,
+                    "price_pln": None,
+                    "standing_status": None,
+                    "scrape_error": True,
+                    "error_reason": f"SCRAPE_ERROR: Brak odpowiedzi z API e-IC (sprawdzCenyLite) dla odcinka {from_stop.name} -> {stops[curr + 1].name}.",
+                }
+            )
+            curr += 1
         else:
             gap_status = (
                 first_hop["standing_status"]
@@ -548,6 +674,7 @@ async def plan_non_grm_legs(
                     "duration_min": dur,
                     "price_pln": None,
                     "standing_status": gap_status,
+                    "scrape_error": False,
                 }
             )
             curr += 1
@@ -568,10 +695,16 @@ async def scan_non_grm_train(
     dep_time: Optional[str],
     ticket_class: int,
     on_progress: Optional[Callable[[str], None]] = None,
+    passenger_count: int = 1,
+    group_mode: str = "TOGETHER",
 ) -> AnalyzeResponse:
     """
     Runs end-to-end Non-GRM availability scan using e-IC REST endpoints and returns AnalyzeResponse.
     """
+    resolved_passengers = max(1, min(8, int(passenger_count or 1)))
+    resolved_group_mode = "SPLIT_ALLOWED" if str(group_mode or "").strip().upper() == "SPLIT_ALLOWED" else "TOGETHER"
+    effective_pax = min(EIC_MAX_PAX_PER_BOOKING, resolved_passengers)
+
     if on_progress:
         on_progress("[15%] Pociąg bez schematu miejsc — pobieranie trasy...")
 
@@ -600,7 +733,12 @@ async def scan_non_grm_train(
 
         async def _check(pairs: List[Tuple[int, str, int, int]]) -> Dict[int, Dict[str, Any]]:
             return await batch_check_sprawdz_ceny_lite(
-                client, pairs, train_num_int, category, ticket_class
+                client,
+                pairs,
+                train_num_int,
+                category,
+                ticket_class,
+                passenger_count=effective_pax,
             )
 
         plan = await plan_non_grm_legs(
@@ -620,7 +758,7 @@ async def scan_non_grm_train(
 
     legs: List[Dict[str, Any]] = plan["legs"]
     station_names = [s.name for s in stops]
-    first_dep = stops[0].departure_time or stops[0].arrival_time or dep_time or "08:00"
+    first_dep = normalize_hhmm(stops[0].departure_time or stops[0].arrival_time or dep_time) or "08:00"
     full_route_url = (
         build_eic_search_url(
             stops[0].eva_code,
@@ -628,6 +766,7 @@ async def scan_non_grm_train(
             travel_date,
             first_dep,
             direct_only=True,
+            passenger_count=resolved_passengers,
         )
         if stops[0].eva_code and stops[-1].eva_code
         else None
@@ -640,8 +779,10 @@ async def scan_non_grm_train(
     seated_count = 0
     ticket_nr = 1
 
-    # Map each elementary segment [i, i+1] to status OK vs SOLD_OUT for diagnostics/report
+    # Map each elementary segment [i, i+1] to status OK vs SOLD_OUT vs SCRAPE_ERROR
     seg_is_seated = [False] * (len(stops) - 1)
+    seg_is_error = [False] * (len(stops) - 1)
+    seg_error_reason: List[Optional[str]] = [None] * (len(stops) - 1)
     seg_standing: List[Optional[str]] = [None] * (len(stops) - 1)
 
     for leg_idx, leg in enumerate(legs):
@@ -649,7 +790,8 @@ async def scan_non_grm_train(
         e_i = leg["end_idx"]
         s_from = stops[s_i]
         s_to = stops[e_i]
-        leg_dep = s_from.departure_time or s_from.arrival_time or first_dep
+        leg_dep = normalize_hhmm(s_from.departure_time or s_from.arrival_time) or first_dep
+        leg_arr = normalize_hhmm(s_to.arrival_time or s_to.departure_time)
         leg_date = compute_segment_date(travel_date, s_from.day_offset)
         url = (
             build_eic_search_url(
@@ -658,12 +800,38 @@ async def scan_non_grm_train(
                 leg_date,
                 leg_dep,
                 direct_only=True,
+                passenger_count=resolved_passengers,
             )
             if s_from.eva_code and s_to.eva_code
             else None
         )
 
-        if leg["is_standing"]:
+        if leg.get("scrape_error"):
+            standing_min += leg["duration_min"]
+            err_msg = leg.get("error_reason") or "SCRAPE_ERROR: Błąd odczytu odcinka z API e-IC."
+            for k in range(s_i, e_i):
+                seg_is_error[k] = True
+                seg_error_reason[k] = err_msg
+                seg_standing[k] = None
+            steps.append(
+                StepResponse(
+                    seat_uid="STANDING",
+                    carriage_no=0,
+                    seat_no="KORYTARZ",
+                    from_station_idx=s_i,
+                    to_station_idx=e_i,
+                    from_station_name=s_from.name,
+                    to_station_name=s_to.name,
+                    duration_min=leg["duration_min"],
+                    departure_time=leg_dep,
+                    arrival_time=leg_arr,
+                    is_standing=True,
+                    booking_url=url,
+                    standing_status=None,
+                )
+            )
+            purchase_instructions.append(f"Odcinek {s_from.name} -> {s_to.name}: błąd odczytu dostępności z e-IC")
+        elif leg["is_standing"]:
             standing_min += leg["duration_min"]
             st_status = leg.get("standing_status") or "AVAILABLE"
             for k in range(s_i, e_i):
@@ -687,6 +855,8 @@ async def scan_non_grm_train(
                     from_station_name=s_from.name,
                     to_station_name=s_to.name,
                     duration_min=leg["duration_min"],
+                    departure_time=leg_dep,
+                    arrival_time=leg_arr,
                     is_standing=True,
                     booking_url=url,
                     standing_status=st_status,
@@ -697,7 +867,13 @@ async def scan_non_grm_train(
             seated_count += 1
             for k in range(s_i, e_i):
                 seg_is_seated[k] = True
-            price_part = f" ({leg['price_pln']:.2f} zł)" if leg.get("price_pln") else ""
+            leg_price = leg.get("price_pln")
+            if leg_price:
+                price_part = (
+                    f" ({leg_price:.2f} zł/os.)" if resolved_passengers > 1 else f" ({leg_price:.2f} zł)"
+                )
+            else:
+                price_part = ""
             transfer_msg = None
             if leg_idx > 0:
                 prev_leg = legs[leg_idx - 1]
@@ -716,45 +892,68 @@ async def scan_non_grm_train(
                     from_station_name=s_from.name,
                     to_station_name=s_to.name,
                     duration_min=leg["duration_min"],
+                    departure_time=leg_dep,
+                    arrival_time=leg_arr,
+                    price_pln=leg_price,
                     is_standing=False,
                     transfer_instruction=transfer_msg,
                     booking_url=url,
+                    passenger_index=0 if resolved_passengers > 1 else 1,
                 )
             )
+            pax_note = f", {resolved_passengers} os." if resolved_passengers > 1 else ""
             tickets_to_buy.append(
-                f"Bilet {ticket_nr}: {s_from.name} -> {s_to.name} (miejsce siedzące, przydział e-IC{price_part})"
+                f"Bilet {ticket_nr}: {s_from.name} -> {s_to.name} (miejsce siedzące, przydział e-IC{pax_note}{price_part})"
             )
             purchase_instructions.append(
-                f"Krok {ticket_nr}: Kup bilet na odcinek {s_from.name} -> {s_to.name} — system e-IC przydzieli miejsce siedzące automatycznie{price_part}"
+                f"Krok {ticket_nr}: Kup bilet na odcinek {s_from.name} -> {s_to.name} — system e-IC przydzieli miejsce siedzące automatycznie{pax_note}{price_part}"
             )
             ticket_nr += 1
+
+    if resolved_passengers > EIC_MAX_PAX_PER_BOOKING and seated_count > 0:
+        purchase_instructions.append(
+            f"Uwaga: e-IC obsługuje maksymalnie {EIC_MAX_PAX_PER_BOOKING} pasażerów w jednej rezerwacji — "
+            f"dla {resolved_passengers} osób podziel zakup na 2 oddzielne transakcje."
+        )
 
     segments_out: List[Dict[str, Any]] = []
     report_lines: List[str] = [f"[Tryb bez schematu miejsc] {train_number} ({travel_date}, Klasa {ticket_class})"]
     for i in range(len(stops) - 1):
         sf = stops[i]
         st = stops[i + 1]
-        dep = sf.departure_time or sf.arrival_time or first_dep
+        dep = normalize_hhmm(sf.departure_time or sf.arrival_time) or first_dep
+        arr = normalize_hhmm(st.arrival_time or st.departure_time) or ""
         dur = max(1, st.arrival_min - sf.departure_min)
         is_ok = seg_is_seated[i]
+        is_err = seg_is_error[i]
+        seg_st = "OK" if is_ok else ("SCRAPE_ERROR" if is_err else "SOLD_OUT")
+        seg_err_txt = None if is_ok else (
+            seg_error_reason[i] if is_err else f"Brak miejsc ogólnodostępnych w Klasie {ticket_class}."
+        )
         segments_out.append(
             {
                 "segment_index": i,
                 "from_station": sf.name,
                 "to_station": st.name,
                 "departure_time": dep,
+                "arrival_time": arr,
                 "duration_min": dur,
                 "from_eva": sf.eva_code,
                 "to_eva": st.eva_code,
                 "segment_date": compute_segment_date(travel_date, sf.day_offset),
                 "carriages": {"AUTO": ["e-IC"]} if is_ok else {},
                 "seat_tags": {},
-                "status": "OK" if is_ok else "SOLD_OUT",
-                "error_reason": None if is_ok else f"Brak miejsc ogólnodostępnych w Klasie {ticket_class}.",
-                "standing_status": None if is_ok else seg_standing[i],
+                "status": seg_st,
+                "error_reason": seg_err_txt,
+                "standing_status": None if (is_ok or is_err) else seg_standing[i],
             }
         )
-        status_label = "DOSTĘPNE (przydział automatyczny e-IC)" if is_ok else f"BRAK OGÓLNODOSTĘPNYCH ({seg_standing[i] or 'SOLD_OUT'})"
+        if is_ok:
+            status_label = "DOSTĘPNE (przydział automatyczny e-IC)"
+        elif is_err:
+            status_label = f"BŁĄD ODCZYTU ({seg_err_txt})"
+        else:
+            status_label = f"BRAK OGÓLNODOSTĘPNYCH ({seg_standing[i] or 'SOLD_OUT'})"
         report_lines.append(f"{sf.name} - {st.name} {dep}: {status_label}")
 
     strategies_out: List[StrategyResponse] = []
@@ -780,10 +979,13 @@ async def scan_non_grm_train(
                 steps=steps,
                 purchase_instructions=purchase_instructions,
                 tickets_to_buy=tickets_to_buy,
+                passenger_count=resolved_passengers,
+                group_mode=resolved_group_mode,
             )
         )
 
     return AnalyzeResponse(
+        train_number=train_number,
         stations=station_names,
         segments=segments_out,
         strategies=strategies_out,
@@ -795,4 +997,6 @@ async def scan_non_grm_train(
         full_route_booking_url=full_route_url,
         full_route_standing_status=plan["full_route_standing_status"],
         no_seatmap_mode=True,
+        passenger_count=resolved_passengers,
+        group_mode=resolved_group_mode,
     )

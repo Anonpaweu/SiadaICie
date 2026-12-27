@@ -12,20 +12,27 @@ Endpoints:
 - GET/POST /api/v1/trains — live train connections for a route and date
 """
 import asyncio
+from collections import OrderedDict
 import logging
+import os
 import re
 import sys
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.app.db.database import ensure_stations_seeded, get_connection, init_db
+from backend.app.db.database import (
+    ensure_stations_seeded,
+    get_connection,
+    init_db,
+    refresh_stations_in_background,
+)
 from backend.app.db.seed_stations import normalize_polish_name
 from backend.app.engine.availability_parser import (
     availability_map_to_matrix,
@@ -56,7 +63,7 @@ from backend.app.optimizer.solver import (
     solve_group_strategies,
     solve_top_strategies,
 )
-from backend.app.scraper.ebilet_seat_scraper import LiveTrainScanner
+from backend.app.scraper.ebilet_seat_scraper import DEBUG_SNAPSHOTS_DIR, LiveTrainScanner
 from backend.app.scraper.grm_parser import (
     TAG_BIKE,
     build_eic_search_url,
@@ -64,7 +71,11 @@ from backend.app.scraper.grm_parser import (
     synthesize_fallback_wagon_layout,
 )
 from backend.app.scraper.ic_client import GraphicReservationUnavailableError, PKPIntercityScraper
-from backend.app.scraper.non_grm_scanner import check_grm_available, scan_non_grm_train
+from backend.app.scraper.non_grm_scanner import (
+    check_grm_available,
+    compute_segment_date,
+    scan_non_grm_train,
+)
 from backend.app.scraper.mock_provider import (
     scenario_classic_b_c_block,
     scenario_overlapping_windows_and_proximity,
@@ -82,9 +93,11 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize SQLite schema and auto-seed official stations table on fresh startup."""
+    """Initialize SQLite schema, seed bundled stations immediately offline, and refresh live in background."""
     init_db()
-    ensure_stations_seeded()
+    ensure_stations_seeded(allow_network=False)
+    if os.getenv("CI", "").strip().lower() != "true" and "pytest" not in sys.modules:
+        refresh_stations_in_background()
     yield
 
 
@@ -225,7 +238,39 @@ class ScanJobManager:
 
 global_scan_tracker = ScanStatusTracker()
 scan_manager = ScanJobManager()
+
+ANALYSIS_CACHE_MAX_SIZE = 10
+_cached_analyses: "OrderedDict[str, dict]" = OrderedDict()
 _last_cached_analysis: Optional[dict] = None
+
+
+def _store_cached_analysis(entry: dict, analysis_id: Optional[str] = None) -> str:
+    """Stores an analysis snapshot in the bounded LRU dict (size 10) and returns its analysis_id."""
+    global _last_cached_analysis
+    aid = (analysis_id or "").strip() or uuid.uuid4().hex[:12]
+    _cached_analyses[aid] = entry
+    _cached_analyses.move_to_end(aid)
+    while len(_cached_analyses) > ANALYSIS_CACHE_MAX_SIZE:
+        _cached_analyses.popitem(last=False)
+    _last_cached_analysis = entry
+    return aid
+
+
+def _get_cached_analysis(analysis_id: Optional[str] = None) -> Optional[Tuple[str, dict]]:
+    """Looks up an analysis snapshot by explicit analysis_id, or falls back to the latest entry if omitted."""
+    if analysis_id:
+        aid = analysis_id.strip()
+        entry = _cached_analyses.get(aid)
+        if entry is None:
+            return None
+        _cached_analyses.move_to_end(aid)
+        return aid, entry
+    if _cached_analyses:
+        latest_id = next(reversed(_cached_analyses))
+        return latest_id, _cached_analyses[latest_id]
+    if _last_cached_analysis is not None:
+        return "latest", _last_cached_analysis
+    return None
 
 
 def _aggregate_standing_status(statuses: List[Optional[str]]) -> Optional[str]:
@@ -248,14 +293,27 @@ def _compute_bike_suggestion(
     current_strategies: list,
     wagon_layouts: Optional[Dict[str, Any]] = None,
     carriage_order: Optional[List[int]] = None,
+    passenger_count: int = 1,
+    group_mode: str = "TOGETHER",
+    excluded_carriages: Optional[List[int]] = None,
+    excluded_seats: Optional[List[str]] = None,
+    wars_carriage_no: Optional[int] = None,
 ) -> Optional[str]:
     """
     Suggests enabling `allow_bike` (strictly for BIKE seats only, never other special categories)
-    when `allow_bike` is False and enabling it strictly reduces standing time or transfers.
+    when `allow_bike` is False and enabling it strictly reduces standing time or transfers
+    for the active passenger count, group mode, and exclusions.
     """
     if getattr(active_filters, "allow_bike", True) or not avail:
         return None
-    if not any(TAG_BIKE in getattr(m, "seat_tags", []) for m in meta.values()):
+    excl_cars = {int(c) for c in (excluded_carriages or [])}
+    excl_seats = {str(s).strip() for s in (excluded_seats or []) if str(s).strip()}
+    if not any(
+        uid not in excl_seats
+        and m.carriage_no not in excl_cars
+        and TAG_BIKE in getattr(m, "seat_tags", [])
+        for uid, m in meta.items()
+    ):
         return None
 
     bike_filters = SeatFilterPrefs(
@@ -266,8 +324,14 @@ def _compute_bike_suggestion(
         allow_prm_assist=bool(getattr(active_filters, "allow_prm_assist", False)),
         allow_wheelchair=bool(getattr(active_filters, "allow_wheelchair", False)),
     )
-    bike_cfg = OptimizerConfig(profile=parse_profile(profile), seat_filters=bike_filters)
-    bike_strategies = solve_top_strategies(
+    bike_cfg = OptimizerConfig(
+        profile=parse_profile(profile),
+        seat_filters=bike_filters,
+        excluded_carriages=list(excl_cars),
+        excluded_seats=list(excl_seats),
+        wars_carriage_no=wars_carriage_no,
+    )
+    bike_strategies = solve_group_strategies(
         avail,
         meta,
         station_names,
@@ -275,6 +339,8 @@ def _compute_bike_suggestion(
         config=bike_cfg,
         top_k=1,
         wagon_layouts=wagon_layouts,
+        passenger_count=passenger_count,
+        group_mode=group_mode,
         carriage_order=carriage_order,
     )
     if not bike_strategies:
@@ -306,6 +372,70 @@ def _compute_bike_suggestion(
     )
 
 
+def _compute_distinct_profiles(
+    avail: Dict[str, List[int]],
+    meta: Dict[str, SeatMeta],
+    station_names: List[str],
+    segment_durations: List[int],
+    active_profile: str,
+    active_strategies: list,
+    active_filters: SeatFilterPrefs,
+    excluded_carriages: List[int],
+    excluded_seats: List[str],
+    wagon_layouts: Dict[str, Any],
+    carriage_order: Optional[List[int]],
+    passenger_count: int,
+    group_mode: str,
+    wars_carriage_no: Optional[int],
+) -> List[str]:
+    """Returns canonical profiles whose top strategy differs from previously seen profiles."""
+    if not avail or not active_strategies:
+        return []
+
+    def _sig(strats: list) -> Optional[tuple]:
+        if not strats:
+            return None
+        top = strats[0]
+        return tuple(
+            (st.seat_uid, st.from_station_idx, st.to_station_idx, tuple(st.group_seat_uids))
+            for st in top.steps
+        )
+
+    canonical = ("BALANCED", "MINIMAL_WALKING", "MINIMAL_TRANSFERS", "MAX_PRIVACY")
+    norm_active = parse_profile(active_profile).value
+    seen_sigs = set()
+    distinct: List[str] = []
+
+    for prof_name in canonical:
+        if prof_name == norm_active:
+            strats = active_strategies
+        else:
+            cfg = OptimizerConfig(
+                profile=parse_profile(prof_name),
+                seat_filters=active_filters,
+                excluded_carriages=excluded_carriages,
+                excluded_seats=excluded_seats,
+                wars_carriage_no=wars_carriage_no,
+            )
+            strats = solve_group_strategies(
+                avail,
+                meta,
+                station_names,
+                segment_durations,
+                config=cfg,
+                top_k=1,
+                wagon_layouts=wagon_layouts,
+                passenger_count=passenger_count,
+                group_mode=group_mode,
+                carriage_order=carriage_order,
+            )
+        sig = _sig(strats)
+        if sig is not None and sig not in seen_sigs:
+            seen_sigs.add(sig)
+            distinct.append(prof_name)
+    return distinct
+
+
 def _build_optimization_response(
     avail: Dict[str, List[int]],
     meta: Dict[str, SeatMeta],
@@ -314,6 +444,7 @@ def _build_optimization_response(
     profile: str = "BALANCED",
     seat_filters: Optional[SeatFilterPrefs] = None,
     departure_times: Optional[List[str]] = None,
+    arrival_times: Optional[List[str]] = None,
     raw_availability_report: Optional[str] = None,
     segment_statuses: Optional[List[dict]] = None,
     travel_date: Optional[str] = None,
@@ -324,12 +455,20 @@ def _build_optimization_response(
     full_route_standing_status: Optional[str] = None,
     wagon_layouts: Optional[Dict[str, Any]] = None,
     carriage_order: Optional[List[int]] = None,
+    unavailable_carriages: Optional[List[int]] = None,
+    wars_carriage_no: Optional[int] = None,
     passenger_count: int = 1,
     group_mode: str = "TOGETHER",
+    excluded_carriages: Optional[List[int]] = None,
+    excluded_seats: Optional[List[str]] = None,
+    train_number: Optional[str] = None,
+    analysis_id: Optional[str] = None,
 ) -> OptimizationResponse:
     """Shared helper to solve optimal strategies and build the standardized API response."""
-    global _last_cached_analysis
     active_filters = seat_filters or SeatFilterPrefs()
+    clean_excluded_carriages = sorted({int(c) for c in (excluded_carriages or []) if int(c) > 0})
+    clean_excluded_seats = sorted({str(s).strip() for s in (excluded_seats or []) if str(s).strip()})
+    clean_unavailable_carriages = sorted({int(c) for c in (unavailable_carriages or []) if int(c) > 0})
 
     # Resolve carriage_order (preserving real train order from GRM when present) and synthesize fallback layouts
     resolved_carriage_order: List[int] = []
@@ -359,12 +498,14 @@ def _build_optimization_response(
                 seat_tags_by_no=tags_by_carriage.get(c_no, {}),
             )
 
-    _last_cached_analysis = {
+    cache_entry = {
+        "kind": "grm",
         "avail": avail,
         "meta": meta,
         "station_names": station_names,
         "segment_durations": segment_durations,
         "departure_times": departure_times,
+        "arrival_times": arrival_times,
         "raw_availability_report": raw_availability_report,
         "segment_statuses": segment_statuses,
         "travel_date": travel_date,
@@ -375,10 +516,21 @@ def _build_optimization_response(
         "full_route_standing_status": full_route_standing_status,
         "wagon_layouts": resolved_wagon_layouts,
         "carriage_order": resolved_carriage_order,
+        "unavailable_carriages": clean_unavailable_carriages,
+        "wars_carriage_no": wars_carriage_no,
+        "train_number": train_number,
     }
+    resolved_analysis_id = _store_cached_analysis(cache_entry, analysis_id=analysis_id)
+
     resolved_passengers = max(1, min(8, int(passenger_count or 1)))
     resolved_group_mode = "SPLIT_ALLOWED" if str(group_mode or "").strip().upper() == "SPLIT_ALLOWED" else "TOGETHER"
-    config = OptimizerConfig(profile=parse_profile(profile), seat_filters=active_filters)
+    config = OptimizerConfig(
+        profile=parse_profile(profile),
+        seat_filters=active_filters,
+        excluded_carriages=clean_excluded_carriages,
+        excluded_seats=clean_excluded_seats,
+        wars_carriage_no=wars_carriage_no,
+    )
     strategies = solve_group_strategies(
         avail,
         meta,
@@ -389,11 +541,14 @@ def _build_optimization_response(
         passenger_count=resolved_passengers,
         group_mode=resolved_group_mode,
         carriage_order=carriage_order if carriage_order else None,
+        departure_times=departure_times,
+        arrival_times=arrival_times,
     )
 
     segments_info = []
     for i in range(len(station_names) - 1):
         dep_time = departure_times[i] if (departure_times and i < len(departure_times)) else ""
+        arr_time = arrival_times[i] if (arrival_times and i < len(arrival_times)) else ""
         status_entry = segment_statuses[i] if (segment_statuses and i < len(segment_statuses)) else {}
         seg_status = status_entry.get("status", "OK") if isinstance(status_entry, dict) else "OK"
         if hasattr(seg_status, "value"):
@@ -407,12 +562,14 @@ def _build_optimization_response(
                 "to_station": station_names[i + 1],
                 "duration_min": segment_durations[i] if i < len(segment_durations) else 30,
                 "departure_time": dep_time,
+                "arrival_time": arr_time,
                 "status": seg_status or "OK",
                 "error_reason": seg_error_reason,
                 "standing_status": seg_standing_status,
             }
         )
 
+    # Retain all seats (including special seats) in seat_matrix so SPECIAL_ONLY renders properly in Grid
     seat_matrix = [
         SeatAvailability(
             seat_uid=seat_uid,
@@ -422,7 +579,7 @@ def _build_optimization_response(
             availability=availability,
         )
         for seat_uid, availability in avail.items()
-        if seat_uid in meta and is_seat_allowed(meta[seat_uid].seat_tags, active_filters)
+        if seat_uid in meta
     ]
 
     def _resolve_eva(name: str) -> str:
@@ -485,6 +642,7 @@ def _build_optimization_response(
                         date_str=step_date,
                         departure_time=dep_time,
                         direct_only=True,
+                        passenger_count=resolved_passengers,
                     )
             steps_payload.append(step_dict)
 
@@ -520,6 +678,7 @@ def _build_optimization_response(
                 date_str=first_date,
                 departure_time=first_dep,
                 direct_only=True,
+                passenger_count=resolved_passengers,
             )
 
     bike_suggestion = _compute_bike_suggestion(
@@ -532,9 +691,33 @@ def _build_optimization_response(
         current_strategies=strategies,
         wagon_layouts=resolved_wagon_layouts,
         carriage_order=carriage_order if carriage_order else None,
+        passenger_count=resolved_passengers,
+        group_mode=resolved_group_mode,
+        excluded_carriages=clean_excluded_carriages,
+        excluded_seats=clean_excluded_seats,
+        wars_carriage_no=wars_carriage_no,
+    )
+
+    distinct_profiles = _compute_distinct_profiles(
+        avail=avail,
+        meta=meta,
+        station_names=station_names,
+        segment_durations=segment_durations,
+        active_profile=profile,
+        active_strategies=strategies,
+        active_filters=active_filters,
+        excluded_carriages=clean_excluded_carriages,
+        excluded_seats=clean_excluded_seats,
+        wagon_layouts=resolved_wagon_layouts,
+        carriage_order=carriage_order if carriage_order else None,
+        passenger_count=resolved_passengers,
+        group_mode=resolved_group_mode,
+        wars_carriage_no=wars_carriage_no,
     )
 
     return OptimizationResponse(
+        analysis_id=resolved_analysis_id,
+        train_number=train_number,
         stations=station_names,
         segments=segments_info,
         strategies=strategy_responses,
@@ -547,9 +730,14 @@ def _build_optimization_response(
         full_route_standing_status=full_route_standing_status,
         bike_suggestion=bike_suggestion,
         carriage_order=resolved_carriage_order,
+        unavailable_carriages=clean_unavailable_carriages,
+        wars_carriage_no=wars_carriage_no,
         wagon_layouts=resolved_wagon_layouts,
         passenger_count=resolved_passengers,
         group_mode=resolved_group_mode,
+        excluded_carriages=clean_excluded_carriages,
+        excluded_seats=clean_excluded_seats,
+        distinct_profiles=distinct_profiles,
     )
 
 
@@ -607,6 +795,7 @@ def search_stations(q: str = Query(..., min_length=1)):
 async def analyze(request: AnalyzeRequest):
     """Run seat optimization for mock scenarios or cached live mode."""
     departure_times: List[str] = []
+    arrival_times: List[str] = []
     station_evas: Optional[Dict[str, str]] = None
     travel_date: Optional[str] = None
     if request.mode == "live":
@@ -630,6 +819,7 @@ async def analyze(request: AnalyzeRequest):
             segments = build_route_segments(stops)
             segment_durations = [seg.duration_min for seg in segments]
             departure_times = [seg.departure_time for seg in segments]
+            arrival_times = [seg.arrival_time for seg in segments]
             avail, meta = await scraper.generate_live_seat_matrix(request.train_no, request.date, stops)
         except Exception as e:
             raise HTTPException(
@@ -648,10 +838,12 @@ async def analyze(request: AnalyzeRequest):
         profile=request.profile,
         seat_filters=request.seat_filters,
         departure_times=departure_times,
+        arrival_times=arrival_times,
         travel_date=travel_date,
         station_evas=station_evas,
         passenger_count=request.passenger_count,
         group_mode=request.group_mode,
+        train_number=request.train_no,
     )
 
 
@@ -689,6 +881,7 @@ def optimize_from_text(request: ManualMapRequest):
         )
 
     departure_times = [seg.departure_time for seg in avail_map.segments]
+    arrival_times = [getattr(seg, "arrival_time", "") for seg in avail_map.segments]
     segment_statuses = [
         {
             "status": getattr(seg, "status", "OK") or "OK",
@@ -705,27 +898,49 @@ def optimize_from_text(request: ManualMapRequest):
         profile=request.profile,
         seat_filters=request.seat_filters,
         departure_times=departure_times,
+        arrival_times=arrival_times,
         raw_availability_report=request.raw_text,
         segment_statuses=segment_statuses,
         passenger_count=request.passenger_count,
         group_mode=request.group_mode,
+        excluded_carriages=request.excluded_carriages,
+        excluded_seats=request.excluded_seats,
     )
 
 
 @app.post("/api/v1/recompute", response_model=OptimizationResponse)
 def recompute_cached_analysis(request: RecomputeRequest):
-    """Recomputes optimal strategies from the last scanned/analyzed matrix without re-scraping."""
-    if not _last_cached_analysis:
-        raise HTTPException(
-            status_code=404,
-            detail="Brak zapisanej analizy do przeliczenia.",
+    """Recomputes optimal strategies from a cached analysis by analysis_id (or latest if omitted) without re-scraping."""
+    found = _get_cached_analysis(request.analysis_id)
+    if found is None:
+        detail_msg = (
+            "Wybrana analiza wygasła lub nie została znaleziona — uruchom skan ponownie."
+            if request.analysis_id
+            else "Brak zapisanej analizy do przeliczenia."
         )
+        raise HTTPException(status_code=404, detail=detail_msg)
+
+    aid, cached = found
+    if cached.get("kind") == "non_grm":
+        stored_resp: AnalyzeResponse = cached["response"]
+        return stored_resp.model_copy(
+            update={
+                "analysis_id": aid,
+                "excluded_carriages": list(request.excluded_carriages or []),
+                "excluded_seats": list(request.excluded_seats or []),
+            }
+        )
+
+    build_kwargs = {k: v for k, v in cached.items() if k != "kind"}
     return _build_optimization_response(
-        **_last_cached_analysis,
+        **build_kwargs,
         profile=request.profile,
         seat_filters=request.seat_filters,
         passenger_count=request.passenger_count,
         group_mode=request.group_mode,
+        excluded_carriages=request.excluded_carriages,
+        excluded_seats=request.excluded_seats,
+        analysis_id=aid,
     )
 
 
@@ -795,18 +1010,34 @@ async def optimize_live(request: LiveOptimizeRequest):
         global_scan_tracker.update(msg)
 
     train_num_val = request.train_number or "IC 3520"
-    if not await asyncio.to_thread(check_grm_available, train_num_val, request.date):
+    effective_date = compute_segment_date(request.date, request.day_offset)
+    error_snap_path = DEBUG_SNAPSHOTS_DIR / "error_85_percent.png"
+
+    if not await asyncio.to_thread(check_grm_available, train_num_val, effective_date):
         _on_progress("[5%] Wykryto pociąg bez graficznego schematu miejsc — uruchamiam tryb odcinkowy...")
-        try:
-            non_grm_resp = await scan_non_grm_train(
+        non_grm_task = asyncio.create_task(
+            scan_non_grm_train(
                 from_station=request.from_station,
                 to_station=request.to_station,
-                travel_date=request.date,
+                travel_date=effective_date,
                 train_number=train_num_val,
                 dep_time=request.time,
                 ticket_class=request.ticket_class,
                 on_progress=_on_progress,
+                passenger_count=request.passenger_count,
+                group_mode=request.group_mode,
             )
+        )
+        tracker.task = non_grm_task
+        global_scan_tracker.task = non_grm_task
+        try:
+            non_grm_resp = await non_grm_task
+            if tracker.cancel_event.is_set() or tracker.cancelled:
+                raise asyncio.CancelledError()
+            if not non_grm_resp.train_number:
+                non_grm_resp.train_number = train_num_val
+            aid = _store_cached_analysis({"kind": "non_grm", "response": non_grm_resp})
+            non_grm_resp.analysis_id = aid
             tracker.complete()
             global_scan_tracker.complete()
             return non_grm_resp
@@ -832,8 +1063,8 @@ async def optimize_live(request: LiveOptimizeRequest):
     scan_coro = scanner.scan_full_train(
         from_station=request.from_station,
         to_station=request.to_station,
-        travel_date=request.date,
-        train_number=request.train_number or "IC 3520",
+        travel_date=effective_date,
+        train_number=train_num_val,
         departure_time=request.time,
         ticket_class=request.ticket_class,
         fast_path=not request.force_full_scan,
@@ -859,7 +1090,7 @@ async def optimize_live(request: LiveOptimizeRequest):
         global_scan_tracker.error(err_msg)
         raise HTTPException(
             status_code=502,
-            detail=f"{err_msg}. Zapisano zrzut diagnostyczny do logs/debug_snapshots/error_85_percent.png.",
+            detail=f"{err_msg}. Zapisano zrzut diagnostyczny do {error_snap_path}.",
         )
     except Exception as e:
         err_msg = f"Błąd połączenia z systemem rezerwacyjnym podczas skanowania odcinka: {str(e)}"
@@ -867,7 +1098,7 @@ async def optimize_live(request: LiveOptimizeRequest):
         global_scan_tracker.error(err_msg)
         raise HTTPException(
             status_code=502,
-            detail=f"{err_msg}. Zapisano zrzut diagnostyczny do logs/debug_snapshots/error_85_percent.png.",
+            detail=f"{err_msg}. Zapisano zrzut diagnostyczny do {error_snap_path}.",
         )
 
     if tracker.cancel_event.is_set() or tracker.cancelled:
@@ -885,13 +1116,14 @@ async def optimize_live(request: LiveOptimizeRequest):
         global_scan_tracker.error(err_msg)
         raise HTTPException(
             status_code=502,
-            detail=f"{err_msg} Zapisano zrzut diagnostyczny do logs/debug_snapshots/error_85_percent.png.",
+            detail=f"{err_msg} Zapisano zrzut diagnostyczny do {error_snap_path}.",
         )
 
     tracker.complete()
     global_scan_tracker.complete()
     formatted_report = format_availability_map(avail_map)
     departure_times = [seg.departure_time for seg in avail_map.segments]
+    arrival_times = [getattr(seg, "arrival_time", "") for seg in avail_map.segments]
     segment_statuses = [
         {
             "status": getattr(seg, "status", "OK") or "OK",
@@ -909,7 +1141,7 @@ async def optimize_live(request: LiveOptimizeRequest):
             station_evas[seg.from_station] = f_eva
         if t_eva:
             station_evas[seg.to_station] = t_eva
-        segment_dates.append((getattr(seg, "segment_date", "") or "").strip() or request.date)
+        segment_dates.append((getattr(seg, "segment_date", "") or "").strip() or effective_date)
 
     return _build_optimization_response(
         avail=avail,
@@ -919,9 +1151,10 @@ async def optimize_live(request: LiveOptimizeRequest):
         profile=request.profile,
         seat_filters=request.seat_filters,
         departure_times=departure_times,
+        arrival_times=arrival_times,
         raw_availability_report=formatted_report,
         segment_statuses=segment_statuses,
-        travel_date=request.date,
+        travel_date=effective_date,
         station_evas=station_evas,
         segment_dates=segment_dates,
         fast_path_used=bool(getattr(avail_map, "fast_path_used", False)),
@@ -929,8 +1162,11 @@ async def optimize_live(request: LiveOptimizeRequest):
         full_route_standing_status=getattr(avail_map, "full_route_standing_status", None),
         wagon_layouts=getattr(avail_map, "wagon_layouts", None),
         carriage_order=getattr(avail_map, "carriage_order", None),
+        unavailable_carriages=getattr(avail_map, "unavailable_carriages", None),
+        wars_carriage_no=getattr(avail_map, "wars_carriage_no", None),
         passenger_count=request.passenger_count,
         group_mode=request.group_mode,
+        train_number=getattr(avail_map, "train_number", None) or train_num_val,
     )
 
 
@@ -975,6 +1211,7 @@ def get_train_route(
             arrival_time=s.arrival_time or "",
             departure_time=s.departure_time or "",
             eva_code=s.eva_code,
+            day_offset=int(getattr(s, "day_offset", 0) or 0),
         )
         for s in stops
     ]

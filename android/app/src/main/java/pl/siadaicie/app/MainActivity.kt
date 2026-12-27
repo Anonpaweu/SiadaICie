@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        handleDebugScanIntent(intent)
+        handleIncomingIntent(intent)
 
         setContent {
             val ui by viewModel.uiState.collectAsState()
@@ -51,6 +51,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         ScanForegroundService.setAppInForeground(true)
+        viewModel.refreshDateIfRolledOver()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshDateIfRolledOver()
     }
 
     override fun onStop() {
@@ -60,6 +66,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getBooleanExtra("open_result", false)) {
+            viewModel.openResultFromNotification()
+        }
         handleDebugScanIntent(intent)
     }
 

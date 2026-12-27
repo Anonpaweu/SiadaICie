@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -13,6 +14,7 @@ import pl.siadaicie.app.data.StationsRepository
 import pl.siadaicie.app.domain.RouteHelpers
 import pl.siadaicie.app.domain.StationStop
 import pl.siadaicie.app.domain.TrainConnection
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -34,10 +36,15 @@ class ScheduleClient(private val stationsRepo: StationsRepository) {
         private const val UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 
-        private val TP_ROW_SPLIT = Regex("<tr[^>]+class=\"[^\"]*tpOverview[^\"]*\"[^>]*>(.*?)(?=<tr[^>]+class=\"[^\"]*tpOverview|$)", RegexOption.DOT_MATCHES_ALL)
+        private val TP_ROW_SPLIT = Regex(
+            """<tr[^>]*(?:class="[^"]*(?:tpOverview|footable-detail-show)[^"]*"|id="focus_guiVCtrl_connection_detailsOut_select_[^"]*")[^>]*>(.*?)(?=</tr>|<tr\b|$)""",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
         private val ALT_ATTR_REGEX = Regex("alt=\"([^\"]*)\"")
-        private val DEP_TIME_REGEX = Regex("odj.*?<span>(\\d{1,2}:\\d{2})</span>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-        private val ARR_TIME_REGEX = Regex("przyj.*?<span>(\\d{1,2}:\\d{2})</span>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        private val DEP_TIME_REGEX = Regex("\\bodj\\b.*?<span>(\\d{1,2}:\\d{2})</span>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        private val ARR_TIME_REGEX = Regex("\\bprzyj\\b.*?<span>(\\d{1,2}:\\d{2})</span>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        private val ODJ_MARKER_REGEX = Regex("\\bodj\\b", RegexOption.IGNORE_CASE)
+        private val PRZYJ_MARKER_REGEX = Regex("\\bprzyj\\b", RegexOption.IGNORE_CASE)
         private val DUR_REGEX = Regex("czas przejazdu:(?:&nbsp;|\\s*)(\\d+:\\d{2})")
         private val CHANGES_REGEX = Regex("przesiadki:\\s*(\\d+)")
         private val NAME_REGEX = Regex("Nazwa:(?:&nbsp;|\\s*)([A-ZĄĆĘŁŃÓŚŹŻ\\s\\-]+)")
@@ -47,6 +54,87 @@ class ScheduleClient(private val stationsRepo: StationsRepository) {
         private val TI_HREF_REGEX = Regex("href=\"(/pl/ti\\?[^\"]*)\"")
         private val EVA_HREF_REGEX = Regex("(?:input|station_evaId)=(\\d{7})")
         private val TIME_REGEX = Regex("\\b(\\d{1,2}:\\d{2})\\b")
+        private val RTINFO_DELAY_REGEX = Regex(
+            """class\s*=\s*["']rtinfo["'][^>]*>[^<]*?\+\s*(\d+)(?:&nbsp;|&#160;|\s)*min""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        )
+        private val RT_ON_TIME_REGEX = Regex("""rt_on_time\.gif""", RegexOption.IGNORE_CASE)
+
+        fun parseDelayMinutesFromHtml(chunk: String): Int? {
+            if (chunk.isBlank()) return null
+            val odjMatch = ODJ_MARKER_REGEX.find(chunk)
+            var hasBoundedDep = false
+            val depSection = if (odjMatch != null) {
+                val tail = chunk.substring(odjMatch.range.first)
+                val przyjMatch = PRZYJ_MARKER_REGEX.find(tail)
+                if (przyjMatch != null) {
+                    hasBoundedDep = true
+                    tail.substring(0, przyjMatch.range.first)
+                } else {
+                    tail
+                }
+            } else {
+                chunk
+            }
+            RTINFO_DELAY_REGEX.find(depSection)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+            if (RT_ON_TIME_REGEX.containsMatchIn(depSection)) return 0
+            if (!hasBoundedDep && depSection != chunk) {
+                RTINFO_DELAY_REGEX.find(chunk)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+                if (RT_ON_TIME_REGEX.containsMatchIn(chunk)) return 0
+            }
+            return null
+        }
+
+        internal data class WindowFetchResult(
+            val icTrains: List<TrainConnection>,
+            val allDepMinutes: List<Int>
+        )
+
+        internal fun parseConnectionsFromTpHtml(html: String): WindowFetchResult {
+            val trains = ArrayList<TrainConnection>()
+            val allDepMinutes = ArrayList<Int>()
+            for (m in TP_ROW_SPLIT.findAll(html)) {
+                val chunk = m.groupValues[1]
+                val rawDep = DEP_TIME_REGEX.find(chunk)?.groupValues?.get(1).orEmpty()
+                val depTime = RouteHelpers.normalizeHhMm(rawDep) ?: rawDep
+                if (depTime.isEmpty()) continue
+                allDepMinutes.add(RouteHelpers.timeToMinutes(depTime))
+
+                var cleanName = ""
+                for (a in ALT_ATTR_REGEX.findAll(chunk)) {
+                    val c = RouteHelpers.cleanPkpTrainName(a.groupValues[1])
+                    if (c.isNotEmpty()) {
+                        cleanName = c
+                        break
+                    }
+                }
+                if (cleanName.isEmpty()) continue
+
+                val rawArr = ARR_TIME_REGEX.find(chunk)?.groupValues?.get(1).orEmpty()
+                val arrTime = RouteHelpers.normalizeHhMm(rawArr) ?: rawArr
+                val duration = DUR_REGEX.find(chunk)?.groupValues?.get(1).orEmpty()
+                val changes = CHANGES_REGEX.find(chunk)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                val delayMinutes = parseDelayMinutesFromHtml(chunk)
+
+                var trainDisplay = cleanName
+                val subName = NAME_REGEX.find(chunk)?.groupValues?.get(1)?.trim().orEmpty()
+                if (subName.length >= 3 && listOf("KIERUNEK", "ODLEG", "WAGON", "KLIMATYZACJA").none { it in subName }) {
+                    trainDisplay = "$cleanName $subName"
+                }
+
+                trains.add(
+                    TrainConnection(
+                        trainNumber = trainDisplay,
+                        departure = depTime,
+                        arrival = arrTime,
+                        duration = duration,
+                        changes = changes,
+                        delayMinutes = delayMinutes
+                    )
+                )
+            }
+            return WindowFetchResult(trains, allDepMinutes)
+        }
 
         val KNOWN_REAL_CORRIDORS: Map<String, List<Triple<String, String, Pair<Int, Int>>>> = mapOf(
             "WARSZAWA_GDANSK" to listOf(
@@ -273,23 +361,36 @@ class ScheduleClient(private val stationsRepo: StationsRepository) {
         }
     }
 
-    private fun executeGet(url: String): String? {
+    private suspend fun executeGet(url: String, maxRetries: Int = 2): String? {
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", UA)
             .header("Accept-Language", "pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7")
             .build()
-        return client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) null else resp.body?.string()
+        val backoffsMs = longArrayOf(350L, 1_000L)
+        for (attempt in 0..maxRetries) {
+            try {
+                val (shouldRetry, body) = client.newCall(req).execute().use { resp ->
+                    when {
+                        resp.isSuccessful -> false to resp.body?.string()
+                        resp.code == 429 || resp.code >= 500 -> true to null
+                        else -> false to null
+                    }
+                }
+                if (!shouldRetry) return body
+            } catch (_: IOException) {
+                if (attempt >= maxRetries) return null
+            } catch (_: Exception) {
+                return null
+            }
+            if (attempt < maxRetries) {
+                delay(backoffsMs.getOrElse(attempt) { 1_000L })
+            }
         }
+        return null
     }
 
-    private data class WindowFetchResult(
-        val icTrains: List<TrainConnection>,
-        val allDepMinutes: List<Int>
-    )
-
-    private fun fetchSingleWindowTrains(
+    private suspend fun fetchSingleWindowTrains(
         fromName: String,
         fromEva: String,
         toName: String,
@@ -312,45 +413,7 @@ class ScheduleClient(private val stationsRepo: StationsRepository) {
             if (directOnly) urlBuilder.addQueryParameter("REQ0HafasNoOfChanges", "0")
 
             val html = executeGet(urlBuilder.build().toString()) ?: return WindowFetchResult(emptyList(), emptyList())
-            val trains = ArrayList<TrainConnection>()
-            val allDepMinutes = ArrayList<Int>()
-            for (m in TP_ROW_SPLIT.findAll(html)) {
-                val chunk = m.groupValues[1]
-                val depTime = DEP_TIME_REGEX.find(chunk)?.groupValues?.get(1).orEmpty()
-                if (depTime.isEmpty()) continue
-                allDepMinutes.add(RouteHelpers.timeToMinutes(depTime))
-
-                var cleanName = ""
-                for (a in ALT_ATTR_REGEX.findAll(chunk)) {
-                    val c = RouteHelpers.cleanPkpTrainName(a.groupValues[1])
-                    if (c.isNotEmpty()) {
-                        cleanName = c
-                        break
-                    }
-                }
-                if (cleanName.isEmpty()) continue
-
-                val arrTime = ARR_TIME_REGEX.find(chunk)?.groupValues?.get(1).orEmpty()
-                val duration = DUR_REGEX.find(chunk)?.groupValues?.get(1).orEmpty()
-                val changes = CHANGES_REGEX.find(chunk)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-
-                var trainDisplay = cleanName
-                val subName = NAME_REGEX.find(chunk)?.groupValues?.get(1)?.trim().orEmpty()
-                if (subName.length >= 3 && listOf("KIERUNEK", "ODLEG", "WAGON", "KLIMATYZACJA").none { it in subName }) {
-                    trainDisplay = "$cleanName $subName"
-                }
-
-                trains.add(
-                    TrainConnection(
-                        trainNumber = trainDisplay,
-                        departure = depTime,
-                        arrival = arrTime,
-                        duration = duration,
-                        changes = changes
-                    )
-                )
-            }
-            WindowFetchResult(trains, allDepMinutes)
+            parseConnectionsFromTpHtml(html)
         } catch (_: Exception) {
             WindowFetchResult(emptyList(), emptyList())
         }
@@ -434,19 +497,32 @@ class ScheduleClient(private val stationsRepo: StationsRepository) {
             val transferTrains = transferDeferred?.await().orEmpty()
 
             val allTrains = ArrayList<TrainConnection>()
-            val seen = HashSet<Pair<String, String>>()
+            val seenIdx = HashMap<Pair<String, String>, Int>()
 
             for (t in directTrains + transferTrains) {
                 val codeStr = TRAIN_CODE_PREFIX_REGEX.find(t.trainNumber)?.value ?: t.trainNumber
-                if (seen.add(codeStr to t.departure)) {
+                val key = codeStr to t.departure
+                val existingIdx = seenIdx[key]
+                if (existingIdx == null) {
+                    seenIdx[key] = allTrains.size
                     allTrains.add(t)
+                } else {
+                    val prev = allTrains[existingIdx]
+                    val mergedDelay = prev.delayMinutes ?: t.delayMinutes
+                    val mergedName = if (t.trainNumber.length > prev.trainNumber.length) t.trainNumber else prev.trainNumber
+                    if (mergedDelay != prev.delayMinutes || mergedName != prev.trainNumber) {
+                        allTrains[existingIdx] = prev.copy(
+                            trainNumber = mergedName,
+                            delayMinutes = mergedDelay
+                        )
+                    }
                 }
             }
             allTrains.sortedBy { it.departure }
         }
     }
 
-    private fun querySq(fromEva: String, fromName: String, trainNo: String, dateFormatted: String, timeStr: String): String? {
+    private suspend fun querySq(fromEva: String, fromName: String, trainNo: String, dateFormatted: String, timeStr: String): String? {
         return try {
             val url = "https://rozklad-pkp.pl/pl/sq".toHttpUrl().newBuilder()
                 .addQueryParameter("input", fromEva.ifEmpty { fromName })
@@ -530,16 +606,17 @@ class ScheduleClient(private val stationsRepo: StationsRepository) {
                     arrivalMin = times.first,
                     departureMin = times.second,
                     metropolitanGroup = hub?.first,
-                    isMainHub = hub?.second ?: false
+                    isMainHub = hub?.second ?: false,
+                    isFallback = true
                 )
             }
-            routeCache[cacheKey] = stops
+            // NEVER cache KNOWN_REAL_CORRIDORS fallback so transient HAFAS outages recover on retry
             return@withContext stops
         }
 
         listOf(
-            StationStop(0, fromEva, fromName, 0, 0, departureTime = depTime ?: "12:00"),
-            StationStop(1, toEva, toName, 60, 60)
+            StationStop(0, fromEva, fromName, 0, 0, departureTime = depTime ?: "12:00", isFallback = true),
+            StationStop(1, toEva, toName, 60, 60, isFallback = true)
         )
     }
 }

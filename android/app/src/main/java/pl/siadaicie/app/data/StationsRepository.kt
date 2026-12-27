@@ -2,24 +2,53 @@ package pl.siadaicie.app.data
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import pl.siadaicie.app.BuildConfig
 import pl.siadaicie.app.domain.RouteHelpers
 import pl.siadaicie.app.domain.StationInfo
 import java.io.File
 
 class StationsRepository(private val context: Context) {
+    companion object {
+        const val ASSET_DB_VERSION = 2
+        private const val PREFS_NAME = "siadaicie_stations_db_meta"
+        private const val KEY_ASSET_VERSION = "asset_db_version"
+        private const val KEY_APP_VERSION_CODE = "app_version_code"
+    }
+
     private val dbFile: File
         get() = context.getDatabasePath("stations.db")
 
     @Synchronized
     private fun ensureDbCopied(): SQLiteDatabase {
         val target = dbFile
-        if (!target.exists() || target.length() < 10_000L) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedAssetVer = prefs.getInt(KEY_ASSET_VERSION, 0)
+        val savedAppVer = prefs.getInt(KEY_APP_VERSION_CODE, 0)
+        val needsRefresh = !target.exists() ||
+            target.length() < 10_000L ||
+            savedAssetVer < ASSET_DB_VERSION ||
+            savedAppVer != BuildConfig.VERSION_CODE
+
+        if (needsRefresh) {
             target.parentFile?.mkdirs()
+            val tmpFile = File(target.parentFile, "stations.db.tmp")
             context.assets.open("stations.db").use { input ->
-                target.outputStream().use { output ->
+                tmpFile.outputStream().use { output ->
                     input.copyTo(output)
                 }
             }
+            if (!tmpFile.renameTo(target)) {
+                tmpFile.inputStream().use { input ->
+                    target.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                tmpFile.delete()
+            }
+            prefs.edit()
+                .putInt(KEY_ASSET_VERSION, ASSET_DB_VERSION)
+                .putInt(KEY_APP_VERSION_CODE, BuildConfig.VERSION_CODE)
+                .apply()
         }
         return SQLiteDatabase.openDatabase(target.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
     }

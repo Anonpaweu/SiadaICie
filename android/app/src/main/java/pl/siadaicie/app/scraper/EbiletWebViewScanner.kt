@@ -41,6 +41,12 @@ import pl.siadaicie.app.domain.SegmentAvailabilityMap
 import pl.siadaicie.app.domain.StationStop
 import pl.siadaicie.app.domain.WagonLayout
 import java.io.ByteArrayInputStream
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
@@ -51,7 +57,8 @@ import kotlin.coroutines.resume
 open class GraphicReservationException(
     message: String,
     val standingStatus: String? = null,
-    val alternateClassAvailable: Boolean = false
+    val alternateClassAvailable: Boolean = false,
+    val isTimeout: Boolean = false
 ) : Exception(message)
 
 class EbiletWebViewScanner(
@@ -171,6 +178,35 @@ class EbiletWebViewScanner(
                 const isGrmUrl = (low) => low.includes('/grm/sklad/wbnet/') || low.includes('/grm/wagon/svg/wbnet/') || low.includes('/grm/wagon/svg/wbnet_v2/');
                 const isIntercityApi = (low) => low.includes('intercity.pl') && !low.endsWith('.js') && !low.endsWith('.css');
 
+                const notifyAppVersion = (v) => {
+                    try {
+                        if (v && window.AndroidGrmBridge && window.AndroidGrmBridge.onAppVersion) {
+                            window.AndroidGrmBridge.onAppVersion(String(v));
+                        }
+                    } catch (e) {}
+                };
+
+                const inspectAppVersionHeaders = (obj) => {
+                    if (!obj) return;
+                    try {
+                        if (typeof Headers !== 'undefined' && obj instanceof Headers) {
+                            obj.forEach((v, k) => {
+                                if (String(k || '').toLowerCase() === 'app-version' && v) notifyAppVersion(v);
+                            });
+                        } else if (Array.isArray(obj)) {
+                            for (const pair of obj) {
+                                if (Array.isArray(pair) && pair.length >= 2 && String(pair[0] || '').toLowerCase() === 'app-version' && pair[1]) {
+                                    notifyAppVersion(pair[1]);
+                                }
+                            }
+                        } else if (typeof obj === 'object') {
+                            for (const k of Object.keys(obj)) {
+                                if (String(k || '').toLowerCase() === 'app-version' && obj[k]) notifyAppVersion(obj[k]);
+                            }
+                        }
+                    } catch (e) {}
+                };
+
                 const notifyHeaders = () => {
                     try {
                         if (window.AndroidGrmBridge && window.AndroidGrmBridge.onGrmHeaders) {
@@ -244,6 +280,8 @@ class EbiletWebViewScanner(
                     }
                     const trackApi = isIntercityApi(urlLow);
                     if (trackApi) {
+                        if (req && typeof req === 'object' && req.headers) inspectAppVersionHeaders(req.headers);
+                        if (init && init.headers) inspectAppVersionHeaders(init.headers);
                         window.__iccNetInFlight = (window.__iccNetInFlight || 0) + 1;
                         window.__iccLastNetAt = Date.now();
                     }
@@ -295,6 +333,9 @@ class EbiletWebViewScanner(
                         if (isGrmUrl(urlLow) && this.__iccReqHeaders) {
                             recordHeaderObj(this.__iccReqHeaders);
                         }
+                        if (isIntercityApi(urlLow) && this.__iccReqHeaders) {
+                            inspectAppVersionHeaders(this.__iccReqHeaders);
+                        }
                     } catch (e) {}
                     const trackApi = isIntercityApi(urlLow);
                     if (trackApi) {
@@ -336,17 +377,65 @@ class EbiletWebViewScanner(
 
     private data class WagonScanResult(
         val carriages: Map<String, List<String>>,
-        val seatTags: Map<String, List<String>>
+        val seatTags: Map<String, List<String>>,
+        val partialWagonWarning: String? = null,
+        val alternateClassAvailable: Boolean = false
     )
 
     private sealed class DirectGrmResult {
         data class Ok(val scan: WagonScanResult) : DirectGrmResult()
-        data class SoldOut(val reason: String) : DirectGrmResult()
+        data class SoldOut(
+            val reason: String,
+            val alternateClassAvailable: Boolean = false
+        ) : DirectGrmResult()
         data class Fallback(val reason: String, val isAuthOrBlocked: Boolean = false) : DirectGrmResult()
     }
 
     private val lastWagonLayouts = ConcurrentHashMap<String, WagonLayout>()
     private val lastCarriageOrder = CopyOnWriteArrayList<Int>()
+    private val deterministicCarriageOrder = AtomicReference<List<Int>>(emptyList())
+    private val capturedUnavailableCarriages = CopyOnWriteArrayList<Int>()
+    private val capturedWarsCarriageNo = AtomicReference<Int?>(null)
+
+    private fun recordCompositionMeta(meta: GrmParser.SkladCompositionMeta) {
+        if (meta.carriageOrder.isNotEmpty()) {
+            while (true) {
+                val cur = deterministicCarriageOrder.get()
+                if (cur.size >= meta.carriageOrder.size) break
+                if (deterministicCarriageOrder.compareAndSet(cur, meta.carriageOrder)) break
+            }
+        }
+        for (u in meta.unavailableCarriages) {
+            if (!capturedUnavailableCarriages.contains(u)) {
+                capturedUnavailableCarriages.add(u)
+            }
+        }
+        if (meta.warsCarriageNo != null) {
+            capturedWarsCarriageNo.compareAndSet(null, meta.warsCarriageNo)
+        }
+    }
+
+    private fun resolveFinalCarriageOrder(): List<Int> {
+        val det = deterministicCarriageOrder.get()
+        return if (det.isNotEmpty()) det else lastCarriageOrder.toList()
+    }
+
+    private suspend fun clearCookiesSynchronouslyOnWaf() = withContext(Dispatchers.Main) {
+        try {
+            suspendCancellableCoroutine<Unit> { cont ->
+                val cm = CookieManager.getInstance()
+                cm.removeAllCookies {
+                    try {
+                        cm.flush()
+                    } catch (_: Exception) {
+                    }
+                    if (cont.isActive) cont.resume(Unit)
+                }
+            }
+            Log.w(TAG, "[WAF] Cleared WebView cookies synchronously after 403/WAF block")
+        } catch (_: Exception) {
+        }
+    }
 
     private fun parseSvgPayloads(
         targets: List<Pair<String, String>>,
@@ -399,11 +488,17 @@ class EbiletWebViewScanner(
         private val stateProvider: () -> SegmentCaptureState,
         private val onTemplateCaptured: (GrmParser.GrmUrlTemplate) -> Unit,
         private val onHeadersCaptured: (Map<String, String>) -> Unit,
-        private val onDirectResult: (String, String) -> Unit
+        private val onDirectResult: (String, String) -> Unit,
+        private val onSkladCaptured: (JSONObject) -> Unit = {}
     ) {
         @JavascriptInterface
         fun onNetLog(msg: String) {
             Log.i(TAG, "[NET] $msg")
+        }
+
+        @JavascriptInterface
+        fun onAppVersion(version: String) {
+            EicAppVersion.updateFromObserved(version)
         }
 
         @JavascriptInterface
@@ -436,6 +531,7 @@ class EbiletWebViewScanner(
                     st.skladJson = obj
                     st.skladUrl = url
                     GrmParser.parseGrmUrlTemplate(url)?.let(onTemplateCaptured)
+                    onSkladCaptured(obj)
                 }
             } catch (_: Exception) {
             }
@@ -492,6 +588,9 @@ class EbiletWebViewScanner(
             },
             onDirectResult = { reqId, payload ->
                 directGrmPending.remove(reqId)?.complete(payload)
+            },
+            onSkladCaptured = { skladObj ->
+                recordCompositionMeta(GrmParser.extractSkladCompositionMeta(skladObj))
             }
         )
         wv.addJavascriptInterface(bridge, "AndroidGrmBridge")
@@ -543,7 +642,6 @@ class EbiletWebViewScanner(
         try {
             (worker.webView.parent as? ViewGroup)?.removeView(worker.webView)
             worker.webView.stopLoading()
-            worker.webView.clearCache(true)
             worker.webView.clearHistory()
             worker.webView.destroy()
         } catch (_: Exception) {
@@ -705,7 +803,7 @@ class EbiletWebViewScanner(
                         headers: {
                             'Content-Type': 'application/json',
                             'Accept': 'application/json, text/plain, */*',
-                            'app-version': '1.6.20'
+                            'app-version': ${JSONObject.quote(EicAppVersion.current())}
                         },
                         body: bodyStr,
                         signal: ctrl.signal
@@ -763,7 +861,7 @@ class EbiletWebViewScanner(
             ?: return DirectGrmResult.Fallback("invalid arr datetime")
 
         val skladUrl = GrmParser.buildGrmSkladUrl(template, fromEpa, toEpa, depDt, arrDt)
-        val skladRaw = awaitDirectJs(worker.webView, timeoutMs = 8_000L) { reqId, hdrsJson ->
+        val skladRaw = awaitDirectJs(worker.webView, timeoutMs = 12_000L) { reqId, hdrsJson ->
             """
             (async function(reqId, targetUrl, extraHdrs) {
                 const reply = (obj) => {
@@ -776,7 +874,7 @@ class EbiletWebViewScanner(
                 try {
                     const hdrs = Object.assign({}, extraHdrs || {}, window.__iccGrmHeaders || {});
                     const ctrl = new AbortController();
-                    const timer = setTimeout(() => ctrl.abort(), 6500);
+                    const timer = setTimeout(() => ctrl.abort(), 10000);
                     const r = await fetch(targetUrl, {
                         method: 'GET',
                         credentials: 'include',
@@ -818,11 +916,15 @@ class EbiletWebViewScanner(
             return DirectGrmResult.Fallback("unexpected sklad schema")
         }
 
+        val compMeta = GrmParser.extractSkladCompositionMeta(skladJson, ticketClass)
+        recordCompositionMeta(compMeta)
+
         val (targets, hasKey) = GrmParser.selectGrmTargetWagons(skladJson, ticketClass)
         if (targets.isEmpty()) {
             return if (hasKey) {
                 DirectGrmResult.SoldOut(
-                    "BRAK_MIEJSC_KLASA_$ticketClass: Brak dostępnych wagonów Klasy $ticketClass w składzie."
+                    reason = "BRAK_MIEJSC_KLASA_$ticketClass: Brak dostępnych wagonów Klasy $ticketClass w składzie.",
+                    alternateClassAvailable = compMeta.alternateClassAvailable
                 )
             } else {
                 DirectGrmResult.Fallback("no targets and no class key")
@@ -835,7 +937,7 @@ class EbiletWebViewScanner(
             reqArr.put(JSONObject().put("wNo", wNo).put("url", svgUrl))
         }
 
-        val svgBatchRaw = awaitDirectJs(worker.webView, timeoutMs = 18_000L) { reqId, hdrsJson ->
+        val svgBatchRaw = awaitDirectJs(worker.webView, timeoutMs = 28_000L) { reqId, hdrsJson ->
             """
             (async function(reqId, items, extraHdrs) {
                 const reply = (obj) => {
@@ -855,7 +957,7 @@ class EbiletWebViewScanner(
                         for (let tryNum = 0; tryNum < 2; tryNum++) {
                             try {
                                 const ctrl = new AbortController();
-                                const timer = setTimeout(() => ctrl.abort(), 6500);
+                                const timer = setTimeout(() => ctrl.abort(), 10000);
                                 const r = await fetch(it.url, {
                                     method: 'GET',
                                     credentials: 'include',
@@ -883,7 +985,7 @@ class EbiletWebViewScanner(
                         }
                     };
 
-                    const workerCount = Math.min(3, items.length);
+                    const workerCount = Math.min(6, items.length);
                     await Promise.all(Array.from({ length: workerCount }, async () => {
                         while (idx < items.length) {
                             const current = items[idx++];
@@ -912,15 +1014,22 @@ class EbiletWebViewScanner(
             result.size == targets.size -> {
                 if (result.values.none { it.isNotEmpty() }) {
                     DirectGrmResult.SoldOut(
-                        "BRAK_MIEJSC_KLASA_$ticketClass: Wszystkie dostępne wagony Klasy $ticketClass (${result.keys.joinToString(", ")}) mają 0 wolnych miejsc."
+                        reason = "BRAK_MIEJSC_KLASA_$ticketClass: Wszystkie dostępne wagony Klasy $ticketClass (${result.keys.joinToString(", ")}) mają 0 wolnych miejsc.",
+                        alternateClassAvailable = compMeta.alternateClassAvailable
                     )
                 } else {
-                    DirectGrmResult.Ok(scan)
+                    DirectGrmResult.Ok(scan.copy(alternateClassAvailable = compMeta.alternateClassAvailable))
                 }
             }
             result.values.any { it.isNotEmpty() } -> {
-                Log.w(TAG, "[DIRECT GRM] Partial wagons ${result.size}/${targets.size} for ${fromStop.name} -> ${toStop.name}, returning available seats")
-                DirectGrmResult.Ok(scan)
+                val warn = "Odczytano tylko ${result.size}/${targets.size} wagonów"
+                Log.w(TAG, "[DIRECT GRM] Partial wagons ${result.size}/${targets.size} for ${fromStop.name} -> ${toStop.name}, returning available seats with warning")
+                DirectGrmResult.Ok(
+                    scan.copy(
+                        partialWagonWarning = warn,
+                        alternateClassAvailable = compMeta.alternateClassAvailable
+                    )
+                )
             }
             else -> {
                 DirectGrmResult.Fallback("incomplete SVGs ${result.size}/${targets.size}")
@@ -967,7 +1076,10 @@ class EbiletWebViewScanner(
 
                 Log.i(TAG, "[$fromStation -> $toStation] Attempt $attempt: loading $searchUrl")
                 stepProgress("Otwieranie listy połączeń: $fromStation -> $toStation...")
-                evalJs(worker.webView, "window.__iccStalePage = true;")
+                evalJs(
+                    worker.webView,
+                    "window.__iccStalePage = true; try { sessionStorage.clear(); } catch (e) {}"
+                )
                 withContext(Dispatchers.Main) {
                     if (attempt > 1) {
                         worker.webView.loadUrl("about:blank")
@@ -1072,7 +1184,8 @@ class EbiletWebViewScanner(
                 if (!cardsReady) {
                     Log.w(TAG, "[$fromStation -> $toStation] Timeout waiting for cards after 35s")
                     throw GraphicReservationException(
-                        "SCRAPE_ERROR: Nie znaleziono pociągu $trainNumber na liście połączeń dla relacji $fromStation -> $toStation po 35s oczekiwania."
+                        message = "SCRAPE_ERROR: Nie znaleziono pociągu $trainNumber na liście połączeń dla relacji $fromStation -> $toStation po 35s oczekiwania.",
+                        isTimeout = true
                     )
                 }
 
@@ -1467,7 +1580,7 @@ class EbiletWebViewScanner(
                             capturedGrmTemplate.set(tmpl)
                             val skladUrl = "${iframeParams.apiHost}/grm/sklad/wbnet/${iframeParams.category}/${iframeParams.trainNo}/" +
                                 "${iframeParams.depDt}/${iframeParams.fromEpa}/${iframeParams.arrDt}/${iframeParams.toEpa}/${iframeParams.parlament}"
-                            val skladRaw = awaitDirectJs(worker.webView, timeoutMs = 8_000L) { reqId, hdrsJson ->
+                            val skladRaw = awaitDirectJs(worker.webView, timeoutMs = 12_000L) { reqId, hdrsJson ->
                                 """
                                 (async function(reqId, targetUrl, extraHdrs) {
                                     const reply = (obj) => {
@@ -1480,7 +1593,7 @@ class EbiletWebViewScanner(
                                     try {
                                         const hdrs = Object.assign({}, extraHdrs || {}, window.__iccGrmHeaders || {});
                                         const ctrl = new AbortController();
-                                        const timer = setTimeout(() => ctrl.abort(), 6500);
+                                        const timer = setTimeout(() => ctrl.abort(), 10000);
                                         const r = await fetch(targetUrl, {
                                             method: 'GET',
                                             credentials: 'include',
@@ -1525,11 +1638,16 @@ class EbiletWebViewScanner(
                 var incompleteGrmStatus: String? = null
                 Log.i(TAG, "[$fromStation -> $toStation] GRM wait finished: sklad=${sklad != null}, svgPrefix=${freshState.svgPrefix != null}, cachedSvgs=${freshState.svgsByWagon.keys}")
                 if (sklad != null) {
+                    val compMeta = GrmParser.extractSkladCompositionMeta(sklad, ticketClass)
+                    recordCompositionMeta(compMeta)
+                    val altClassNow = cardAltClassAvailable || compMeta.alternateClassAvailable
                     val (targets, hasKey) = GrmParser.selectGrmTargetWagons(sklad, ticketClass)
                     Log.i(TAG, "[$fromStation -> $toStation] Targets: $targets, hasKey=$hasKey")
                     if (hasKey && targets.isEmpty()) {
                         throw GraphicReservationException(
-                            "BRAK_MIEJSC_KLASA_$ticketClass: Brak dostępnych wagonów Klasy $ticketClass w składzie."
+                            message = "BRAK_MIEJSC_KLASA_$ticketClass: Brak dostępnych wagonów Klasy $ticketClass w składzie.",
+                            standingStatus = cardStandingStatus,
+                            alternateClassAvailable = altClassNow
                         )
                     }
 
@@ -1560,7 +1678,7 @@ class EbiletWebViewScanner(
                                         for (let tryNum = 0; tryNum < 2; tryNum++) {
                                             try {
                                                 const ctrl = new AbortController();
-                                                const timer = setTimeout(() => ctrl.abort(), 9000);
+                                                const timer = setTimeout(() => ctrl.abort(), 10000);
                                                 const r = await fetch(it.url, {
                                                     method: 'GET',
                                                     credentials: 'include',
@@ -1591,7 +1709,7 @@ class EbiletWebViewScanner(
                                         }
                                     };
 
-                                    const workerCount = Math.min(3, items.length);
+                                    const workerCount = Math.min(6, items.length);
                                     await Promise.all(Array.from({ length: workerCount }, async () => {
                                         while (idx < items.length) {
                                             const current = items[idx++];
@@ -1607,7 +1725,7 @@ class EbiletWebViewScanner(
 
                             val batchWait = System.currentTimeMillis()
                             var batchStatusRaw = ""
-                            while (System.currentTimeMillis() - batchWait < 20_000L) {
+                            while (System.currentTimeMillis() - batchWait < 28_000L) {
                                 coroutineScope { ensureActive() }
                                 val doneRaw = evalJs(worker.webView, "window.__iccSvgBatch")
                                 if (doneRaw != "null" && doneRaw.isNotBlank()) {
@@ -1625,13 +1743,16 @@ class EbiletWebViewScanner(
                             Log.i(TAG, "[$fromStation -> $toStation] Parsed seats OK: ${result.mapValues { it.value.size }}")
                             if (result.values.none { it.isNotEmpty() }) {
                                 throw GraphicReservationException(
-                                    "BRAK_MIEJSC_KLASA_$ticketClass: Wszystkie dostępne wagony Klasy $ticketClass (${result.keys.joinToString(", ")}) mają 0 wolnych miejsc."
+                                    message = "BRAK_MIEJSC_KLASA_$ticketClass: Wszystkie dostępne wagony Klasy $ticketClass (${result.keys.joinToString(", ")}) mają 0 wolnych miejsc.",
+                                    standingStatus = cardStandingStatus,
+                                    alternateClassAvailable = altClassNow
                                 )
                             }
-                            return scan
+                            return scan.copy(alternateClassAvailable = altClassNow)
                         } else if (result.values.any { it.isNotEmpty() }) {
-                            Log.w(TAG, "[$fromStation -> $toStation] Parsed partial GRM wagons ${result.size}/${targets.size}, but found free seats - returning result: ${result.mapValues { it.value.size }}")
-                            return scan
+                            val warn = "Odczytano tylko ${result.size}/${targets.size} wagonów"
+                            Log.w(TAG, "[$fromStation -> $toStation] Parsed partial GRM wagons ${result.size}/${targets.size}, returning available seats with warning: ${result.mapValues { it.value.size }}")
+                            return scan.copy(partialWagonWarning = warn, alternateClassAvailable = altClassNow)
                         } else {
                             Log.w(TAG, "[$fromStation -> $toStation] Incomplete GRM fetch ${result.size}/${targets.size} with 0 seats; falling back to DOM")
                             incompleteGrmStatus = "${result.size}/${targets.size}"
@@ -1711,6 +1832,38 @@ class EbiletWebViewScanner(
         throw (lastError ?: GraphicReservationException("SCRAPE_ERROR: Nieznany błąd skanowania."))
     }
 
+    private suspend fun warmupWorkerWebView(worker: WorkerWebView) {
+        onProgress(12, "Inicjalizacja sesji e-IC i ciasteczek...")
+        Log.i(TAG, "Warmup: loading https://ebilet.intercity.pl/")
+        withContext(Dispatchers.Main) {
+            worker.webView.loadUrl("https://ebilet.intercity.pl/")
+        }
+        val warmupStart = System.currentTimeMillis()
+        var warmupBannerClicked = false
+        // Dynamic warmup up to 3500ms on slow LTE while finishing quickly (~500ms) on fast networks
+        while (System.currentTimeMillis() - warmupStart < 3_500L) {
+            coroutineScope { ensureActive() }
+            delay(140)
+            val readyState = decodeJsString(evalJs(worker.webView, "document.readyState"))
+            if (readyState == "interactive" || readyState == "complete") {
+                if (closeCookieBanners(worker.webView)) {
+                    warmupBannerClicked = true
+                    break
+                }
+                if (readyState == "complete" && System.currentTimeMillis() - warmupStart >= 450L) {
+                    break
+                }
+            }
+        }
+        if (!warmupBannerClicked) {
+            warmupBannerClicked = closeCookieBanners(worker.webView)
+        }
+        if (warmupBannerClicked) {
+            delay(100)
+        }
+        Log.i(TAG, "Warmup finished in ${System.currentTimeMillis() - warmupStart}ms (bannerClicked=$warmupBannerClicked)")
+    }
+
     suspend fun scanFullTrain(
         fromStation: String,
         toStation: String,
@@ -1719,7 +1872,8 @@ class EbiletWebViewScanner(
         departureTime: String? = null,
         ticketClass: Int = 2,
         fastPath: Boolean = true,
-        seatFilters: SeatFilterPrefs = SeatFilterPrefs()
+        seatFilters: SeatFilterPrefs = SeatFilterPrefs(),
+        passengerCount: Int = 1
     ): FullTrainAvailabilityMap = coroutineScope {
         onProgress(5, "Pobieranie trasy i stacji pośrednich pociągu $trainNumber...")
         val stops = scheduleClient.resolveRealRoute(fromStation, toStation, travelDate, trainNumber, departureTime)
@@ -1728,13 +1882,21 @@ class EbiletWebViewScanner(
         }
 
         val numSegments = stops.size - 1
-        onProgress(10, "Wykryto $numSegments odcinków trasy.")
+        fun formatSegmentsPl(n: Int): String = when {
+            n == 1 -> "1 odcinek"
+            n % 10 in 2..4 && n % 100 !in 12..14 -> "$n odcinki"
+            else -> "$n odcinków"
+        }
+        onProgress(10, "Wykryto ${formatSegmentsPl(numSegments)} trasy.")
 
         capturedGrmHeaders.clear()
         capturedGrmTemplate.set(null)
         directGrmPending.clear()
         lastWagonLayouts.clear()
         lastCarriageOrder.clear()
+        deterministicCarriageOrder.set(emptyList())
+        capturedUnavailableCarriages.clear()
+        capturedWarsCarriageNo.set(null)
         val stopEpaByIdx: List<String?> = withContext(Dispatchers.IO) {
             stops.map { resolveStationEpa(it) }
         }
@@ -1745,35 +1907,7 @@ class EbiletWebViewScanner(
             pool.add(firstWorker)
             onAttachDebugWebView?.invoke(firstWorker.webView)
 
-            // Dynamic warmup on e-IC home page (capped at 1200ms) so Akamai & Cookiebot initialize naturally
-            onProgress(12, "Inicjalizacja sesji e-IC i ciasteczek...")
-            Log.i(TAG, "Warmup: loading https://ebilet.intercity.pl/")
-            withContext(Dispatchers.Main) {
-                pool[0].webView.loadUrl("https://ebilet.intercity.pl/")
-            }
-            val warmupStart = System.currentTimeMillis()
-            var warmupBannerClicked = false
-            while (System.currentTimeMillis() - warmupStart < 1_200L) {
-                ensureActive()
-                delay(120)
-                val readyState = decodeJsString(evalJs(pool[0].webView, "document.readyState"))
-                if (readyState == "interactive" || readyState == "complete") {
-                    if (closeCookieBanners(pool[0].webView)) {
-                        warmupBannerClicked = true
-                        break
-                    }
-                    if (readyState == "complete" && System.currentTimeMillis() - warmupStart >= 450L) {
-                        break
-                    }
-                }
-            }
-            if (!warmupBannerClicked) {
-                warmupBannerClicked = closeCookieBanners(pool[0].webView)
-            }
-            if (warmupBannerClicked) {
-                delay(100)
-            }
-            Log.i(TAG, "Warmup finished in ${System.currentTimeMillis() - warmupStart}ms (bannerClicked=$warmupBannerClicked)")
+            warmupWorkerWebView(pool[0])
 
             // 0. Check if train has graphical seatmap via WebView Chromium network stack
             val webViewTransport = object : NonGrmScanner.EicHttpTransport {
@@ -1795,18 +1929,37 @@ class EbiletWebViewScanner(
                     depTime = departureTime,
                     ticketClass = ticketClass,
                     transport = webViewTransport,
-                    onProgress = onProgress
+                    onProgress = onProgress,
+                    passengerCount = passengerCount
                 )
             }
 
-            // 1. Direct Fast-Path A -> B
+            // Helper: checks if stop's scheduled departure is already past PKP e-IC 5-min sales cutoff (Europe/Warsaw)
+            val warsawNow = ZonedDateTime.now(ZoneId.of("Europe/Warsaw")).toLocalDateTime()
+            fun isStopPastSalesCutoff(stop: StationStop, cutoffMin: Long = 5L): Boolean {
+                val segDateStr = RouteHelpers.computeSegmentDate(travelDate, stop.dayOffset)
+                val tRaw = stop.departureTime.ifBlank { stop.arrivalTime }.trim()
+                val normTime = RouteHelpers.normalizeHhMm(tRaw) ?: return false
+                return try {
+                    val d = LocalDate.parse(segDateStr, DateTimeFormatter.ISO_LOCAL_DATE)
+                    val t = LocalTime.parse(normTime, DateTimeFormatter.ofPattern("HH:mm"))
+                    LocalDateTime.of(d, t).isBefore(warsawNow.plusMinutes(cutoffMin))
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            val hasLaterSellableStop = (1 until numSegments).any { !isStopPastSalesCutoff(stops[it]) }
+            val originPastSalesCutoff = isStopPastSalesCutoff(stops.first()) && hasLaterSellableStop
+
+            // 1. Direct Fast-Path A -> B (skip doomed WebView search if origin sales already closed on delayed/in-transit train)
             var fpWagonsUnavailable = false
             var fpStandingStatus: String? = null
             var fpAltClassAvailable = false
-            if (fastPath && numSegments > 1) {
+            if (fastPath && numSegments > 1 && !originPastSalesCutoff) {
                 val sFirst = stops.first()
                 val sLast = stops.last()
                 val fullDep = sFirst.departureTime.ifBlank { sFirst.arrivalTime }.ifBlank { departureTime ?: "12:00" }
+                val fullArr = sLast.arrivalTime.ifBlank { sLast.departureTime }
                 val fullDate = RouteHelpers.computeSegmentDate(travelDate, sFirst.dayOffset)
 
                 onProgress(14, "Szybki skan: ${sFirst.name} -> ${sLast.name}...")
@@ -1832,8 +1985,11 @@ class EbiletWebViewScanner(
                             travelDate = travelDate,
                             fastPathUsed = true,
                             totalRouteSegments = numSegments,
-                            carriageOrder = lastCarriageOrder.toList(),
+                            alternateClassAvailable = fullScan.alternateClassAvailable,
+                            carriageOrder = resolveFinalCarriageOrder(),
                             wagonLayouts = HashMap(lastWagonLayouts),
+                            unavailableCarriages = capturedUnavailableCarriages.distinct(),
+                            warsCarriageNo = capturedWarsCarriageNo.get(),
                             segments = listOf(
                                 SegmentAvailabilityMap(
                                     segmentIndex = 0,
@@ -1846,7 +2002,10 @@ class EbiletWebViewScanner(
                                     segmentDate = fullDate,
                                     carriages = fullScan.carriages,
                                     seatTags = fullScan.seatTags,
-                                    status = "OK"
+                                    status = "OK",
+                                    alternateClassAvailable = fullScan.alternateClassAvailable,
+                                    arrivalTime = fullArr,
+                                    partialWagonWarning = fullScan.partialWagonWarning
                                 )
                             )
                         )
@@ -1876,6 +2035,7 @@ class EbiletWebViewScanner(
                         val sa = stops[aIdx]
                         val sb = stops[bIdx]
                         val subDep = sa.departureTime.ifBlank { sa.arrivalTime }.ifBlank { departureTime ?: "12:00" }
+                        val subArr = sb.arrivalTime.ifBlank { sb.departureTime }
                         val subDate = RouteHelpers.computeSegmentDate(travelDate, sa.dayOffset)
                         val subDur = RouteHelpers.computeDurationMin(sa, sb, 30 * (bIdx - aIdx).coerceAtLeast(1))
 
@@ -1907,10 +2067,14 @@ class EbiletWebViewScanner(
                                         segmentDate = subDate,
                                         carriages = directRes.scan.carriages,
                                         seatTags = directRes.scan.seatTags,
-                                        status = "OK"
+                                        status = "OK",
+                                        alternateClassAvailable = directRes.scan.alternateClassAvailable,
+                                        arrivalTime = subArr,
+                                        partialWagonWarning = directRes.scan.partialWagonWarning
                                     ) to false
                                 }
                                 is DirectGrmResult.SoldOut -> {
+                                    if (directRes.alternateClassAvailable) fpAltClassAvailable = true
                                     Log.i(TAG, "[DIRECT GRM] Split Fast-Path SOLD_OUT: ${sa.name} -> ${sb.name} (${directRes.reason})")
                                     return null to GrmParser.isSeatmapWagonsUnavailableError(directRes.reason)
                                 }
@@ -1946,7 +2110,10 @@ class EbiletWebViewScanner(
                                     segmentDate = subDate,
                                     carriages = subScan.carriages,
                                     seatTags = subScan.seatTags,
-                                    status = "OK"
+                                    status = "OK",
+                                    alternateClassAvailable = subScan.alternateClassAvailable,
+                                    arrivalTime = subArr,
+                                    partialWagonWarning = subScan.partialWagonWarning
                                 ) to false
                             } else null to false
                         } catch (_: TimeoutCancellationException) {
@@ -1955,6 +2122,7 @@ class EbiletWebViewScanner(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: GraphicReservationException) {
+                            if (e.alternateClassAvailable) fpAltClassAvailable = true
                             null to GrmParser.isSeatmapWagonsUnavailableError(e.message)
                         } catch (_: Exception) {
                             null to false
@@ -1999,13 +2167,16 @@ class EbiletWebViewScanner(
                                 travelDate = travelDate,
                                 fastPathUsed = true,
                                 totalRouteSegments = numSegments,
-                                carriageOrder = lastCarriageOrder.toList(),
+                                alternateClassAvailable = fpAltClassAvailable || indexed.any { it.alternateClassAvailable },
+                                carriageOrder = resolveFinalCarriageOrder(),
                                 wagonLayouts = HashMap(lastWagonLayouts),
+                                unavailableCarriages = capturedUnavailableCarriages.distinct(),
+                                warsCarriageNo = capturedWarsCarriageNo.get(),
                                 segments = indexed
                             )
                         }
                     }
-                    onProgress(24, "Podział trasy nie znalazł jednego miejsca na całość - skanuję wszystkie $numSegments odcinków...")
+                    onProgress(24, "Podział trasy nie znalazł jednego miejsca na całość - skanuję wszystkie ${formatSegmentsPl(numSegments)}...")
                 }
             }
 
@@ -2014,6 +2185,7 @@ class EbiletWebViewScanner(
             val directMaxPct = 72
             val completed = AtomicInteger(0)
             val resultsByIdx = arrayOfNulls<SegmentAvailabilityMap>(numSegments)
+            val wafClearedOnce = AtomicBoolean(false)
 
             suspend fun scanSegmentViaWebView(
                 worker: WorkerWebView,
@@ -2026,6 +2198,7 @@ class EbiletWebViewScanner(
                 val sFrom = stops[idx]
                 val sTo = stops[idx + 1]
                 val segDep = sFrom.departureTime.ifBlank { sFrom.arrivalTime }.ifBlank { departureTime ?: "12:00" }
+                val segArr = sTo.arrivalTime.ifBlank { sTo.departureTime }
                 val segDate = RouteHelpers.computeSegmentDate(travelDate, sFrom.dayOffset)
                 val segDur = RouteHelpers.computeDurationMin(sFrom, sTo, 30)
 
@@ -2033,6 +2206,8 @@ class EbiletWebViewScanner(
                 var seatTags: Map<String, List<String>> = emptyMap()
                 var status = "OK"
                 var errReason: String? = null
+                var partialWarn: String? = null
+                var isTimeout = false
                 val stepTicks = AtomicInteger(0)
                 val safeTotal = rangeTotalCount.coerceAtLeast(1)
                 var standingStatus: String? = null
@@ -2062,6 +2237,8 @@ class EbiletWebViewScanner(
                     }
                     carriages = segScan.carriages
                     seatTags = segScan.seatTags
+                    partialWarn = segScan.partialWagonWarning
+                    altClassAvailable = segScan.alternateClassAvailable
                     if (carriages.values.none { it.isNotEmpty() }) {
                         status = "SOLD_OUT"
                         errReason = "Brak wolnych miejsc w Klasie $ticketClass."
@@ -2072,6 +2249,7 @@ class EbiletWebViewScanner(
                     Log.w(TAG, "WebView segment timeout (75s) for ${sFrom.name} -> ${sTo.name}")
                     status = "SCRAPE_ERROR"
                     errReason = "SCRAPE_ERROR: Przekroczono limit czasu skanowania odcinka (75s)."
+                    isTimeout = true
                     carriages = emptyMap()
                     seatTags = emptyMap()
                 } catch (e: CancellationException) {
@@ -2079,6 +2257,7 @@ class EbiletWebViewScanner(
                 } catch (e: GraphicReservationException) {
                     status = if (GrmParser.isSoldOutReason(e.message)) "SOLD_OUT" else "SCRAPE_ERROR"
                     errReason = e.message
+                    isTimeout = e.isTimeout
                     carriages = emptyMap()
                     seatTags = emptyMap()
                     if (status == "SOLD_OUT") {
@@ -2112,15 +2291,27 @@ class EbiletWebViewScanner(
                     status = status,
                     errorReason = errReason,
                     standingStatus = standingStatus,
-                    alternateClassAvailable = altClassAvailable
+                    alternateClassAvailable = altClassAvailable,
+                    arrivalTime = segArr,
+                    partialWagonWarning = partialWarn,
+                    isTimeout = isTimeout
                 )
             }
 
-            // If we don't have a GRM template yet (e.g. fastPath=false), scan segment 0 via WebView first
-            // so its intercepted /grm/sklad/wbnet/ template + headers unlock Direct GRM for all remaining segments.
+            // If we don't have a GRM template yet (e.g. fastPath=false or delayed origin past sales cutoff),
+            // scan the FIRST sellable segment via WebView first so its intercepted /grm/sklad/wbnet/ template
+            // + api_key unlock Direct GRM for all remaining segments — INCLUDING already-departed/delayed opening legs!
             if (capturedGrmTemplate.get() == null && numSegments > 1) {
                 ensureActive()
-                resultsByIdx[0] = scanSegmentViaWebView(pool[0], 0, progressBase, progressBase + 10, null, 1)
+                val seedIdx = (0 until numSegments).firstOrNull { !isStopPastSalesCutoff(stops[it]) } ?: 0
+                if (seedIdx > 0) {
+                    onProgress(
+                        progressBase,
+                        "Opóźniony/bieżący odcinek — pobieram klucz GRM z otwartego odcinka (${stops[seedIdx].name} -> ${stops[seedIdx + 1].name})..."
+                    )
+                    Log.i(TAG, "[DELAYED DIRECT GRM] Origin past e-IC cutoff; seeding GRM template from sellable segment $seedIdx")
+                }
+                resultsByIdx[seedIdx] = scanSegmentViaWebView(pool[0], seedIdx, progressBase, progressBase + 10, null, 1)
             }
 
             // Phase 3A: Direct GRM API fast-scan on pool[0] (stays parked on ebilet.intercity.pl)
@@ -2141,6 +2332,7 @@ class EbiletWebViewScanner(
                                 val sFrom = stops[idx]
                                 val sTo = stops[idx + 1]
                                 val segDep = sFrom.departureTime.ifBlank { sFrom.arrivalTime }.ifBlank { departureTime ?: "12:00" }
+                                val segArr = sTo.arrivalTime.ifBlank { sTo.departureTime }
                                 val segDate = RouteHelpers.computeSegmentDate(travelDate, sFrom.dayOffset)
                                 val segDur = RouteHelpers.computeDurationMin(sFrom, sTo, 30)
 
@@ -2174,7 +2366,10 @@ class EbiletWebViewScanner(
                                             segmentDate = segDate,
                                             carriages = directRes.scan.carriages,
                                             seatTags = directRes.scan.seatTags,
-                                            status = "OK"
+                                            status = "OK",
+                                            alternateClassAvailable = directRes.scan.alternateClassAvailable,
+                                            arrivalTime = segArr,
+                                            partialWagonWarning = directRes.scan.partialWagonWarning
                                         )
                                     }
                                     is DirectGrmResult.SoldOut -> {
@@ -2182,7 +2377,7 @@ class EbiletWebViewScanner(
                                         val doneNow = completed.incrementAndGet()
                                         val pct = (progressBase + (doneNow * (directMaxPct - progressBase) / numSegments)).coerceIn(progressBase, directMaxPct)
                                         onProgress(pct, "Szybki odczyt GRM $doneNow/$numSegments: ${sFrom.name} -> ${sTo.name} (brak miejsc)")
-                                        Log.i(TAG, "[DIRECT GRM] Segment $idx SOLD_OUT (${sFrom.name} -> ${sTo.name}): ${directRes.reason}")
+                                        Log.i(TAG, "[DIRECT GRM] Segment $idx SOLD_OUT (${sFrom.name} -> ${sTo.name}, altClass=${directRes.alternateClassAvailable}): ${directRes.reason}")
                                         resultsByIdx[idx] = SegmentAvailabilityMap(
                                             segmentIndex = idx,
                                             fromStation = sFrom.name,
@@ -2194,14 +2389,21 @@ class EbiletWebViewScanner(
                                             segmentDate = segDate,
                                             carriages = emptyMap(),
                                             status = "SOLD_OUT",
-                                            errorReason = directRes.reason
+                                            errorReason = directRes.reason,
+                                            alternateClassAvailable = directRes.alternateClassAvailable,
+                                            arrivalTime = segArr
                                         )
                                     }
                                     is DirectGrmResult.Fallback -> {
                                         Log.i(TAG, "[DIRECT GRM] Segment $idx fallback to WebView (${sFrom.name} -> ${sTo.name}): ${directRes.reason}")
-                                        if (directRes.isAuthOrBlocked && consecutiveAuthFailures.incrementAndGet() >= 2) {
-                                            abortDirect.set(true)
-                                            Log.w(TAG, "[DIRECT GRM] Aborting remaining Direct GRM attempts after 2 auth/block failures; falling back to WebView pool")
+                                        if (directRes.isAuthOrBlocked) {
+                                            if (wafClearedOnce.compareAndSet(false, true)) {
+                                                clearCookiesSynchronouslyOnWaf()
+                                            }
+                                            if (consecutiveAuthFailures.incrementAndGet() >= 2) {
+                                                abortDirect.set(true)
+                                                Log.w(TAG, "[DIRECT GRM] Aborting remaining Direct GRM attempts after 2 auth/block failures; falling back to WebView pool")
+                                            }
                                         }
                                     }
                                 }
@@ -2211,13 +2413,18 @@ class EbiletWebViewScanner(
                 }
             }
 
-            // Phase 3B: WebView UI pool fallback for any remaining segments
-            val remainingIndices = (0 until numSegments).filter { resultsByIdx[it] == null }
+            // Phase 3B: WebView UI pool fallback for remaining segments — prioritize sellable segments first
+            // so if a later segment captures a GRM template, delayed/past opening segments immediately run via Direct GRM!
+            val remainingIndices = (0 until numSegments)
+                .filter { resultsByIdx[it] == null }
+                .sortedBy { if (isStopPastSalesCutoff(stops[it])) 1 else 0 }
             if (remainingIndices.isEmpty()) {
-                onProgress(95, "Odczytano wszystkie $numSegments odcinków przez GRM API...")
+                onProgress(95, "Odczytano wszystkie ${formatSegmentsPl(numSegments)} przez GRM API...")
             } else {
                 val phase3bStart = (progressBase + (completed.get() * (directMaxPct - progressBase) / numSegments)).coerceIn(progressBase, directMaxPct)
                 val fallbackDone = AtomicInteger(0)
+                val direct3bAuthFails = AtomicInteger(0)
+                val abortDirect3b = AtomicBoolean(false)
                 val targetWorkers = minOf(webViewConcurrency, remainingIndices.size).coerceAtLeast(1)
                 while (pool.size < targetWorkers) {
                     ensureActive()
@@ -2233,14 +2440,101 @@ class EbiletWebViewScanner(
                             ensureActive()
                             val worker = synchronized(poolLock) { availablePool.removeFirst() }
                             try {
-                                resultsByIdx[idx] = scanSegmentViaWebView(
-                                    worker = worker,
-                                    idx = idx,
-                                    progressRangeStart = phase3bStart,
-                                    progressRangeEnd = 95,
-                                    rangeDoneCounter = fallbackDone,
-                                    rangeTotalCount = remainingIndices.size
-                                )
+                                val tmplNow = capturedGrmTemplate.get()
+                                var directHandled = false
+                                if (tmplNow != null && !abortDirect3b.get()) {
+                                    val sFrom = stops[idx]
+                                    val sTo = stops[idx + 1]
+                                    val segDep = sFrom.departureTime.ifBlank { sFrom.arrivalTime }.ifBlank { departureTime ?: "12:00" }
+                                    val segArr = sTo.arrivalTime.ifBlank { sTo.departureTime }
+                                    val segDate = RouteHelpers.computeSegmentDate(travelDate, sFrom.dayOffset)
+                                    val segDur = RouteHelpers.computeDurationMin(sFrom, sTo, 30)
+                                    when (
+                                        val directRes = scanRelationViaDirectGrm(
+                                            worker = worker,
+                                            template = tmplNow,
+                                            fromStop = sFrom,
+                                            toStop = sTo,
+                                            fromEpa = stopEpaByIdx.getOrNull(idx),
+                                            toEpa = stopEpaByIdx.getOrNull(idx + 1),
+                                            travelDate = travelDate,
+                                            fallbackDepTime = segDep,
+                                            ticketClass = ticketClass
+                                        )
+                                    ) {
+                                        is DirectGrmResult.Ok -> {
+                                            direct3bAuthFails.set(0)
+                                            directHandled = true
+                                            val doneNow = completed.incrementAndGet()
+                                            val fbNow = fallbackDone.incrementAndGet()
+                                            val span = (95 - phase3bStart).coerceAtLeast(1)
+                                            val pct = (phase3bStart + (fbNow * span / remainingIndices.size.coerceAtLeast(1))).coerceIn(phase3bStart, 95)
+                                            onProgress(pct, "Szybki odczyt GRM $doneNow/$numSegments: ${sFrom.name} -> ${sTo.name}")
+                                            Log.i(TAG, "[PHASE 3B -> DIRECT GRM] Segment $idx OK (${sFrom.name} -> ${sTo.name})")
+                                            resultsByIdx[idx] = SegmentAvailabilityMap(
+                                                segmentIndex = idx,
+                                                fromStation = sFrom.name,
+                                                toStation = sTo.name,
+                                                departureTime = segDep,
+                                                durationMin = segDur,
+                                                fromEva = sFrom.evaCode,
+                                                toEva = sTo.evaCode,
+                                                segmentDate = segDate,
+                                                carriages = directRes.scan.carriages,
+                                                seatTags = directRes.scan.seatTags,
+                                                status = "OK",
+                                                alternateClassAvailable = directRes.scan.alternateClassAvailable,
+                                                arrivalTime = segArr,
+                                                partialWagonWarning = directRes.scan.partialWagonWarning
+                                            )
+                                        }
+                                        is DirectGrmResult.SoldOut -> {
+                                            direct3bAuthFails.set(0)
+                                            directHandled = true
+                                            val doneNow = completed.incrementAndGet()
+                                            val fbNow = fallbackDone.incrementAndGet()
+                                            val span = (95 - phase3bStart).coerceAtLeast(1)
+                                            val pct = (phase3bStart + (fbNow * span / remainingIndices.size.coerceAtLeast(1))).coerceIn(phase3bStart, 95)
+                                            onProgress(pct, "Szybki odczyt GRM $doneNow/$numSegments: ${sFrom.name} -> ${sTo.name} (brak miejsc)")
+                                            Log.i(TAG, "[PHASE 3B -> DIRECT GRM] Segment $idx SOLD_OUT (altClass=${directRes.alternateClassAvailable})")
+                                            resultsByIdx[idx] = SegmentAvailabilityMap(
+                                                segmentIndex = idx,
+                                                fromStation = sFrom.name,
+                                                toStation = sTo.name,
+                                                departureTime = segDep,
+                                                durationMin = segDur,
+                                                fromEva = sFrom.evaCode,
+                                                toEva = sTo.evaCode,
+                                                segmentDate = segDate,
+                                                carriages = emptyMap(),
+                                                status = "SOLD_OUT",
+                                                errorReason = directRes.reason,
+                                                alternateClassAvailable = directRes.alternateClassAvailable,
+                                                arrivalTime = segArr
+                                            )
+                                        }
+                                        is DirectGrmResult.Fallback -> {
+                                            if (directRes.isAuthOrBlocked) {
+                                                if (wafClearedOnce.compareAndSet(false, true)) {
+                                                    clearCookiesSynchronouslyOnWaf()
+                                                }
+                                                if (direct3bAuthFails.incrementAndGet() >= 2) {
+                                                    abortDirect3b.set(true)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (!directHandled) {
+                                    resultsByIdx[idx] = scanSegmentViaWebView(
+                                        worker = worker,
+                                        idx = idx,
+                                        progressRangeStart = phase3bStart,
+                                        progressRangeEnd = 95,
+                                        rangeDoneCounter = fallbackDone,
+                                        rangeTotalCount = remainingIndices.size
+                                    )
+                                }
                             } finally {
                                 synchronized(poolLock) { availablePool.addLast(worker) }
                             }
@@ -2249,38 +2543,108 @@ class EbiletWebViewScanner(
                 }.awaitAll()
             }
 
-            // Phase 3C: Sequential retry on pool[0] for transient non-metro-hub WebView UI errors (e.g. price-loader stall)
+            // Phase 3C: Sequential retry on pool[0] for transient/closed-sales errors (tries Direct GRM first when template exists!)
+            val hasCapturedTemplateNow = capturedGrmTemplate.get() != null
             val retryCandidates = resultsByIdx.mapIndexedNotNull { idx, seg ->
                 if (seg == null || seg.status != "SCRAPE_ERROR") {
                     null
                 } else {
                     val isMetroHop = RouteHelpers.isSameMetroHub(seg.fromStation, seg.toStation) && seg.durationMin <= 15
                     val errLow = (seg.errorReason ?: "").lowercase()
-                    val isTransient = listOf(
+                    val isTransient = seg.isTimeout || listOf(
                         "nie udało się wybrać klasy",
                         "not_found",
                         "timeout",
+                        "limit czasu",
                         "kafelek pociągu zniknął"
-                    ).any { it in errLow }
+                    ).any { it in errLow } || (hasCapturedTemplateNow && (
+                        "nie znaleziono pociągu" in errLow || "nie znalazł żadnych połączeń" in errLow
+                    ))
                     if (!isMetroHop && isTransient) idx else null
                 }
-            }.take(3)
+            }.take(4)
 
             for (idx in retryCandidates) {
                 ensureActive()
                 val failedSeg = resultsByIdx[idx] ?: continue
-                onProgress(95, "Ponawiam odczyt odcinka ${failedSeg.fromStation} -> ${failedSeg.toStation}...")
-                delay(800L)
-                val retried = scanSegmentViaWebView(
-                    worker = pool[0],
-                    idx = idx,
-                    progressRangeStart = 95,
-                    progressRangeEnd = 96,
-                    rangeDoneCounter = null,
-                    rangeTotalCount = 1
-                )
-                if (retried.status != "SCRAPE_ERROR") {
-                    resultsByIdx[idx] = retried
+                val tmplRetry = capturedGrmTemplate.get()
+                var recoveredViaDirect = false
+                if (tmplRetry != null) {
+                    val sFrom = stops[idx]
+                    val sTo = stops[idx + 1]
+                    val segDep = sFrom.departureTime.ifBlank { sFrom.arrivalTime }.ifBlank { departureTime ?: "12:00" }
+                    val segArr = sTo.arrivalTime.ifBlank { sTo.departureTime }
+                    val segDate = RouteHelpers.computeSegmentDate(travelDate, sFrom.dayOffset)
+                    val segDur = RouteHelpers.computeDurationMin(sFrom, sTo, 30)
+                    onProgress(95, "Odczyt GRM odcinka ${sFrom.name} -> ${sTo.name}...")
+                    when (
+                        val directRes = scanRelationViaDirectGrm(
+                            worker = pool[0],
+                            template = tmplRetry,
+                            fromStop = sFrom,
+                            toStop = sTo,
+                            fromEpa = stopEpaByIdx.getOrNull(idx),
+                            toEpa = stopEpaByIdx.getOrNull(idx + 1),
+                            travelDate = travelDate,
+                            fallbackDepTime = segDep,
+                            ticketClass = ticketClass
+                        )
+                    ) {
+                        is DirectGrmResult.Ok -> {
+                            recoveredViaDirect = true
+                            Log.i(TAG, "[PHASE 3C DIRECT GRM] Recovered segment $idx (${sFrom.name} -> ${sTo.name})")
+                            resultsByIdx[idx] = SegmentAvailabilityMap(
+                                segmentIndex = idx,
+                                fromStation = sFrom.name,
+                                toStation = sTo.name,
+                                departureTime = segDep,
+                                durationMin = segDur,
+                                fromEva = sFrom.evaCode,
+                                toEva = sTo.evaCode,
+                                segmentDate = segDate,
+                                carriages = directRes.scan.carriages,
+                                seatTags = directRes.scan.seatTags,
+                                status = "OK",
+                                alternateClassAvailable = directRes.scan.alternateClassAvailable,
+                                arrivalTime = segArr,
+                                partialWagonWarning = directRes.scan.partialWagonWarning
+                            )
+                        }
+                        is DirectGrmResult.SoldOut -> {
+                            recoveredViaDirect = true
+                            resultsByIdx[idx] = SegmentAvailabilityMap(
+                                segmentIndex = idx,
+                                fromStation = sFrom.name,
+                                toStation = sTo.name,
+                                departureTime = segDep,
+                                durationMin = segDur,
+                                fromEva = sFrom.evaCode,
+                                toEva = sTo.evaCode,
+                                segmentDate = segDate,
+                                carriages = emptyMap(),
+                                status = "SOLD_OUT",
+                                errorReason = directRes.reason,
+                                alternateClassAvailable = directRes.alternateClassAvailable,
+                                arrivalTime = segArr
+                            )
+                        }
+                        is DirectGrmResult.Fallback -> Unit
+                    }
+                }
+                if (!recoveredViaDirect && !isStopPastSalesCutoff(stops[idx])) {
+                    onProgress(95, "Ponawiam odczyt odcinka ${failedSeg.fromStation} -> ${failedSeg.toStation}...")
+                    delay(800L)
+                    val retried = scanSegmentViaWebView(
+                        worker = pool[0],
+                        idx = idx,
+                        progressRangeStart = 95,
+                        progressRangeEnd = 96,
+                        rangeDoneCounter = null,
+                        rangeTotalCount = 1
+                    )
+                    if (retried.status != "SCRAPE_ERROR") {
+                        resultsByIdx[idx] = retried
+                    }
                 }
             }
 
@@ -2290,11 +2654,12 @@ class EbiletWebViewScanner(
             fun isUnsellableMetroBoundary(seg: SegmentAvailabilityMap): Boolean {
                 if (seg.status != "SCRAPE_ERROR") return false
                 val errLow = (seg.errorReason ?: "").lowercase()
-                val matchesKnown = listOf(
+                val matchesKnown = seg.isTimeout || listOf(
                     "nie znaleziono pociągu",
                     "nie prowadzi sprzedaży biletów na krótkie odcinki",
                     "nie znalazł żadnych połączeń",
-                    "timeout"
+                    "timeout",
+                    "limit czasu"
                 ).any { it in errLow }
                 if (!matchesKnown) return false
                 if (!RouteHelpers.isSameMetroHub(seg.fromStation, seg.toStation)) return false
@@ -2308,6 +2673,7 @@ class EbiletWebViewScanner(
                 stopTo: StationStop
             ): SegmentAvailabilityMap? {
                 val mergedDur = RouteHelpers.computeDurationMin(stopFrom, stopTo, first.durationMin + second.durationMin)
+                val mergedArr = stopTo.arrivalTime.ifBlank { stopTo.departureTime }.ifBlank { second.arrivalTime }
                 return try {
                     val mergedScan = withTimeout(60_000L) {
                         scanSingleRelation(
@@ -2335,7 +2701,10 @@ class EbiletWebViewScanner(
                         carriages = cars,
                         seatTags = mergedScan.seatTags,
                         status = if (cars.values.any { it.isNotEmpty() }) "OK" else "SOLD_OUT",
-                        errorReason = if (cars.values.any { it.isNotEmpty() }) null else "Brak wolnych miejsc w Klasie $ticketClass."
+                        errorReason = if (cars.values.any { it.isNotEmpty() }) null else "Brak wolnych miejsc w Klasie $ticketClass.",
+                        alternateClassAvailable = mergedScan.alternateClassAvailable,
+                        arrivalTime = mergedArr,
+                        partialWagonWarning = mergedScan.partialWagonWarning
                     )
                 } catch (e: GraphicReservationException) {
                     if (GrmParser.isSoldOutReason(e.message)) {
@@ -2351,7 +2720,10 @@ class EbiletWebViewScanner(
                             carriages = emptyMap(),
                             seatTags = emptyMap(),
                             status = "SOLD_OUT",
-                            errorReason = e.message ?: "Brak wolnych miejsc w Klasie $ticketClass."
+                            errorReason = e.message ?: "Brak wolnych miejsc w Klasie $ticketClass.",
+                            standingStatus = e.standingStatus,
+                            alternateClassAvailable = e.alternateClassAvailable,
+                            arrivalTime = mergedArr
                         )
                     } else {
                         null
@@ -2381,7 +2753,9 @@ class EbiletWebViewScanner(
                 val headSeg = scannedList[0]
                 val nextSeg = scannedList[1]
                 onProgress(98, "Łączę niesprzedawalny odcinek początkowy aglomeracji (${headSeg.fromStation} -> ${nextSeg.toStation})...")
-                val merged = scanMergedBoundary(headSeg, nextSeg, stops[0], stops[2])
+                // Fix 4-stop dual metro merge: when scannedList.size == 2 (tail already merged), target is stops.last()
+                val targetStop = if (scannedList.size == 2) stops.last() else stops[2]
+                val merged = scanMergedBoundary(headSeg, nextSeg, stops[0], targetStop)
                 if (merged != null) {
                     scannedList[0] = merged
                     scannedList.removeAt(1)
@@ -2397,9 +2771,11 @@ class EbiletWebViewScanner(
                 totalRouteSegments = finalSegments.size,
                 fullRouteStandingStatus = fpStandingStatus,
                 alternateClassAvailable = fpAltClassAvailable || finalSegments.any { it.alternateClassAvailable },
-                carriageOrder = lastCarriageOrder.toList(),
+                carriageOrder = resolveFinalCarriageOrder(),
                 wagonLayouts = HashMap(lastWagonLayouts),
-                segments = finalSegments
+                segments = finalSegments,
+                unavailableCarriages = capturedUnavailableCarriages.distinct(),
+                warsCarriageNo = capturedWarsCarriageNo.get()
             )
         } finally {
             directGrmPending.values.forEach { it.cancel() }
@@ -2408,12 +2784,204 @@ class EbiletWebViewScanner(
             for (w in pool) {
                 destroyWorkerWebView(w)
             }
-            mainHandler.post {
-                try {
-                    CookieManager.getInstance().removeAllCookies(null)
-                    CookieManager.getInstance().flush()
-                } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Re-scans ONLY segments marked `SCRAPE_ERROR` in `existingMap` and merges the fresh results
+     * back into the existing availability map (preserving all previously successful segments).
+     */
+    suspend fun retryFailedSegments(
+        existingMap: FullTrainAvailabilityMap,
+        ticketClass: Int = 2,
+        passengerCount: Int = 1
+    ): FullTrainAvailabilityMap = coroutineScope {
+        val failedIndices = existingMap.segments.withIndex()
+            .filter { it.value.status == "SCRAPE_ERROR" }
+            .map { it.index }
+        if (failedIndices.isEmpty()) return@coroutineScope existingMap
+
+        capturedGrmHeaders.clear()
+        capturedGrmTemplate.set(null)
+        directGrmPending.clear()
+        lastWagonLayouts.clear()
+        lastWagonLayouts.putAll(existingMap.wagonLayouts)
+        lastCarriageOrder.clear()
+        lastCarriageOrder.addAll(existingMap.carriageOrder)
+        deterministicCarriageOrder.set(existingMap.carriageOrder)
+        capturedUnavailableCarriages.clear()
+        capturedUnavailableCarriages.addAll(existingMap.unavailableCarriages)
+        capturedWarsCarriageNo.set(existingMap.warsCarriageNo)
+
+        val pool = ArrayList<WorkerWebView>(webViewConcurrency)
+        try {
+            val firstWorker = createWorkerWebView()
+            pool.add(firstWorker)
+            onAttachDebugWebView?.invoke(firstWorker.webView)
+            warmupWorkerWebView(pool[0])
+
+            if (existingMap.noSeatmapMode) {
+                val webViewTransport = object : NonGrmScanner.EicHttpTransport {
+                    override suspend fun get(url: String): String? = webViewFetchGet(pool[0].webView, url)
+                    override suspend fun postJson(url: String, jsonBody: String): String? =
+                        webViewFetchPostJson(pool[0].webView, url, jsonBody)
                 }
+                val firstSeg = existingMap.segments.first()
+                val lastSeg = existingMap.segments.last()
+                val stops = scheduleClient.resolveRealRoute(
+                    fromStation = firstSeg.fromStation,
+                    toStation = lastSeg.toStation,
+                    travelDate = existingMap.travelDate,
+                    trainNumber = existingMap.trainNumber,
+                    depTime = firstSeg.departureTime
+                )
+                return@coroutineScope NonGrmScanner.scanNonGrmTrainFromStops(
+                    stops = stops,
+                    travelDate = existingMap.travelDate,
+                    trainNumber = existingMap.trainNumber,
+                    depTime = firstSeg.departureTime,
+                    ticketClass = ticketClass,
+                    transport = webViewTransport,
+                    onProgress = onProgress,
+                    passengerCount = passengerCount
+                )
+            }
+
+            val updatedSegments = existingMap.segments.toMutableList()
+            val totalToRetry = failedIndices.size
+            val doneCount = AtomicInteger(0)
+
+            for (segIdx in failedIndices) {
+                ensureActive()
+                val seg = updatedSegments[segIdx]
+                val segDate = seg.segmentDate.ifBlank { existingMap.travelDate }
+                val segDep = seg.departureTime.ifBlank { "12:00" }
+                val segArr = seg.arrivalTime.ifBlank { RouteHelpers.addMinutesToTime(segDep, seg.durationMin) }
+                val basePct = (20 + (doneCount.get() * 75 / totalToRetry.coerceAtLeast(1))).coerceIn(20, 94)
+                onProgress(basePct, "Ponawiam błędny odcinek ${doneCount.get() + 1}/$totalToRetry: ${seg.fromStation} -> ${seg.toStation}...")
+
+                val tmpl = capturedGrmTemplate.get()
+                var handledDirect = false
+                if (tmpl != null) {
+                    val fromStop = StationStop(0, seg.fromEva, seg.fromStation, 0, 0, segDep, segDep)
+                    val toStop = StationStop(1, seg.toEva, seg.toStation, seg.durationMin, seg.durationMin, segArr, segArr)
+                    val fromEpa = withContext(Dispatchers.IO) { resolveStationEpa(fromStop) }
+                    val toEpa = withContext(Dispatchers.IO) { resolveStationEpa(toStop) }
+                    when (
+                        val directRes = scanRelationViaDirectGrm(
+                            worker = pool[0],
+                            template = tmpl,
+                            fromStop = fromStop,
+                            toStop = toStop,
+                            fromEpa = fromEpa,
+                            toEpa = toEpa,
+                            travelDate = segDate,
+                            fallbackDepTime = segDep,
+                            ticketClass = ticketClass
+                        )
+                    ) {
+                        is DirectGrmResult.Ok -> {
+                            handledDirect = true
+                            updatedSegments[segIdx] = seg.copy(
+                                carriages = directRes.scan.carriages,
+                                seatTags = directRes.scan.seatTags,
+                                status = "OK",
+                                errorReason = null,
+                                standingStatus = null,
+                                alternateClassAvailable = directRes.scan.alternateClassAvailable,
+                                partialWagonWarning = directRes.scan.partialWagonWarning,
+                                isTimeout = false
+                            )
+                        }
+                        is DirectGrmResult.SoldOut -> {
+                            handledDirect = true
+                            updatedSegments[segIdx] = seg.copy(
+                                carriages = emptyMap(),
+                                seatTags = emptyMap(),
+                                status = "SOLD_OUT",
+                                errorReason = directRes.reason,
+                                alternateClassAvailable = directRes.alternateClassAvailable,
+                                partialWagonWarning = null,
+                                isTimeout = false
+                            )
+                        }
+                        is DirectGrmResult.Fallback -> {
+                            if (directRes.isAuthOrBlocked) clearCookiesSynchronouslyOnWaf()
+                        }
+                    }
+                }
+
+                if (!handledDirect) {
+                    try {
+                        val scan = withTimeout(75_000L) {
+                            scanSingleRelation(
+                                worker = pool[0],
+                                fromStation = seg.fromStation,
+                                toStation = seg.toStation,
+                                travelDate = segDate,
+                                departureTime = segDep,
+                                trainNumber = existingMap.trainNumber,
+                                ticketClass = ticketClass,
+                                fromEva = seg.fromEva,
+                                toEva = seg.toEva
+                            )
+                        }
+                        val hasSeats = scan.carriages.values.any { it.isNotEmpty() }
+                        updatedSegments[segIdx] = seg.copy(
+                            carriages = if (hasSeats) scan.carriages else emptyMap(),
+                            seatTags = if (hasSeats) scan.seatTags else emptyMap(),
+                            status = if (hasSeats) "OK" else "SOLD_OUT",
+                            errorReason = if (hasSeats) null else "Brak wolnych miejsc w Klasie $ticketClass.",
+                            standingStatus = null,
+                            alternateClassAvailable = scan.alternateClassAvailable,
+                            partialWagonWarning = scan.partialWagonWarning,
+                            isTimeout = false
+                        )
+                    } catch (_: TimeoutCancellationException) {
+                        updatedSegments[segIdx] = seg.copy(
+                            status = "SCRAPE_ERROR",
+                            errorReason = "SCRAPE_ERROR: Przekroczono limit czasu skanowania odcinka (75s).",
+                            isTimeout = true
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: GraphicReservationException) {
+                        val isSoldOut = GrmParser.isSoldOutReason(e.message)
+                        updatedSegments[segIdx] = seg.copy(
+                            carriages = emptyMap(),
+                            seatTags = emptyMap(),
+                            status = if (isSoldOut) "SOLD_OUT" else "SCRAPE_ERROR",
+                            errorReason = e.message,
+                            standingStatus = if (isSoldOut) e.standingStatus else null,
+                            alternateClassAvailable = if (isSoldOut) e.alternateClassAvailable else seg.alternateClassAvailable,
+                            isTimeout = e.isTimeout
+                        )
+                    } catch (e: Exception) {
+                        updatedSegments[segIdx] = seg.copy(
+                            status = "SCRAPE_ERROR",
+                            errorReason = e.message,
+                            isTimeout = false
+                        )
+                    }
+                }
+                doneCount.incrementAndGet()
+            }
+
+            onProgress(100, "Zakończono ponawianie błędnych odcinków!")
+            existingMap.copy(
+                alternateClassAvailable = existingMap.alternateClassAvailable || updatedSegments.any { it.alternateClassAvailable },
+                carriageOrder = resolveFinalCarriageOrder(),
+                wagonLayouts = HashMap(lastWagonLayouts),
+                segments = updatedSegments,
+                unavailableCarriages = capturedUnavailableCarriages.distinct(),
+                warsCarriageNo = capturedWarsCarriageNo.get()
+            )
+        } finally {
+            directGrmPending.values.forEach { it.cancel() }
+            directGrmPending.clear()
+            onAttachDebugWebView?.invoke(null)
+            for (w in pool) {
+                destroyWorkerWebView(w)
             }
         }
     }

@@ -38,19 +38,19 @@ FALLBACK_STATIONS: List[Dict[str, str]] = [
     {"eva_code": "5100069", "name": "Wrocław Główny"},
     {"eva_code": "5100020", "name": "Katowice"},
     {"eva_code": "5100317", "name": "Łódź Fabryczna"},
-    {"eva_code": "5100037", "name": "Łódź Widzew"},
-    {"eva_code": "5100038", "name": "Łódź Kaliska"},
+    {"eva_code": "5101974", "name": "Łódź Widzew"},
+    {"eva_code": "5100039", "name": "Łódź Kaliska"},
     {"eva_code": "5100032", "name": "Kutno"},
     {"eva_code": "5100005", "name": "Bydgoszcz Główna"},
     {"eva_code": "5104415", "name": "Żyrardów"},
     {"eva_code": "5100059", "name": "Świnoujście"},
-    {"eva_code": "5100119", "name": "Koluszki"},
+    {"eva_code": "5100024", "name": "Koluszki"},
     {"eva_code": "5100046", "name": "Opole Główne"},
-    {"eva_code": "5100097", "name": "Częstochowa"},
-    {"eva_code": "5100786", "name": "Częstochowa Stradom"},
-    {"eva_code": "5100191", "name": "Piotrków Trybunalski"},
-    {"eva_code": "5100201", "name": "Radomsko"},
-    {"eva_code": "5100210", "name": "Skierniewice"},
+    {"eva_code": "5100007", "name": "Częstochowa"},
+    {"eva_code": "5100235", "name": "Częstochowa Stradom"},
+    {"eva_code": "5100190", "name": "Piotrków Trybunalski"},
+    {"eva_code": "5100088", "name": "Radomsko"},
+    {"eva_code": "5100294", "name": "Skierniewice"},
     {"eva_code": "5102206", "name": "Modlin"},
     {"eva_code": "5100178", "name": "Nasielsk"},
     {"eva_code": "5100095", "name": "Ciechanów"},
@@ -257,12 +257,46 @@ def fetch_and_parse_pkp_stations():
     return list(stations_by_eva.values())
 
 
+def seed_fallback_stations_offline(db_path: str = None) -> int:
+    """Seeds only the built-in offline fallback stations without performing network requests."""
+    init_db(db_path)
+    stations = [_build_station_record(s["eva_code"], s["name"], "") for s in FALLBACK_STATIONS]
+    conn = get_connection(db_path)
+    try:
+        cur = conn.cursor()
+        cur.executemany(
+            """
+            INSERT INTO stations (eva_code, name, normalized_name, metropolitan_group, is_main_hub, ic_id)
+            VALUES (:eva_code, :name, :normalized_name, :metropolitan_group, :is_main_hub, :ic_id)
+            ON CONFLICT(eva_code) DO UPDATE SET
+                name = excluded.name,
+                normalized_name = excluded.normalized_name,
+                metropolitan_group = COALESCE(excluded.metropolitan_group, stations.metropolitan_group),
+                is_main_hub = excluded.is_main_hub,
+                ic_id = COALESCE(NULLIF(excluded.ic_id, ''), stations.ic_id)
+            """,
+            stations,
+        )
+        conn.commit()
+        return len(stations)
+    finally:
+        conn.close()
+
+
 def seed_stations_table(db_path: str = None):
     """Initializes and seeds the database with official PKP IC stations."""
     init_db(db_path)
     stations = fetch_and_parse_pkp_stations()
 
     if not stations:
+        conn_chk = get_connection(db_path)
+        try:
+            existing_count = conn_chk.execute("SELECT COUNT(*) FROM stations").fetchone()[0]
+        finally:
+            conn_chk.close()
+        if existing_count > 0:
+            print(f"Nie udało się pobrać stacji z sieci — zachowano istniejącą bazę ({existing_count} stacji).")
+            return existing_count
         print("Nie udało się pobrać stacji z sieci. Ładuję wbudowaną bazę bazową offline...")
         stations = [_build_station_record(s["eva_code"], s["name"], "") for s in FALLBACK_STATIONS]
 
@@ -278,7 +312,7 @@ def seed_stations_table(db_path: str = None):
                 normalized_name = excluded.normalized_name,
                 metropolitan_group = excluded.metropolitan_group,
                 is_main_hub = excluded.is_main_hub,
-                ic_id = excluded.ic_id
+                ic_id = COALESCE(NULLIF(excluded.ic_id, ''), stations.ic_id)
             """,
             stations,
         )

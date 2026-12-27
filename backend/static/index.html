@@ -6,23 +6,8 @@
   <title>SiadaICie — Wyszukiwarka wolnych miejsc PKP Intercity</title>
   <link rel="icon" type="image/png" href="/static/brand-logo.png">
   <link rel="apple-touch-icon" href="/static/brand-logo.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/tailwind.min.css">
   <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
-            display: ['"Bricolage Grotesque"', '"Plus Jakarta Sans"', 'sans-serif'],
-          }
-        }
-      }
-    };
-
     (function () {
       try {
         const saved = localStorage.getItem('siadaicie_theme');
@@ -96,19 +81,19 @@
       background-image: var(--top-glow);
       background-repeat: no-repeat;
       color: var(--text);
-      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Plus Jakarta Sans', 'Segoe UI Variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
       font-size: var(--text-body);
       line-height: 1.5;
       transition: background-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
     }
 
     .font-display {
-      font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
+      font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', 'Segoe UI Variable Display', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
       letter-spacing: -0.025em;
     }
 
     .section-title {
-      font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
+      font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', 'Segoe UI Variable Display', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: var(--text-heading);
       font-weight: 700;
       letter-spacing: -0.025em;
@@ -204,6 +189,10 @@
       gap: 2px;
     }
 
+    .seg-control.hidden {
+      display: none;
+    }
+
     .seg-control button {
       transition: background-color 0.18s var(--ease-out), color 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
     }
@@ -257,7 +246,7 @@
       position: relative;
     }
 
-    .plan-step-row:not(:last-child)::before {
+    .plan-step-row.has-next-step::before {
       content: '';
       position: absolute;
       left: 29px;
@@ -519,6 +508,14 @@
       opacity: 0.78;
     }
 
+    .wagon-seat-btn.is-excluded {
+      background-color: var(--error-bg);
+      color: var(--error);
+      border: 1.5px dashed var(--error);
+      opacity: 0.68;
+      text-decoration: line-through;
+    }
+
     .wagon-seat-btn.is-inspected {
       box-shadow: 0 0 0 2.5px var(--text);
       opacity: 1;
@@ -598,12 +595,12 @@
           </svg>
         </button>
 
-        <!-- Subtle Coffee Link -->
-        <a href="https://buycoffee.to/anonpaweu" target="_blank" rel="noopener noreferrer" title="Postaw kawę autorowi" class="hidden md:inline-flex items-center gap-1.5 text-[13px] font-semibold px-2 py-1.5 transition-opacity hover:opacity-80" style="color: var(--muted);">
-          <svg class="w-4 h-4 shrink-0" style="color: var(--accent);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <!-- Persistent Top-Right BuyCoffee Action (visible on all viewports) -->
+        <a id="buyCoffeeTopBtn" href="https://buycoffee.to/anonpaweu" target="_blank" rel="noopener noreferrer" title="Wesprzyj autora (BuyCoffee)" aria-label="Wesprzyj autora (BuyCoffee)" class="h-9 w-9 sm:h-10 sm:w-10 md:w-auto md:px-3 rounded-xl inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold shrink-0 transition-opacity hover:opacity-85" style="background-color: var(--accent-bg); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8zm4-4h2m4 0h2m4 0h2" />
           </svg>
-          <span>Postaw kawę</span>
+          <span class="hidden md:inline whitespace-nowrap">Postaw kawę</span>
         </a>
       </div>
     </div>
@@ -638,7 +635,7 @@
                 <span class="w-3 h-3 rounded-full shrink-0" style="border: 2.5px solid var(--navy);"></span>
                 <div class="flex-1 min-w-0">
                   <label for="fromStation" class="block text-[13px] font-medium leading-tight mb-0.5" style="color: var(--muted);">Stacja początkowa</label>
-                  <input type="text" id="fromStation" value="" autocomplete="off" placeholder="Skąd jedziesz? (np. Wrocław Główny)" oninput="handleStationSearch('fromStation', 'fromSuggestions'); toggleClearBtn('fromStation', 'clearFromBtn')" onkeydown="if (event.key === 'Enter') { event.preventDefault(); loadAvailableTrains(); }" class="w-full bg-transparent text-[15px] font-semibold focus:outline-none placeholder:font-normal placeholder:opacity-50" style="color: var(--text);" />
+                  <input type="text" id="fromStation" value="" autocomplete="off" placeholder="Skąd jedziesz? (np. Wrocław Główny)" oninput="handleStationSearch('fromStation', 'fromSuggestions'); toggleClearBtn('fromStation', 'clearFromBtn'); renderRecentStationsRow();" onkeydown="if (event.key === 'Enter') { event.preventDefault(); loadAvailableTrains(); }" class="w-full bg-transparent text-[15px] font-semibold focus:outline-none placeholder:font-normal placeholder:opacity-50" style="color: var(--text);" />
                 </div>
                 <button id="clearFromBtn" type="button" onclick="clearStationField('fromStation', 'fromSuggestions', 'clearFromBtn')" class="hidden w-7 h-7 rounded-full items-center justify-center hover:opacity-75" style="color: var(--muted);" title="Wyczyść">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -662,7 +659,7 @@
                 <span class="w-3 h-3 rounded-full shrink-0" style="background-color: var(--accent);"></span>
                 <div class="flex-1 min-w-0">
                   <label for="toStation" class="block text-[13px] font-medium leading-tight mb-0.5" style="color: var(--muted);">Stacja docelowa</label>
-                  <input type="text" id="toStation" value="" autocomplete="off" placeholder="Dokąd jedziesz? (np. Warszawa Centralna)" oninput="handleStationSearch('toStation', 'toSuggestions'); toggleClearBtn('toStation', 'clearToBtn')" onkeydown="if (event.key === 'Enter') { event.preventDefault(); loadAvailableTrains(); }" class="w-full bg-transparent text-[15px] font-semibold focus:outline-none placeholder:font-normal placeholder:opacity-50" style="color: var(--text);" />
+                  <input type="text" id="toStation" value="" autocomplete="off" placeholder="Dokąd jedziesz? (np. Warszawa Centralna)" oninput="handleStationSearch('toStation', 'toSuggestions'); toggleClearBtn('toStation', 'clearToBtn'); renderRecentStationsRow();" onkeydown="if (event.key === 'Enter') { event.preventDefault(); loadAvailableTrains(); }" class="w-full bg-transparent text-[15px] font-semibold focus:outline-none placeholder:font-normal placeholder:opacity-50" style="color: var(--text);" />
                 </div>
                 <button id="clearToBtn" type="button" onclick="clearStationField('toStation', 'toSuggestions', 'clearToBtn')" class="hidden w-7 h-7 rounded-full items-center justify-center hover:opacity-75" style="color: var(--muted);" title="Wyczyść">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -670,6 +667,12 @@
               </div>
               <div id="toSuggestions" class="hidden absolute left-0 right-0 top-full mt-2 rail-popup rounded-2xl z-50 max-h-64 overflow-y-auto divide-y rail-hairline text-[14px]"></div>
             </div>
+          </div>
+
+          <!-- Recent Stations Quick-Fill Row (localStorage, max 6) -->
+          <div id="recentStationsRow" class="hidden flex items-center gap-2 flex-wrap text-[12px]">
+            <span id="recentStationsLabel" class="font-medium shrink-0" style="color: var(--muted);">Ostatnie (skąd):</span>
+            <div id="recentStationsChips" class="flex items-center gap-1.5 flex-wrap"></div>
           </div>
 
           <!-- Date / Time / Class / Actions -->
@@ -747,11 +750,11 @@
           <!-- Train Select + Manual Number + Boarding-Pass Cards -->
           <div class="pt-4 border-t rail-hairline space-y-4">
             <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 items-center">
-              <select id="trainSelect" onchange="onTrainSelected()" class="rail-tonal rounded-xl px-3.5 h-11 text-[13px] font-medium focus:outline-none">
+              <select id="trainSelect" onchange="onTrainSelected()" class="rail-tonal w-full min-w-0 rounded-xl px-3.5 h-11 text-[13px] font-medium focus:outline-none">
                 <option value="">Wpisz trasę powyżej — połączenia załadują się automatycznie</option>
               </select>
-              <div class="flex items-center gap-2">
-                <input type="text" id="trainNo" value="" oninput="window.selectedTrainDepTime = null; clearSelectedScanStartStop();" onkeydown="if (event.key === 'Enter') { event.preventDefault(); runLiveScan(); }" placeholder="Nr pociągu ręcznie (np. 1646)" class="rail-tonal flex-1 md:w-52 rounded-xl px-3.5 h-11 text-[13px] font-semibold tabular-nums focus:outline-none placeholder:font-normal placeholder:opacity-60" style="color: var(--text);" />
+              <div class="flex items-center gap-2 min-w-0">
+                <input type="text" id="trainNo" value="" oninput="window.selectedTrainDepTime = null; window.activeTrainKey = null; window.selectedTrainObj = null; clearSelectedScanStartStop(); refreshDepartedScanStates();" onkeydown="if (event.key === 'Enter') { event.preventDefault(); runLiveScan(); }" placeholder="Nr pociągu ręcznie (np. 1646)" class="rail-tonal flex-1 min-w-0 md:w-52 rounded-xl px-3.5 h-11 text-[13px] font-semibold tabular-nums focus:outline-none placeholder:font-normal placeholder:opacity-60" style="color: var(--text);" />
                 <button id="btnScanSeats" type="button" onclick="runLiveScan()" class="btn-primary-cta shrink-0 disabled:opacity-50 disabled:cursor-not-allowed h-11 px-4 rounded-xl font-bold text-[13px] whitespace-nowrap flex items-center justify-center gap-1.5">
                   <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -763,12 +766,24 @@
 
             <!-- Visual Train Cards Grid (populated by loadAvailableTrains) -->
             <div id="trainCardsContainer" class="hidden space-y-2.5">
-              <div class="flex items-center justify-between text-[13px] px-0.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[13px] px-0.5">
                 <span id="trainCardsHeader" class="font-bold">Połączenia</span>
-                <span style="color: var(--muted);">Wybierz pociąg albo kliknij „Skanuj”</span>
+                <span id="trainCardsSubhint" style="color: var(--muted);">Wybierz pociąg albo kliknij „Skanuj”</span>
               </div>
-              <div class="relative">
+              <div class="relative space-y-3">
                 <div id="trainCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-80 overflow-y-auto pr-1 scrollbar-thin transition-opacity"></div>
+
+                <!-- Collapsible Earlier / Departed Trains Section -->
+                <div id="earlierTrainsSection" class="hidden space-y-2.5 pt-1">
+                  <button id="btnToggleEarlierTrains" type="button" onclick="toggleEarlierTrains()" class="w-full rail-tonal rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-[13px] font-semibold transition-opacity hover:opacity-85">
+                    <span id="earlierTrainsLabel" style="color: var(--muted);">Wcześniejsze (0)</span>
+                    <svg id="earlierTrainsChevron" class="w-4 h-4 transition-transform duration-200 shrink-0" style="color: var(--muted);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+                  <div id="earlierTrainsGrid" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-72 overflow-y-auto pr-1 scrollbar-thin"></div>
+                </div>
+
                 <div id="trainCardsLoadingOverlay" class="hidden absolute inset-0 z-20 rounded-2xl backdrop-blur-[2px] flex items-center justify-center p-4" style="background-color: color-mix(in srgb, var(--card) 72%, transparent);">
                   <div class="rail-card rounded-xl px-4 py-2.5 inline-flex items-center gap-2.5 text-[13px] font-semibold">
                     <svg class="w-4 h-4 animate-spin shrink-0" style="color: var(--accent);" fill="none" viewBox="0 0 24 24">
@@ -798,6 +813,13 @@
             </div>
             <div id="routeStartStopHelp" class="hidden rail-card rounded-xl px-3.5 py-2.5 text-[13px] leading-relaxed" style="color: var(--muted);">
               Jedziesz już tym pociągiem bez gwarancji miejsca? Kliknij najbliższy przystanek przed sobą, a skaner sprawdzi wolne fotele od tej stacji do celu. Bez zaznaczenia skan obejmuje całą trasę.
+            </div>
+            <!-- 1-tap Auto-Shift Suggestion for Departed / Delayed Trains -->
+            <div id="autoShiftBanner" class="hidden rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-[12.5px]" style="background-color: var(--amber-bg); border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent); color: var(--text);">
+              <div id="autoShiftText" class="flex-1 min-w-[200px] leading-snug"></div>
+              <button id="btnAutoShiftScan" type="button" onclick="applyAutoShiftAndScan()" class="btn-primary-cta shrink-0 px-3.5 py-1.5 rounded-xl text-[12.5px] font-bold whitespace-nowrap">
+                Skanuj od najbliższej stacji
+              </button>
             </div>
             <div id="routeStopsList" class="flex flex-wrap gap-2 text-[13px] tabular-nums"></div>
           </div>
@@ -965,6 +987,19 @@
       </div>
     </div>
 
+    <!-- Ostrzeżenie o niedostępnych / podmienionych wagonach (v1.2.0) -->
+    <div id="unavailableCarriagesBanner" class="hidden rounded-2xl p-4 text-[13px] flex items-start gap-3" style="background-color: var(--amber-bg); color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent);">
+      <svg class="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+      </svg>
+      <div class="flex-1 space-y-1 leading-relaxed">
+        <div id="unavailableCarriagesTitle" class="font-bold">Uwaga: wykryto niedostępne wagony w składzie</div>
+        <div id="unavailableCarriagesDesc" style="color: var(--text);">
+          System e-IC oznaczył część wagonów jako niedostępne (możliwa podmiana lub skrócenie składu). Jeśli brakuje wagonu z Twojego planu, kliknij „Brak wag.” na karcie kroku, aby natychmiast przeliczyć trasę offline.
+        </div>
+      </div>
+    </div>
+
     <!-- Informacja o trybie bez graficznego schematu miejsc (Non-GRM) -->
     <div id="noSeatmapBanner" class="hidden scroll-mt-20 rounded-2xl p-4 text-[13px] flex items-start gap-3" style="background-color: var(--tonal); color: var(--text); border: 1px solid color-mix(in srgb, var(--navy) 35%, transparent);">
       <svg class="w-5 h-5 shrink-0 mt-0.5" style="color: var(--navy);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1020,18 +1055,34 @@
         <button type="button" data-seat-filter="allow_prm_assist" onclick="toggleSeatFilter('allow_prm_assist')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Niepełnosprawność (bez wózka)</button>
         <button type="button" data-seat-filter="allow_wheelchair" onclick="toggleSeatFilter('allow_wheelchair')" class="filter-chip-btn px-3.5 py-2 rounded-xl font-medium border">Osoba na wózku</button>
       </div>
+      <!-- Aktywne wykluczenia wagonów / foteli (Podmieniony tabor / Zajęte na dziko) -->
+      <div id="activeExclusionsBar" class="hidden pt-3 border-t rail-hairline flex flex-wrap items-center gap-2 text-[12.5px]">
+        <span class="font-bold" style="color: var(--amber);">Wykluczono:</span>
+        <div id="activeExclusionsChips" class="flex flex-wrap items-center gap-1.5"></div>
+        <button id="btnClearAllExclusions" type="button" onclick="clearAllExclusions()" class="ml-auto text-[12px] font-semibold hover:underline" style="color: var(--muted);">
+          Przywróć wszystkie
+        </button>
+      </div>
     </section>
 
-    <!-- Plan Zakupu Biletów (Timeline + e-IC links) -->
+    <!-- Plan Zakupu Biletów (Timeline + e-IC links + 1-tap Kopiuj plan) -->
     <section id="purchasePlanSection" class="hidden scroll-mt-20 rail-card rounded-[24px] p-5 sm:p-7 space-y-5">
-      <div class="flex flex-wrap items-baseline justify-between gap-3 pb-4 border-b rail-hairline">
-        <div>
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b rail-hairline">
+        <div class="min-w-0">
           <h2 class="section-title">Plan podróży i zakupu biletów</h2>
           <p id="purchasePlanSubtitle" class="text-[13px] mt-1" style="color: var(--muted);">Kolejne kroki gwarantujące miejsce siedzące na całej trasie</p>
         </div>
-        <span id="ticketsCountBadge" class="text-[13px] font-bold tabular-nums" style="color: var(--accent);">
-          Liczba biletów: 0
-        </span>
+        <div class="flex items-center gap-2.5 flex-wrap shrink-0">
+          <span id="ticketsCountBadge" class="text-[13px] font-bold tabular-nums" style="color: var(--accent);">
+            Liczba biletów: 0
+          </span>
+          <button id="btnCopyPlan" type="button" onclick="copyFullPlanToClipboard(this)" title="Skopiuj zwięzły plan podróży dla grupy (WhatsApp / SMS)" class="hidden btn-secondary-ui inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12.5px] font-semibold whitespace-nowrap">
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            <span id="btnCopyPlanLabel">Kopiuj plan</span>
+          </button>
+        </div>
       </div>
 
       <div id="purchaseInstructionsList" class="space-y-3"></div>
@@ -1067,20 +1118,23 @@
           <p class="text-[13px] mt-1" style="color: var(--muted);">Wybierz kartę, aby zaktualizować plan zakupu i podświetlić fotele w tabeli</p>
         </div>
 
-        <!-- Segmented Profile Switcher -->
-        <div class="flex items-center gap-2 max-w-full overflow-x-auto scrollbar-thin">
-          <div id="profileSegmentedRow" class="seg-control text-[13px] whitespace-nowrap">
-            <button type="button" data-profile-btn="BALANCED" onclick="selectOptProfile('BALANCED')" class="px-3.5 py-1.5 rounded-lg font-semibold">Zrównoważona</button>
-            <button type="button" data-profile-btn="MINIMAL_TRANSFERS" onclick="selectOptProfile('MINIMAL_TRANSFERS')" class="px-3.5 py-1.5 rounded-lg font-medium">Najmniej przesiadek</button>
-            <button type="button" data-profile-btn="MINIMAL_WALKING" onclick="selectOptProfile('MINIMAL_WALKING')" class="px-3.5 py-1.5 rounded-lg font-medium">Najkrótsze spacery</button>
-            <button type="button" data-profile-btn="MAX_PRIVACY" onclick="selectOptProfile('MAX_PRIVACY')" class="px-3.5 py-1.5 rounded-lg font-medium">Więcej przestrzeni</button>
+        <!-- Segmented Profile Switcher (auto-hidden when all profiles yield the identical top plan) -->
+        <div id="profileSelectorWrap" class="flex flex-col sm:items-end gap-1 max-w-full">
+          <span class="text-[11px] font-semibold uppercase tracking-wider" style="color: var(--muted);">Styl doboru miejsc</span>
+          <div class="flex items-center gap-2 max-w-full overflow-x-auto scrollbar-thin">
+            <div id="profileSegmentedRow" class="seg-control text-[13px] whitespace-nowrap">
+              <button type="button" data-profile-btn="BALANCED" onclick="selectOptProfile('BALANCED')" class="px-3.5 py-1.5 rounded-lg font-semibold">Zrównoważona</button>
+              <button type="button" data-profile-btn="MINIMAL_TRANSFERS" onclick="selectOptProfile('MINIMAL_TRANSFERS')" class="px-3.5 py-1.5 rounded-lg font-medium">Najmniej przesiadek</button>
+              <button type="button" data-profile-btn="MINIMAL_WALKING" onclick="selectOptProfile('MINIMAL_WALKING')" class="px-3.5 py-1.5 rounded-lg font-medium">Najkrótsze spacery</button>
+              <button type="button" data-profile-btn="MAX_PRIVACY" onclick="selectOptProfile('MAX_PRIVACY')" class="px-3.5 py-1.5 rounded-lg font-medium">Więcej przestrzeni</button>
+            </div>
+            <select id="optProfile" onchange="recomputeCurrentWithFilters()" class="hidden">
+              <option value="BALANCED" selected>Zrównoważona</option>
+              <option value="MINIMAL_TRANSFERS">Najmniej przesiadek</option>
+              <option value="MINIMAL_WALKING">Najkrótsze spacery</option>
+              <option value="MAX_PRIVACY">Więcej przestrzeni</option>
+            </select>
           </div>
-          <select id="optProfile" onchange="recomputeCurrentWithFilters()" class="hidden">
-            <option value="BALANCED" selected>Zrównoważona</option>
-            <option value="MINIMAL_TRANSFERS">Najmniej przesiadek</option>
-            <option value="MINIMAL_WALKING">Najkrótsze spacery</option>
-            <option value="MAX_PRIVACY">Więcej przestrzeni</option>
-          </select>
         </div>
       </div>
 
@@ -1095,9 +1149,12 @@
             <button type="button" onclick="adjustPassengerCount(1, true)" class="w-6 h-6 rounded flex items-center justify-center font-bold hover:opacity-75">+</button>
           </div>
         </div>
-        <div id="groupModeSwitcher" class="hidden seg-control text-[13px]">
-          <button type="button" data-group-mode="TOGETHER" onclick="selectGroupMode('TOGETHER')" class="px-3.5 py-1.5 rounded-lg font-semibold whitespace-nowrap">Razem (obok siebie)</button>
-          <button type="button" data-group-mode="SPLIT_ALLOWED" onclick="selectGroupMode('SPLIT_ALLOWED')" class="px-3.5 py-1.5 rounded-lg font-medium whitespace-nowrap">Jak najdłużej (można osobno)</button>
+        <div id="groupModeSwitcher" class="hidden seg-control max-w-full overflow-x-auto scrollbar-thin text-[12px] sm:text-[13px]">
+          <button type="button" data-group-mode="TOGETHER" onclick="selectGroupMode('TOGETHER')" class="px-2.5 sm:px-3.5 py-1.5 rounded-lg font-semibold whitespace-nowrap">Razem (obok siebie)</button>
+          <button type="button" data-group-mode="SPLIT_ALLOWED" onclick="selectGroupMode('SPLIT_ALLOWED')" class="px-2.5 sm:px-3.5 py-1.5 rounded-lg font-medium whitespace-nowrap">Jak najdłużej (można osobno)</button>
+        </div>
+        <div id="groupMaxSixHint" class="hidden w-full text-[12px] pt-1 border-t rail-hairline" style="color: var(--amber);">
+          PKP e-IC ogranicza pojedynczą transakcję do maks. 6 osób — dla 7–8 podróżnych rozdziel zakup w e-IC na 2 koszyki.
         </div>
       </div>
 
@@ -1241,6 +1298,9 @@
     </div>
   </div>
 
+  <!-- Toast powiadomień (kopiowanie / wykluczenia) -->
+  <div id="uiToast" role="status" aria-live="polite" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[110] rail-popup rounded-xl px-4 py-2.5 text-[13px] font-semibold whitespace-nowrap max-w-[92vw] truncate pointer-events-none" style="color: var(--text);"></div>
+
   <!-- Stopka -->
   <footer class="border-t rail-hairline py-5 text-[13px] mt-10" style="color: var(--muted);">
     <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between px-4 sm:px-6 gap-2">
@@ -1324,6 +1384,7 @@
       }
       if (sugg) sugg.classList.add('hidden');
       toggleClearBtn(inputId, btnId);
+      renderRecentStationsRow();
     }
 
     function swapStations() {
@@ -1339,9 +1400,296 @@
       const tSugg = document.getElementById('toSuggestions');
       if (fSugg) fSugg.classList.add('hidden');
       if (tSugg) tSugg.classList.add('hidden');
+      renderRecentStationsRow();
       if (fromEl.value.trim() && toEl.value.trim()) {
         loadAvailableTrains();
       }
+    }
+
+    // Toast + Clipboard utilities (zero emojis, WebView2 / HTTP safe)
+    let uiToastTimer = null;
+    function showToast(message, tone = 'default') {
+      const toast = document.getElementById('uiToast');
+      if (!toast) return;
+      toast.textContent = String(message || '');
+      if (tone === 'emerald') {
+        toast.style.borderColor = 'var(--emerald)';
+        toast.style.color = 'var(--emerald)';
+      } else if (tone === 'amber') {
+        toast.style.borderColor = 'var(--amber)';
+        toast.style.color = 'var(--amber)';
+      } else {
+        toast.style.borderColor = 'var(--hairline-strong)';
+        toast.style.color = 'var(--text)';
+      }
+      toast.classList.remove('hidden');
+      if (uiToastTimer) clearTimeout(uiToastTimer);
+      uiToastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2200);
+    }
+
+    async function copyTextToClipboard(text) {
+      const str = String(text || '');
+      if (!str) return false;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(str);
+          return true;
+        }
+      } catch (e) {}
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = str;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return Boolean(ok);
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function formatStepCopyLabel(step) {
+      if (!step || step.is_standing) return null;
+      const seatStr = String(step.seat_no || '').trim();
+      const carNo = Number(step.carriage_no || 0);
+      if (!seatStr || seatStr.startsWith('AUTO') || carNo <= 0) return null;
+      if (seatStr.startsWith('W') && Array.isArray(step.group_seats) && step.group_seats.length > 0) {
+        return seatStr;
+      }
+      if (Array.isArray(step.group_seats) && step.group_seats.length > 1) {
+        return `Wagon ${carNo}, miejsca ${seatStr}`;
+      }
+      return `Wagon ${carNo}, miejsce ${seatStr}`;
+    }
+
+    async function copySeatLabel(label, btnEl) {
+      if (!label) return;
+      const ok = await copyTextToClipboard(label);
+      if (ok) {
+        showToast(`Skopiowano: ${label}`, 'emerald');
+        if (btnEl) {
+          const span = btnEl.querySelector('[data-copy-label]') || btnEl;
+          const prev = span.textContent;
+          span.textContent = 'Skopiowano';
+          setTimeout(() => {
+            if (span.textContent === 'Skopiowano') span.textContent = prev;
+          }, 1600);
+        }
+      } else {
+        showToast('Nie udało się skopiować do schowka.', 'amber');
+      }
+    }
+
+    // Europe/Warsaw time & 5-minute e-IC sales cutoff helpers
+    const SALES_CUTOFF_MIN = 5;
+    let lastKnownWarsawDate = '';
+
+    function getWarsawNow() {
+      const now = new Date();
+      try {
+        const fmt = new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Europe/Warsaw',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        });
+        const parts = {};
+        fmt.formatToParts(now).forEach(p => {
+          if (p.type !== 'literal') parts[p.type] = p.value;
+        });
+        const year = parseInt(parts.year, 10);
+        const month = parseInt(parts.month, 10);
+        const day = parseInt(parts.day, 10);
+        let hours = parseInt(parts.hour, 10);
+        if (hours === 24) hours = 0;
+        const minutes = parseInt(parts.minute, 10);
+        const seconds = parseInt(parts.second, 10);
+        const isoDate = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        return {
+          year,
+          month,
+          day,
+          hours,
+          minutes,
+          seconds,
+          isoDate,
+          totalMin: hours * 60 + minutes,
+          totalSec: hours * 3600 + minutes * 60 + seconds,
+        };
+      } catch (e) {
+        const year = now.getFullYear();
+        const month = now.getMonth() + 1;
+        const day = now.getDate();
+        const hours = now.getHours();
+        const minutes = now.getMinutes();
+        const seconds = now.getSeconds();
+        const isoDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        return {
+          year,
+          month,
+          day,
+          hours,
+          minutes,
+          seconds,
+          isoDate,
+          totalMin: hours * 60 + minutes,
+          totalSec: hours * 3600 + minutes * 60 + seconds,
+        };
+      }
+    }
+
+    function addMinutesToTimeStr(hhmm, deltaMin) {
+      if (!hhmm || !String(hhmm).includes(':')) return '';
+      const parts = String(hhmm).trim().split(':');
+      const h = parseInt(parts[0], 10);
+      const m = parseInt(parts[1], 10);
+      if (isNaN(h) || isNaN(m)) return '';
+      const total = (((h * 60 + m + Number(deltaMin || 0)) % 1440) + 1440) % 1440;
+      return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    }
+
+    function isStopCutoffPassed(baseDateIso, timeStr, dayOffset = 0, cutoffMin = SALES_CUTOFF_MIN) {
+      if (!baseDateIso || !timeStr || !String(timeStr).includes(':')) return false;
+      const wNow = getWarsawNow();
+      const effDate = shiftIsoDateJS(String(baseDateIso).trim(), Number(dayOffset || 0));
+      if (!effDate) return false;
+      const dParts = effDate.split('-').map(Number);
+      if (dParts.length !== 3 || dParts.some(isNaN)) return false;
+      const tParts = String(timeStr).trim().split(':');
+      const hh = parseInt(tParts[0], 10);
+      const mm = parseInt(tParts[1], 10);
+      if (isNaN(hh) || isNaN(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return false;
+      const stopUtcMs = Date.UTC(dParts[0], dParts[1] - 1, dParts[2], hh, mm, 0);
+      const nowUtcMs = Date.UTC(wNow.year, wNow.month - 1, wNow.day, wNow.hours, wNow.minutes, wNow.seconds);
+      return (stopUtcMs - nowUtcMs) < (Number(cutoffMin || 0) * 60 * 1000);
+    }
+
+    function isStopAlreadyDeparted(baseDateIso, timeStr, dayOffset = 0) {
+      return isStopCutoffPassed(baseDateIso, timeStr, dayOffset, 0);
+    }
+
+    function formatStepClockRange(step, segments) {
+      if (!step) return { dep: '', arr: '', label: '' };
+      let dep = String(step.departure_time || '').trim();
+      let arr = String(step.arrival_time || '').trim();
+      if (!dep && Array.isArray(segments) && typeof step.from_station_idx === 'number') {
+        const firstSeg = segments[step.from_station_idx];
+        if (firstSeg && firstSeg.departure_time) dep = String(firstSeg.departure_time).trim();
+      }
+      if (!arr && dep && Number(step.duration_min || 0) > 0) {
+        arr = addMinutesToTimeStr(dep, Number(step.duration_min));
+      }
+      const label = (dep && arr) ? `${dep} -> ${arr}` : (dep ? `od ${dep}` : '');
+      return { dep, arr, label };
+    }
+
+    function formatPricePln(val) {
+      if (val === null || val === undefined || val === '') return '';
+      const num = Number(val);
+      if (!Number.isFinite(num) || num <= 0) return '';
+      return `~${num.toFixed(2).replace('.', ',')} zł`;
+    }
+
+    // Recent Stations Quick-Fill (localStorage, max 6)
+    const RECENT_STATIONS_KEY = 'siadaicie_recent_stations_v1';
+    const RECENT_STATIONS_MAX = 6;
+
+    function loadRecentStations() {
+      try {
+        const raw = localStorage.getItem(RECENT_STATIONS_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.map(s => String(s || '').trim()).filter(Boolean).slice(0, RECENT_STATIONS_MAX);
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function recordRecentStation(name) {
+      const clean = String(name || '').trim();
+      if (clean.length < 2) return;
+      const low = clean.toLowerCase();
+      const existing = loadRecentStations().filter(s => s.toLowerCase() !== low);
+      const updated = [clean, ...existing].slice(0, RECENT_STATIONS_MAX);
+      try {
+        localStorage.setItem(RECENT_STATIONS_KEY, JSON.stringify(updated));
+      } catch (e) {}
+      renderRecentStationsRow();
+    }
+
+    function clearRecentStations() {
+      try {
+        localStorage.removeItem(RECENT_STATIONS_KEY);
+      } catch (e) {}
+      renderRecentStationsRow();
+    }
+
+    function pickRecentStation(name) {
+      const fromEl = document.getElementById('fromStation');
+      const toEl = document.getElementById('toStation');
+      if (!fromEl || !toEl) return;
+      const fillingFrom = !fromEl.value.trim();
+      if (fillingFrom) {
+        fromEl.value = name;
+        toggleClearBtn('fromStation', 'clearFromBtn');
+        const fSugg = document.getElementById('fromSuggestions');
+        if (fSugg) fSugg.classList.add('hidden');
+      } else {
+        toEl.value = name;
+        toggleClearBtn('toStation', 'clearToBtn');
+        const tSugg = document.getElementById('toSuggestions');
+        if (tSugg) tSugg.classList.add('hidden');
+      }
+      recordRecentStation(name);
+      if (fromEl.value.trim() && toEl.value.trim()) {
+        loadAvailableTrains();
+      } else if (fillingFrom) {
+        toEl.focus();
+      }
+    }
+
+    function renderRecentStationsRow() {
+      const row = document.getElementById('recentStationsRow');
+      const labelEl = document.getElementById('recentStationsLabel');
+      const chipsEl = document.getElementById('recentStationsChips');
+      if (!row || !chipsEl) return;
+      const fromVal = (document.getElementById('fromStation')?.value || '').trim();
+      const toVal = (document.getElementById('toStation')?.value || '').trim();
+      if (fromVal && toVal) {
+        row.classList.add('hidden');
+        return;
+      }
+      const fillingFrom = !fromVal;
+      const otherLow = (fillingFrom ? toVal : fromVal).toLowerCase();
+      const candidates = loadRecentStations().filter(s => !otherLow || s.toLowerCase() !== otherLow);
+      if (!candidates.length) {
+        row.classList.add('hidden');
+        return;
+      }
+      if (labelEl) labelEl.textContent = fillingFrom ? 'Ostatnie (skąd):' : 'Ostatnie (dokąd):';
+      chipsEl.innerHTML = '';
+      candidates.forEach(stName => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'rail-tonal filter-chip-btn px-2.5 py-1 rounded-lg text-[12px] font-medium hover:opacity-85 whitespace-nowrap';
+        btn.style.color = 'var(--text)';
+        btn.textContent = stName;
+        btn.addEventListener('click', () => pickRecentStation(stName));
+        chipsEl.appendChild(btn);
+      });
+      row.classList.remove('hidden');
     }
 
     function selectTicketClass(cls) {
@@ -1471,8 +1819,226 @@
 
     let recomputeRequestSeq = 0;
 
+    let currentAnalysisId = null;
+    let activeScanMeta = null;
+    const excludedCarriages = new Set(); // integer carriage numbers
+    const excludedSeats = new Set(); // "carriage_seat" strings (e.g. "8_42")
+
     let currentPassengerCount = 1;
     let currentGroupMode = 'TOGETHER'; // 'TOGETHER' | 'SPLIT_ALLOWED'
+
+    function resetExclusionsState() {
+      excludedCarriages.clear();
+      excludedSeats.clear();
+      renderActiveExclusionsBar();
+    }
+
+    function syncExclusionsFromResponse(data) {
+      if (!data) return;
+      if (Array.isArray(data.excluded_carriages)) {
+        excludedCarriages.clear();
+        data.excluded_carriages.forEach(c => {
+          const n = parseInt(c, 10);
+          if (!isNaN(n) && n > 0) excludedCarriages.add(n);
+        });
+      }
+      if (Array.isArray(data.excluded_seats)) {
+        excludedSeats.clear();
+        data.excluded_seats.forEach(u => {
+          const s = String(u || '').trim();
+          if (s) excludedSeats.add(s);
+        });
+      }
+      renderActiveExclusionsBar();
+    }
+
+    function renderActiveExclusionsBar() {
+      const bar = document.getElementById('activeExclusionsBar');
+      const chips = document.getElementById('activeExclusionsChips');
+      const clearBtn = document.getElementById('btnClearAllExclusions');
+      if (!bar || !chips) return;
+      const cars = Array.from(excludedCarriages).sort((a, b) => a - b);
+      const seats = Array.from(excludedSeats).sort();
+      const total = cars.length + seats.length;
+      if (!total) {
+        bar.classList.add('hidden');
+        chips.innerHTML = '';
+        return;
+      }
+      bar.classList.remove('hidden');
+      if (clearBtn) clearBtn.classList.toggle('hidden', total < 2);
+      chips.innerHTML = '';
+      cars.forEach(cNo => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[12px] font-semibold transition-opacity hover:opacity-85';
+        chip.style.backgroundColor = 'var(--amber-bg)';
+        chip.style.color = 'var(--amber)';
+        chip.style.border = '1px solid color-mix(in srgb, var(--amber) 45%, transparent)';
+        chip.title = `Przywróć Wagon ${cNo}`;
+        chip.innerHTML = `<span>Wag. ${escapeHtml(cNo)}</span><span aria-hidden="true">&times;</span>`;
+        chip.addEventListener('click', () => removeExcludedCarriage(cNo));
+        chips.appendChild(chip);
+      });
+      seats.forEach(uid => {
+        const parts = uid.split('_');
+        const label = parts.length >= 2 ? `W${parts[0]} m.${parts.slice(1).join('_')}` : uid;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[12px] font-semibold transition-opacity hover:opacity-85';
+        chip.style.backgroundColor = 'var(--amber-bg)';
+        chip.style.color = 'var(--amber)';
+        chip.style.border = '1px solid color-mix(in srgb, var(--amber) 45%, transparent)';
+        chip.title = `Przywróć fotel ${label}`;
+        chip.innerHTML = `<span>${escapeHtml(label)}</span><span aria-hidden="true">&times;</span>`;
+        chip.addEventListener('click', () => removeExcludedSeat(uid));
+        chips.appendChild(chip);
+      });
+    }
+
+    function excludeCarriageAndRecompute(carriageNo) {
+      const n = parseInt(carriageNo, 10);
+      if (isNaN(n) || n <= 0) return;
+      excludedCarriages.add(n);
+      renderActiveExclusionsBar();
+      showToast(`Wykluczono Wagon ${n} — przeliczam plan`, 'amber');
+      recomputeCurrentWithFilters();
+    }
+
+    function toggleExcludeCarriage(carriageNo) {
+      const n = parseInt(carriageNo, 10);
+      if (isNaN(n) || n <= 0) return;
+      if (excludedCarriages.has(n)) {
+        excludedCarriages.delete(n);
+        showToast(`Przywrócono Wagon ${n}`, 'emerald');
+      } else {
+        excludedCarriages.add(n);
+        showToast(`Wykluczono Wagon ${n} — przeliczam plan`, 'amber');
+      }
+      renderActiveExclusionsBar();
+      recomputeCurrentWithFilters();
+    }
+
+    function excludeSeatAndRecompute(seatUids) {
+      const list = Array.isArray(seatUids) ? seatUids : [seatUids];
+      const added = [];
+      list.forEach(u => {
+        const s = String(u || '').trim();
+        if (s) {
+          excludedSeats.add(s);
+          added.push(s);
+        }
+      });
+      if (!added.length) return;
+      renderActiveExclusionsBar();
+      const firstParts = added[0].split('_');
+      const label = added.length === 1 && firstParts.length >= 2
+        ? `Wagon ${firstParts[0]}, m. ${firstParts.slice(1).join('_')}`
+        : `${added.length} fotele`;
+      showToast(`Oznaczono jako zajęte (${label}) — przeliczam plan`, 'amber');
+      recomputeCurrentWithFilters();
+    }
+
+    function toggleExcludeSeat(seatUid) {
+      const s = String(seatUid || '').trim();
+      if (!s) return;
+      if (excludedSeats.has(s)) {
+        excludedSeats.delete(s);
+        showToast('Przywrócono fotel do optymalizacji', 'emerald');
+      } else {
+        excludedSeats.add(s);
+        showToast('Oznaczono fotel jako zajęty — przeliczam plan', 'amber');
+      }
+      renderActiveExclusionsBar();
+      recomputeCurrentWithFilters();
+    }
+
+    function removeExcludedCarriage(cNo) {
+      excludedCarriages.delete(parseInt(cNo, 10));
+      renderActiveExclusionsBar();
+      showToast(`Przywrócono Wagon ${cNo}`, 'emerald');
+      recomputeCurrentWithFilters();
+    }
+
+    function removeExcludedSeat(uid) {
+      excludedSeats.delete(String(uid || '').trim());
+      renderActiveExclusionsBar();
+      showToast('Przywrócono fotel', 'emerald');
+      recomputeCurrentWithFilters();
+    }
+
+    function clearAllExclusions() {
+      excludedCarriages.clear();
+      excludedSeats.clear();
+      renderActiveExclusionsBar();
+      showToast('Przywrócono wszystkie wagony i fotele', 'emerald');
+      recomputeCurrentWithFilters();
+    }
+
+    function renderUnavailableCarriagesBanner(data) {
+      const banner = document.getElementById('unavailableCarriagesBanner');
+      const titleEl = document.getElementById('unavailableCarriagesTitle');
+      const descEl = document.getElementById('unavailableCarriagesDesc');
+      if (!banner) return;
+      const unavail = Array.isArray(data && data.unavailable_carriages)
+        ? data.unavailable_carriages.filter(c => c !== null && c !== undefined && c !== '')
+        : [];
+      if (!unavail.length) {
+        banner.classList.add('hidden');
+        return;
+      }
+      const listStr = unavail.map(c => `Wagon ${c}`).join(', ');
+      if (titleEl) {
+        titleEl.textContent = unavail.length === 1
+          ? `Uwaga: ${listStr} jest oznaczony jako niedostępny w e-IC`
+          : `Uwaga: niedostępne wagony w systemie e-IC (${listStr})`;
+      }
+      if (descEl) {
+        const warsNote = (data && data.wars_carriage_no) ? ` Wagon WARS: nr ${data.wars_carriage_no}.` : '';
+        descEl.textContent = `Skład może być skrócony lub podmieniony.${warsNote} Jeśli na peronie brakuje wagonu z Twojego planu, użyj przycisku „Brak wag.” na karcie kroku, aby natychmiast przeliczyć trasę offline.`;
+      }
+      banner.classList.remove('hidden');
+    }
+
+    function updateProfileSelectorVisibility(data) {
+      const wrap = document.getElementById('profileSelectorWrap');
+      const row = document.getElementById('profileSegmentedRow');
+      if (!wrap || !row) return;
+      if (!data || data.no_seatmap_mode || !Array.isArray(data.strategies) || data.strategies.length === 0) {
+        wrap.classList.add('hidden');
+        return;
+      }
+      const currentProfile = document.getElementById('optProfile')?.value || 'BALANCED';
+      let visibleProfiles = null;
+      if (Array.isArray(data.distinct_profiles)) {
+        const distinct = data.distinct_profiles.filter(Boolean);
+        if (distinct.length <= 1) {
+          wrap.classList.add('hidden');
+          return;
+        }
+        visibleProfiles = new Set(distinct);
+        visibleProfiles.add(currentProfile);
+      } else {
+        // Fallback for older history items without distinct_profiles
+        const freeSeatsCount = (data.seat_matrix || []).filter(s => Array.isArray(s.availability) && s.availability.some(v => v === 1)).length;
+        if (data.strategies.length <= 1 && freeSeatsCount <= 1) {
+          wrap.classList.add('hidden');
+          return;
+        }
+        if (data.fast_path_used) {
+          visibleProfiles = new Set(['BALANCED', 'MAX_PRIVACY', currentProfile]);
+        }
+      }
+
+      wrap.classList.remove('hidden');
+      row.classList.remove('hidden');
+      row.querySelectorAll('[data-profile-btn]').forEach(btn => {
+        const key = btn.dataset.profileBtn;
+        const show = !visibleProfiles || visibleProfiles.has(key);
+        btn.classList.toggle('hidden', !show);
+      });
+      updateProfileButtonsUi(currentProfile);
+    }
 
     function updateGroupUi() {
       document.querySelectorAll('[data-passenger-count-display]').forEach(el => {
@@ -1481,6 +2047,10 @@
       const switcher = document.getElementById('groupModeSwitcher');
       if (switcher) {
         switcher.classList.toggle('hidden', currentPassengerCount < 2);
+      }
+      const maxSixHint = document.getElementById('groupMaxSixHint');
+      if (maxSixHint) {
+        maxSixHint.classList.toggle('hidden', currentPassengerCount <= 6);
       }
       document.querySelectorAll('#groupModeSwitcher [data-group-mode]').forEach(btn => {
         const isActive = btn.getAttribute('data-group-mode') === currentGroupMode;
@@ -1527,10 +2097,13 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            analysis_id: currentAnalysisId,
             profile: profile,
             passenger_count: currentPassengerCount,
             group_mode: currentGroupMode,
             seat_filters: { ...seatFiltersState },
+            excluded_carriages: Array.from(excludedCarriages),
+            excluded_seats: Array.from(excludedSeats),
           }),
         });
         if (seq !== recomputeRequestSeq) return;
@@ -1538,18 +2111,23 @@
           if (statusEl) {
             statusEl.style.color = 'var(--amber)';
             statusEl.innerText = res.status === 404
-              ? 'Brak zapisanej analizy w pamięci serwera — uruchom skan ponownie.'
+              ? 'Ten skan wygasł w pamięci serwera — uruchom skan ponownie.'
               : 'Nie udało się przeliczyć wariantów.';
           }
           return;
         }
         const data = await res.json();
         if (seq !== recomputeRequestSeq) return;
+        if (data.analysis_id) currentAnalysisId = data.analysis_id;
+        else if (currentAnalysisId && !data.analysis_id) data.analysis_id = currentAnalysisId;
         currentAnalysisData = data;
         selectedStrategyIndex = 0;
         const prevCarriage = document.getElementById('carriageFilter')?.value || 'ALL';
+        syncExclusionsFromResponse(data);
+        renderUnavailableCarriagesBanner(data);
         renderBikeSuggestionBanner(data);
         renderFastPathBanner(data);
+        updateProfileSelectorVisibility(data);
         renderPurchaseInstructions(data);
         renderCarriageFilter(data.seat_matrix, prevCarriage);
         renderStrategies(data.strategies);
@@ -1560,7 +2138,7 @@
             statusEl.innerText = `Zaktualizowano (${data.strategies.length} ${data.strategies.length === 1 ? 'wariant' : 'warianty'})`;
           } else {
             statusEl.style.color = 'var(--amber)';
-            statusEl.innerText = 'Brak wariantów dla aktywnych filtrów';
+            statusEl.innerText = 'Brak wariantów dla aktywnych filtrów lub wykluczeń';
           }
         }
       } catch (e) {
@@ -1643,6 +2221,7 @@
               document.getElementById(inputId).value = s.name;
               box.classList.add('hidden');
               toggleClearBtn(inputId, inputId === 'fromStation' ? 'clearFromBtn' : 'clearToBtn');
+              recordRecentStation(s.name);
               loadAvailableTrains();
             };
             box.appendChild(item);
@@ -1656,6 +2235,16 @@
     window.selectedTrainDepTime = null;
     window.selectedScanStartStop = null;
     window.latestRouteStops = [];
+    window.activeTrainKey = null;
+    window.selectedTrainObj = null;
+    window.earlierTrainsExpanded = false;
+    window.autoShiftCandidate = null;
+    window.latestRouteFetchedKey = null;
+
+    function makeTrainKey(t) {
+      if (!t) return '';
+      return `${String(t.train_number || '').trim()}|${String(t.departure || '').trim()}`;
+    }
 
     function shiftIsoDateJS(isoDate, dayOffset) {
       if (!isoDate || !dayOffset) return isoDate;
@@ -1673,18 +2262,168 @@
       if (box) box.classList.toggle('hidden');
     }
 
-    function updateScanButtonLabel() {
+    function toggleEarlierTrains() {
+      window.earlierTrainsExpanded = !window.earlierTrainsExpanded;
+      const grid = document.getElementById('earlierTrainsGrid');
+      const chev = document.getElementById('earlierTrainsChevron');
+      if (grid) grid.classList.toggle('hidden', !window.earlierTrainsExpanded);
+      if (chev) chev.classList.toggle('rotate-180', window.earlierTrainsExpanded);
+    }
+
+    function isTrainOriginClosed(trainObj) {
+      if (!trainObj || !trainObj.departure) return false;
+      const selectedIso = (document.getElementById('travelDate')?.value || '').trim();
+      return isStopCutoffPassed(selectedIso, trainObj.departure, 0);
+    }
+
+    function isTrainStillPhysicallyRunning(trainObj, selectedIso) {
+      if (!trainObj) return false;
+      const delayMin = Math.max(0, Number(trainObj.delay_minutes || 0));
+      if (delayMin > 0 && trainObj.departure) {
+        if (!isStopCutoffPassed(selectedIso, trainObj.departure, 0, -delayMin)) return true;
+      }
+      if (trainObj.arrival) {
+        const arrOffset = (trainObj.departure && timeToMinutesJS(trainObj.arrival) < timeToMinutesJS(trainObj.departure)) ? 1 : 0;
+        if (!isStopCutoffPassed(selectedIso, trainObj.arrival, arrOffset, -delayMin)) return true;
+      }
+      return false;
+    }
+
+    function isTrainDelayedStillWaiting(trainObj, selectedIso) {
+      if (!trainObj || !trainObj.departure) return false;
+      const delayMin = Math.max(0, Number(trainObj.delay_minutes || 0));
+      if (delayMin <= 0) return false;
+      if (!isStopCutoffPassed(selectedIso, trainObj.departure, 0)) return false;
+      return !isStopCutoffPassed(selectedIso, trainObj.departure, 0, -delayMin);
+    }
+
+    function isSelectedTrainBlockedByCutoff() {
+      const selTrain = window.selectedTrainObj;
+      if (!selTrain) return false;
+      if (Number(selTrain.changes || 0) > 0) return true;
+      const selectedIso = (document.getElementById('travelDate')?.value || '').trim();
+      const customStart = window.selectedScanStartStop;
+      if (isTrainStillPhysicallyRunning(selTrain, selectedIso)) return false;
+      if (customStart) {
+        return isStopCutoffPassed(selectedIso, customStart.depTime, customStart.dayOffset);
+      }
+      return isStopCutoffPassed(selectedIso, selTrain.departure, 0);
+    }
+
+    function refreshDepartedScanStates() {
+      const btnScan = document.getElementById('btnScanSeats');
       const btnLabel = document.getElementById('btnScanSeatsLabel');
+      const isScanning = Boolean(activeScanController);
+      const selectedIso = (document.getElementById('travelDate')?.value || '').trim();
+
+      if (btnScan && !isScanning) {
+        const selTrain = window.selectedTrainObj;
+        const isChangesBlocked = Boolean(selTrain && Number(selTrain.changes || 0) > 0);
+        const isCutoffBlocked = !isChangesBlocked && isSelectedTrainBlockedByCutoff();
+        const customStart = window.selectedScanStartStop;
+        const selDelayMin = Math.max(0, Number((selTrain && selTrain.delay_minutes) || 0));
+        const effectiveClosed = selTrain
+          ? (customStart
+              ? isStopCutoffPassed(selectedIso, customStart.depTime, customStart.dayOffset)
+              : isStopCutoffPassed(selectedIso, selTrain.departure, 0))
+          : false;
+        const isInTransit = Boolean(
+          selTrain && !isChangesBlocked && !isCutoffBlocked &&
+          effectiveClosed &&
+          isTrainStillPhysicallyRunning(selTrain, selectedIso)
+        );
+        const isDelayedWaiting = Boolean(
+          isInTransit && selDelayMin > 0 && (
+            customStart
+              ? !isStopCutoffPassed(selectedIso, customStart.depTime, Number(customStart.dayOffset || 0), -selDelayMin)
+              : isTrainDelayedStillWaiting(selTrain, selectedIso)
+          )
+        );
+        btnScan.disabled = isChangesBlocked || isCutoffBlocked;
+        if (isChangesBlocked) {
+          btnScan.title = 'Skaner obsługuje wyłącznie połączenia bezpośrednie';
+          if (btnLabel) btnLabel.innerText = 'Wymaga przesiadki';
+        } else if (isCutoffBlocked) {
+          btnScan.title = 'Pociąg już zakończył bieg — wybierz późniejszy kurs';
+          if (btnLabel) btnLabel.innerText = 'Odjechał';
+        } else if (isInTransit) {
+          btnScan.title = 'Pociąg jest opóźniony lub w trasie — skaner użyje Direct GRM z otwartego odcinka';
+          if (btnLabel) btnLabel.innerText = isDelayedWaiting ? 'Skanuj (opóźn.)' : 'Skanuj w trasie';
+        } else {
+          btnScan.title = 'Skanuj wolne miejsca';
+          if (btnLabel) btnLabel.innerText = 'Skanuj';
+        }
+      }
+
+      // Sync card scan buttons across both upcoming and earlier grids
+      document.querySelectorAll('.train-card-ui').forEach(card => {
+        const key = card.dataset.trainKey || '';
+        const dep = card.dataset.dep || '';
+        const arr = card.dataset.arr || '';
+        const delayMin = Math.max(0, Number(card.dataset.delay || 0));
+        const changes = Number(card.dataset.changes || 0);
+        const btn = card.querySelector('.scan-card-btn');
+        const noteEl = card.querySelector('.departed-card-note');
+        if (!btn) return;
+        if (changes > 0) {
+          btn.disabled = true;
+          btn.textContent = 'Przesiadka';
+          btn.title = 'Skaner obsługuje wyłącznie połączenia bezpośrednie';
+          btn.style.opacity = '0.45';
+          btn.style.cursor = 'not-allowed';
+          return;
+        }
+        const isThisSelected = Boolean(window.activeTrainKey && key === window.activeTrainKey);
+        const customStart = isThisSelected ? window.selectedScanStartStop : null;
+        const effectiveClosed = customStart
+          ? isStopCutoffPassed(selectedIso, customStart.depTime, customStart.dayOffset)
+          : isStopCutoffPassed(selectedIso, dep, 0);
+        const stillRunning = isTrainStillPhysicallyRunning({ departure: dep, arrival: arr, delay_minutes: delayMin }, selectedIso);
+        const stopDelayedWaiting = Boolean(
+          effectiveClosed && delayMin > 0 && (
+            customStart
+              ? !isStopCutoffPassed(selectedIso, customStart.depTime, Number(customStart.dayOffset || 0), -delayMin)
+              : isTrainDelayedStillWaiting({ departure: dep, delay_minutes: delayMin }, selectedIso)
+          )
+        );
+
+        if (effectiveClosed && !stillRunning) {
+          btn.disabled = true;
+          btn.textContent = 'Skanuj';
+          btn.title = 'Pociąg już zakończył bieg';
+          btn.style.opacity = '0.45';
+          btn.style.cursor = 'not-allowed';
+          btn.classList.add('line-through');
+          if (noteEl) noteEl.classList.remove('hidden');
+        } else if (effectiveClosed && stillRunning) {
+          btn.disabled = false;
+          btn.textContent = stopDelayedWaiting ? 'Skanuj (opóźn.)' : 'Skanuj w trasie';
+          btn.title = 'Odczyt miejsc przez Direct GRM (także dla opóźnionego / bieżącego odcinka)';
+          btn.style.opacity = '1';
+          btn.style.cursor = 'pointer';
+          btn.classList.remove('line-through');
+          if (noteEl) noteEl.classList.remove('hidden');
+        } else {
+          btn.disabled = false;
+          btn.textContent = 'Skanuj';
+          btn.title = customStart ? `Skanuj od: ${customStart.name}` : 'Skanuj wolne miejsca';
+          btn.style.opacity = '1';
+          btn.style.cursor = 'pointer';
+          btn.classList.remove('line-through');
+          if (noteEl) noteEl.classList.add('hidden');
+        }
+      });
+    }
+
+    function updateScanButtonLabel() {
       const scanFromStopBtn = document.getElementById('btnScanFromStop');
       const clearBtn = document.getElementById('clearStartStopBtn');
       const hint = document.getElementById('routeStartStopHint');
       const sel = window.selectedScanStartStop;
-      if (btnLabel) {
-        btnLabel.innerText = 'Skanuj';
-      }
       if (scanFromStopBtn) {
         if (sel) {
-          scanFromStopBtn.innerText = `Skanuj od: ${sel.name}`;
+          const offsetTag = sel.dayOffset > 0 ? ` (+${sel.dayOffset}d)` : '';
+          scanFromStopBtn.innerText = `Skanuj od: ${sel.name}${offsetTag}`;
           scanFromStopBtn.classList.remove('hidden');
         } else {
           scanFromStopBtn.classList.add('hidden');
@@ -1699,43 +2438,136 @@
         hint.style.color = sel ? 'var(--accent)' : 'var(--muted)';
         hint.classList.toggle('font-semibold', Boolean(sel));
       }
+      refreshDepartedScanStates();
+    }
+
+    function applyAutoShiftAndScan() {
+      const cand = window.autoShiftCandidate;
+      if (!cand) return;
+      window.selectedScanStartStop = {
+        seq: cand.seq,
+        name: cand.name,
+        depTime: cand.depTime,
+        dayOffset: Number(cand.dayOffset || 0),
+      };
+      updateScanButtonLabel();
+      renderRouteStopsChips();
+      showToast(`Ustawiono start od: ${cand.name}`, 'emerald');
+      runLiveScan();
     }
 
     function renderRouteStopsChips() {
       const list = document.getElementById('routeStopsList');
+      const autoShiftBanner = document.getElementById('autoShiftBanner');
+      const autoShiftText = document.getElementById('autoShiftText');
+      const autoShiftBtn = document.getElementById('btnAutoShiftScan');
       if (!list) return;
       const stops = window.latestRouteStops || [];
-      if (!stops.length) return;
+      if (!stops.length) {
+        if (autoShiftBanner) autoShiftBanner.classList.add('hidden');
+        window.autoShiftCandidate = null;
+        return;
+      }
       list.innerHTML = '';
       const sel = window.selectedScanStartStop;
+      const selectedIso = (document.getElementById('travelDate')?.value || '').trim();
+      const firstStopTime = stops[0] ? (stops[0].departure_time || stops[0].arrival_time || '') : '';
+      const originClosed = isStopCutoffPassed(selectedIso, firstStopTime, Number((stops[0] && stops[0].day_offset) || 0))
+        || isTrainOriginClosed(window.selectedTrainObj);
+
+      const stillRunning = isTrainStillPhysicallyRunning(window.selectedTrainObj, selectedIso);
+
+      // Find first sellable intermediate stop (excluding destination)
+      let firstSellableIdx = -1;
+      for (let i = 0; i < stops.length - 1; i++) {
+        const st = stops[i];
+        const tStr = st.departure_time || st.arrival_time || '';
+        const dOff = Number(st.day_offset || 0);
+        if (!isStopCutoffPassed(selectedIso, tStr, dOff)) {
+          firstSellableIdx = i;
+          break;
+        }
+      }
+
+      if (originClosed && stillRunning && firstSellableIdx > 0 && !sel) {
+        const candSt = stops[firstSellableIdx];
+        const candTime = candSt.departure_time || candSt.arrival_time || '';
+        const candOffset = Number(candSt.day_offset || 0);
+        window.autoShiftCandidate = {
+          seq: firstSellableIdx,
+          name: candSt.name,
+          depTime: candTime,
+          dayOffset: candOffset,
+        };
+        if (autoShiftBanner && autoShiftText && autoShiftBtn) {
+          const delayMin = Number((window.selectedTrainObj && window.selectedTrainObj.delay_minutes) || 0);
+          const originName = (stops[0] && stops[0].name) || (document.getElementById('fromStation')?.value || '').trim() || 'stacji początkowej';
+          const timeSuffix = candTime ? ` (${candTime}${candOffset > 0 ? ' +' + candOffset + 'd' : ''})` : '';
+          if (delayMin > 0) {
+            autoShiftText.innerHTML = `<strong>Opóźnienie +${escapeHtml(delayMin)} min:</strong> sprzedaż e-IC ze stacji ${escapeHtml(originName)} jest już zamknięta. Najbliższa sprzedawalna stacja: <strong>${escapeHtml(candSt.name)}${escapeHtml(timeSuffix)}</strong>.`;
+          } else {
+            autoShiftText.innerHTML = `<strong>Sprzedaż ze stacji ${escapeHtml(originName)} zamknięta</strong> (odjazd minął lub &lt;5 min). Najbliższa sprzedawalna stacja: <strong>${escapeHtml(candSt.name)}${escapeHtml(timeSuffix)}</strong>.`;
+          }
+          autoShiftBtn.textContent = `Skanuj od: ${candSt.name}`;
+          autoShiftBanner.classList.remove('hidden');
+        }
+      } else {
+        window.autoShiftCandidate = null;
+        if (autoShiftBanner) autoShiftBanner.classList.add('hidden');
+      }
 
       stops.forEach((st, idx) => {
         const isLast = idx === stops.length - 1;
         const time = st.departure_time || st.arrival_time || '--:--';
+        const dayOffset = Number(st.day_offset || 0);
+        const offsetHtml = dayOffset > 0
+          ? `<span class="text-[10px] font-bold px-1 py-0.5 rounded" style="background-color: var(--tonal); color: var(--navy);">+${dayOffset}d</span>`
+          : '';
         if (isLast) {
           const endBadge = document.createElement('div');
           endBadge.className = 'rail-card px-3 py-1.5 rounded-xl flex items-center gap-1.5 opacity-80';
-          endBadge.innerHTML = `<span class="font-semibold" style="color: var(--muted);">Cel:</span> <strong class="font-semibold">${escapeHtml(st.name)}</strong> <span style="color: var(--muted);">${escapeHtml(time)}</span>`;
+          endBadge.innerHTML = `<span class="font-semibold" style="color: var(--muted);">Cel:</span> <strong class="font-semibold">${escapeHtml(st.name)}</strong> <span style="color: var(--muted);">${escapeHtml(time)}</span>${offsetHtml}`;
           list.appendChild(endBadge);
           return;
         }
-        const isSelected = Boolean(sel && sel.seq === idx && sel.name === st.name);
+        const isPastStop = isStopCutoffPassed(selectedIso, st.departure_time || st.arrival_time || '', dayOffset);
+        const stopClickable = !isPastStop || stillRunning;
+        const isSelected = stopClickable && Boolean(sel && sel.seq === idx && sel.name === st.name);
+        const isSuggested = !isPastStop && !sel && originClosed && stillRunning && idx === firstSellableIdx;
+
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'rail-card filter-chip-btn px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer hover:opacity-85';
-        if (isSelected) {
-          btn.style.backgroundColor = 'var(--accent-solid)';
-          btn.style.color = '#ffffff';
-          btn.style.borderColor = 'var(--accent-solid)';
-          btn.innerHTML = `<span class="font-bold">${idx + 1}.</span> <strong class="font-semibold">${escapeHtml(st.name)}</strong> <span class="opacity-90">${escapeHtml(time)}</span>`;
+        if (!stopClickable) {
+          btn.disabled = true;
+          btn.title = 'Pociąg już zakończył bieg — sprzedaż e-IC zamknięta';
+          btn.className = 'rail-card px-3 py-1.5 rounded-xl flex items-center gap-1.5 opacity-45 cursor-not-allowed line-through';
+          btn.innerHTML = `<span class="font-bold" style="color: var(--muted);">${idx + 1}.</span> <strong class="font-semibold" style="color: var(--muted);">${escapeHtml(st.name)}</strong> <span style="color: var(--muted);">${escapeHtml(time)}</span>${offsetHtml}`;
         } else {
-          btn.innerHTML = `<span class="font-bold" style="color: var(--accent);">${idx + 1}.</span> <strong class="font-semibold">${escapeHtml(st.name)}</strong> <span style="color: var(--muted);">${escapeHtml(time)}</span>`;
+          btn.className = 'rail-card filter-chip-btn px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer hover:opacity-85';
+          if (isSelected) {
+            btn.style.backgroundColor = 'var(--accent-solid)';
+            btn.style.color = '#ffffff';
+            btn.style.borderColor = 'var(--accent-solid)';
+            btn.innerHTML = `<span class="font-bold">${idx + 1}.</span> <strong class="font-semibold">${escapeHtml(st.name)}</strong> <span class="opacity-90">${escapeHtml(time)}</span>${offsetHtml}`;
+          } else if (isSuggested) {
+            btn.style.backgroundColor = 'var(--accent-bg)';
+            btn.style.borderColor = 'var(--accent)';
+            btn.innerHTML = `<span class="font-bold" style="color: var(--accent);">${idx + 1}.</span> <strong class="font-semibold" style="color: var(--accent);">${escapeHtml(st.name)}</strong> <span style="color: var(--accent);">${escapeHtml(time)}</span>${offsetHtml}`;
+          } else if (isPastStop && stillRunning) {
+            btn.title = 'Odczyt miejsc przez Direct GRM (pociąg opóźniony lub w trasie)';
+            btn.style.backgroundColor = 'var(--amber-bg)';
+            btn.style.borderColor = 'color-mix(in srgb, var(--amber) 45%, transparent)';
+            btn.innerHTML = `<span class="font-bold" style="color: var(--amber);">${idx + 1}.</span> <strong class="font-semibold" style="color: var(--amber);">${escapeHtml(st.name)}</strong> <span style="color: var(--amber);">${escapeHtml(time)}</span>${offsetHtml}`;
+          } else {
+            btn.innerHTML = `<span class="font-bold" style="color: var(--accent);">${idx + 1}.</span> <strong class="font-semibold">${escapeHtml(st.name)}</strong> <span style="color: var(--muted);">${escapeHtml(time)}</span>${offsetHtml}`;
+          }
+          btn.addEventListener('click', () => {
+            toggleScanStartStop(idx, st.name, st.departure_time || st.arrival_time || '', dayOffset);
+          });
         }
-        btn.addEventListener('click', () => {
-          toggleScanStartStop(idx, st.name, st.departure_time || st.arrival_time || '', Number(st.day_offset || 0));
-        });
         list.appendChild(btn);
       });
+      refreshDepartedScanStates();
     }
 
     function toggleScanStartStop(seq, name, depTime, dayOffset) {
@@ -1774,15 +2606,141 @@
       return 'background-color: var(--tonal); color: var(--navy);';
     }
 
+    function buildTrainCardElement(t, selectIdx, selectedIso) {
+      const key = makeTrainKey(t);
+      const isSelected = Boolean(window.activeTrainKey && window.activeTrainKey === key);
+      const isCutoffClosed = isStopCutoffPassed(selectedIso, t.departure, 0);
+      const isAlreadyPast = isStopAlreadyDeparted(selectedIso, t.departure, 0);
+      const delayMin = Number(t.delay_minutes || 0);
+      const estDep = delayMin > 0 ? addMinutesToTimeStr(t.departure, delayMin) : '';
+      const hasChanges = Number(t.changes || 0) > 0;
+
+      const isDelayedStillWaiting = isTrainDelayedStillWaiting(t, selectedIso);
+
+      const card = document.createElement('div');
+      card.className = 'train-card-ui rounded-2xl p-4 cursor-pointer flex flex-col gap-2.5';
+      card.dataset.trainKey = key;
+      card.dataset.dep = t.departure || '';
+      card.dataset.arr = t.arrival || '';
+      card.dataset.delay = String(delayMin || 0);
+      card.dataset.changes = String(t.changes || 0);
+      card.style.backgroundColor = isSelected ? 'var(--accent-bg)' : 'var(--tonal)';
+      card.style.border = isSelected
+        ? '1.5px solid var(--accent)'
+        : '1px solid var(--hairline)';
+      if (isCutoffClosed && !isDelayedStillWaiting && !isSelected) {
+        card.style.opacity = '0.72';
+      }
+
+      const delayBadgeHtml = delayMin > 0
+        ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold tabular-nums shrink-0" style="background-color: var(--amber-bg); color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);">+${escapeHtml(delayMin)} min</span>`
+        : '';
+
+      const stillRunning = isTrainStillPhysicallyRunning(t, selectedIso);
+      const changesLabel = hasChanges
+        ? `<span class="text-[12px] font-semibold shrink-0" style="color: var(--amber);">Przesiadki: ${escapeHtml(t.changes)}</span>`
+        : (isDelayedStillWaiting
+          ? `<span class="text-[12px] font-semibold shrink-0" style="color: var(--amber);">Przed odjazdem</span>`
+          : (isCutoffClosed && !stillRunning
+            ? `<span class="text-[12px] font-semibold shrink-0" style="color: var(--muted);">Zakończył bieg</span>`
+            : (isCutoffClosed && stillRunning
+              ? `<span class="text-[12px] font-semibold shrink-0" style="color: var(--amber);">W trasie (GRM)</span>`
+              : (delayMin > 0
+                ? `<span class="text-[12px] font-semibold shrink-0" style="color: var(--amber);">Opóźniony</span>`
+                : `<span class="text-[12px] font-semibold shrink-0" style="color: var(--emerald);">Bezpośredni</span>`))));
+
+      const depClass = isCutoffClosed ? 'line-through opacity-75' : '';
+      const estDepHtml = estDep
+        ? `<span class="text-[12px] font-bold tabular-nums" style="color: var(--amber);">&rarr; ${escapeHtml(estDep)}</span>`
+        : '';
+
+      const closedStatusLabel = !stillRunning
+        ? 'Pociąg zakończył bieg'
+        : (isDelayedStillWaiting
+          ? 'Opóźniony (wciąż przed odjazdem) — skan przez GRM lub wybierz kolejną stację'
+          : (isAlreadyPast
+            ? 'W trasie — wybierz późniejszą stację na trasie'
+            : 'Sprzedaż zamknięta (&lt;5 min) — wybierz kolejną stację'));
+
+      const departedNoteHtml = (isCutoffClosed && !hasChanges)
+        ? `<div class="departed-card-note text-[11.5px] font-semibold leading-snug" style="color: ${stillRunning ? 'var(--amber)' : 'var(--muted)'};">${closedStatusLabel}</div>`
+        : '';
+
+      const changesNoteHtml = hasChanges
+        ? `<div class="text-[11.5px] font-medium leading-snug" style="color: var(--muted);">Skan dostępny tylko dla połączeń bezpośrednich</div>`
+        : '';
+
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="font-bold text-[14px] truncate tabular-nums" style="color: var(--text);">${escapeHtml(t.train_number)}</span>
+            ${delayBadgeHtml}
+          </div>
+          ${changesLabel}
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 flex-1 min-w-0 tabular-nums">
+            <div class="flex flex-col">
+              <span class="text-[18px] font-extrabold leading-none ${depClass}">${escapeHtml(t.departure)}</span>
+              ${estDepHtml}
+            </div>
+            <div class="flex-1 flex flex-col items-center min-w-[40px]">
+              <span class="text-[12px] leading-none mb-1" style="color: var(--muted);">${escapeHtml(t.duration)}</span>
+              <span class="w-full h-[1.5px] rounded-full" style="background-color: var(--hairline-strong);"></span>
+            </div>
+            <span class="text-[18px] font-extrabold leading-none">${escapeHtml(t.arrival)}</span>
+          </div>
+          <button type="button" class="scan-card-btn shrink-0 px-3 py-1.5 rounded-xl text-[13px] font-bold transition-opacity hover:opacity-85" style="background-color: var(--card); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);">
+            Skanuj
+          </button>
+        </div>
+        ${departedNoteHtml}
+        ${changesNoteHtml}
+      `;
+
+      card.addEventListener('click', () => {
+        const select = document.getElementById('trainSelect');
+        if (select) select.selectedIndex = selectIdx;
+        if (window.activeTrainKey === key) {
+          renderTrainCardHighlightByKey(key, false);
+          return;
+        }
+        selectTrainObject(t, { fetchRoute: true, shouldScroll: false });
+      });
+
+      const scanBtn = card.querySelector('.scan-card-btn');
+      if (scanBtn) {
+        scanBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (scanBtn.disabled) return;
+          const select = document.getElementById('trainSelect');
+          if (select) select.selectedIndex = selectIdx;
+          if (window.activeTrainKey === key) {
+            // Preserve user's chosen intermediate start station and avoid double-fetching /api/v1/train-route!
+            runLiveScan();
+          } else {
+            selectTrainObject(t, { fetchRoute: false, shouldScroll: false });
+            runLiveScan();
+          }
+        });
+      }
+
+      return card;
+    }
+
     function renderTrainSelect() {
       const select = document.getElementById('trainSelect');
       const cardsWrap = document.getElementById('trainCardsContainer');
       const cardsGrid = document.getElementById('trainCardsGrid');
       const cardsHeader = document.getElementById('trainCardsHeader');
+      const earlierSec = document.getElementById('earlierTrainsSection');
+      const earlierLabel = document.getElementById('earlierTrainsLabel');
+      const earlierGrid = document.getElementById('earlierTrainsGrid');
+      const earlierChev = document.getElementById('earlierTrainsChevron');
 
       const directOnly = document.getElementById('directOnly') ? document.getElementById('directOnly').checked : true;
       const trains = directOnly
-        ? (window.allFetchedTrains || []).filter(t => t.changes === 0)
+        ? (window.allFetchedTrains || []).filter(t => Number(t.changes || 0) === 0)
         : (window.allFetchedTrains || []);
 
       const countText = trains.length > 0 ? `znaleziono ${trains.length}` : 'brak połączeń na ten dzień';
@@ -1790,128 +2748,188 @@
 
       const desiredTime = (document.getElementById('travelTime')?.value || '').trim();
       const desiredMin = desiredTime ? timeToMinutesJS(desiredTime) : 0;
+      const selectedIso = (document.getElementById('travelDate')?.value || '').trim();
+
+      const upcomingItems = [];
+      const earlierItems = [];
       let bestOptionIdx = -1;
 
       trains.forEach((t, i) => {
+        const selectIdx = i + 1;
         const opt = document.createElement('option');
         opt.value = t.train_number;
         opt.dataset.dep = t.departure;
         opt.dataset.arr = t.arrival;
-        opt.dataset.changes = t.changes;
-        const transferInfo = t.changes > 0 ? ` [Przesiadki: ${t.changes}]` : ' [Bezpośredni]';
-        opt.textContent = `${t.departure} → ${t.arrival} | ${t.train_number} (${t.duration})${transferInfo}`;
+        opt.dataset.changes = String(t.changes || 0);
+        opt.dataset.delay = t.delay_minutes != null ? String(t.delay_minutes) : '';
+        opt.dataset.trainKey = makeTrainKey(t);
+        const delayTxt = Number(t.delay_minutes || 0) > 0 ? ` (+${t.delay_minutes} min)` : '';
+        const transferInfo = Number(t.changes || 0) > 0 ? ` [Przesiadki: ${t.changes}]` : ' [Bezpośredni]';
+        opt.textContent = `${t.departure}${delayTxt} -> ${t.arrival} | ${t.train_number} (${t.duration})${transferInfo}`;
         select.appendChild(opt);
 
-        if (bestOptionIdx === -1 && timeToMinutesJS(t.departure) >= desiredMin) {
-          bestOptionIdx = i + 1;
+        const delayMin = Math.max(0, Number(t.delay_minutes || 0));
+        const estDep = delayMin > 0 ? addMinutesToTimeStr(t.departure, delayMin) : t.departure;
+        const estOffset = (delayMin > 0 && timeToMinutesJS(estDep) < timeToMinutesJS(t.departure)) ? 1 : 0;
+        const isPastCutoff = isStopCutoffPassed(selectedIso, t.departure, 0);
+        const isDelayedStillWaiting = isPastCutoff && delayMin > 0 && !isStopAlreadyDeparted(selectedIso, estDep, estOffset);
+        const estDepTotalMin = timeToMinutesJS(t.departure) + delayMin;
+        const isBeforeDesired = desiredTime && estDepTotalMin < desiredMin;
+        if (isBeforeDesired || (isPastCutoff && !isDelayedStillWaiting)) {
+          earlierItems.push({ train: t, selectIdx });
+        } else {
+          upcomingItems.push({ train: t, selectIdx });
+          if (bestOptionIdx === -1 && Number(t.changes || 0) === 0) {
+            bestOptionIdx = selectIdx;
+          }
         }
       });
 
+      if (bestOptionIdx === -1 && upcomingItems.length > 0) {
+        bestOptionIdx = upcomingItems[0].selectIdx;
+      }
+      if (bestOptionIdx === -1 && trains.length > 0) {
+        bestOptionIdx = trains.length; // latest train on the day when all are earlier
+      }
+
+      if (trains.length > 0) {
+        const chosenTrain = trains[bestOptionIdx - 1];
+        if (!window.activeTrainKey || !trains.some(t => makeTrainKey(t) === window.activeTrainKey)) {
+          window.activeTrainKey = makeTrainKey(chosenTrain);
+          window.selectedTrainObj = chosenTrain;
+        }
+      } else {
+        window.activeTrainKey = null;
+        window.selectedTrainObj = null;
+      }
+
       if (cardsWrap && cardsGrid) {
         cardsGrid.innerHTML = '';
+        if (earlierGrid) earlierGrid.innerHTML = '';
+
         if (trains.length > 0) {
           cardsWrap.classList.remove('hidden');
-          if (cardsHeader) cardsHeader.innerText = `Połączenia (${trains.length})`;
+          if (cardsHeader) {
+            cardsHeader.innerText = upcomingItems.length > 0
+              ? `Najbliższe połączenia (${upcomingItems.length})`
+              : `Połączenia (${trains.length})`;
+          }
 
-          const now = new Date();
-          const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-          const selectedIso = (document.getElementById('travelDate')?.value || '').trim();
-          const isToday = selectedIso === todayIso;
-          const nowMin = now.getHours() * 60 + now.getMinutes();
+          if (upcomingItems.length > 0) {
+            cardsGrid.classList.remove('hidden');
+            upcomingItems.forEach(({ train, selectIdx }) => {
+              cardsGrid.appendChild(buildTrainCardElement(train, selectIdx, selectedIso));
+            });
+          } else {
+            cardsGrid.classList.add('hidden');
+          }
 
-          trains.forEach((t, i) => {
-            const isSelected = (bestOptionIdx !== -1 ? i === bestOptionIdx - 1 : i === 0);
-            const isDeparted = isToday && timeToMinutesJS(t.departure) < nowMin;
-            const card = document.createElement('div');
-            card.className = 'train-card-ui rounded-2xl p-4 cursor-pointer flex flex-col gap-3';
-            card.style.backgroundColor = isSelected ? 'var(--accent-bg)' : 'var(--tonal)';
-            card.style.border = isSelected
-              ? '1.5px solid var(--accent)'
-              : '1px solid var(--hairline)';
-            if (isDeparted) {
-              card.style.opacity = '0.58';
+          if (earlierSec && earlierLabel && earlierGrid) {
+            if (earlierItems.length > 0) {
+              earlierSec.classList.remove('hidden');
+              earlierLabel.textContent = `Wcześniejsze (${earlierItems.length})`;
+              // Auto-expand if there are no upcoming trains so passenger immediately sees options + Auto-Shift
+              window.earlierTrainsExpanded = (upcomingItems.length === 0);
+              earlierGrid.classList.toggle('hidden', !window.earlierTrainsExpanded);
+              if (earlierChev) earlierChev.classList.toggle('rotate-180', window.earlierTrainsExpanded);
+              earlierItems.forEach(({ train, selectIdx }) => {
+                earlierGrid.appendChild(buildTrainCardElement(train, selectIdx, selectedIso));
+              });
+            } else {
+              earlierSec.classList.add('hidden');
             }
-
-            const changesLabel = t.changes === 0
-              ? `<span class="text-[13px] font-semibold" style="color: var(--emerald);">Bezpośredni</span>`
-              : `<span class="text-[13px] font-semibold" style="color: var(--amber);">Przesiadki: ${escapeHtml(t.changes)}</span>`;
-
-            const depClass = isDeparted ? 'line-through' : '';
-
-            card.innerHTML = `
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-bold text-[14px] truncate tabular-nums" style="color: var(--text);">${escapeHtml(t.train_number)}</span>
-                ${changesLabel}
-              </div>
-              <div class="flex items-center justify-between gap-3">
-                <div class="flex items-center gap-2.5 flex-1 min-w-0 tabular-nums">
-                  <span class="text-[18px] font-extrabold leading-none ${depClass}">${escapeHtml(t.departure)}</span>
-                  <div class="flex-1 flex flex-col items-center min-w-[44px]">
-                    <span class="text-[12px] leading-none mb-1" style="color: var(--muted);">${escapeHtml(t.duration)}</span>
-                    <span class="w-full h-[1.5px] rounded-full" style="background-color: var(--hairline-strong);"></span>
-                  </div>
-                  <span class="text-[18px] font-extrabold leading-none">${escapeHtml(t.arrival)}</span>
-                </div>
-                <button type="button" class="scan-card-btn shrink-0 px-3 py-1.5 rounded-xl text-[13px] font-bold transition-opacity hover:opacity-85" style="background-color: var(--card); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);">
-                  Skanuj
-                </button>
-              </div>
-            `;
-
-            card.addEventListener('click', () => {
-              select.selectedIndex = i + 1;
-              onTrainSelected();
-              renderTrainCardHighlight(i);
-            });
-            card.querySelector('.scan-card-btn').addEventListener('click', (e) => {
-              e.stopPropagation();
-              select.selectedIndex = i + 1;
-              onTrainSelected();
-              renderTrainCardHighlight(i);
-              runLiveScan();
-            });
-            cardsGrid.appendChild(card);
-          });
+          }
         } else {
           cardsWrap.classList.add('hidden');
         }
       }
 
       if (trains.length > 0) {
-        select.selectedIndex = bestOptionIdx !== -1 ? bestOptionIdx : 1;
-        onTrainSelected();
+        select.selectedIndex = bestOptionIdx;
+        const chosenTrain = trains[bestOptionIdx - 1];
+        selectTrainObject(chosenTrain, { fetchRoute: true, shouldScroll: true });
+      } else {
+        refreshDepartedScanStates();
       }
     }
 
-    function scrollTrainCardIntoView(activeIndex) {
-      const cardsGrid = document.getElementById('trainCardsGrid');
-      if (!cardsGrid || activeIndex < 0 || activeIndex >= cardsGrid.children.length) return;
-      const card = cardsGrid.children[activeIndex];
-      if (!card) return;
-      requestAnimationFrame(() => {
-        const gridRect = cardsGrid.getBoundingClientRect();
-        const cardRect = card.getBoundingClientRect();
-        const cardTopInsideGrid = (cardRect.top - gridRect.top) + cardsGrid.scrollTop;
-        const targetTop = cardTopInsideGrid - Math.max(0, (cardsGrid.clientHeight - card.offsetHeight) / 2);
-        cardsGrid.scrollTo({
-          top: Math.max(0, targetTop),
-          behavior: 'smooth',
+    function scrollTrainCardIntoViewByKey(trainKey) {
+      if (!trainKey) return;
+      const allGrids = [document.getElementById('trainCardsGrid'), document.getElementById('earlierTrainsGrid')];
+      for (const grid of allGrids) {
+        if (!grid || grid.classList.contains('hidden')) continue;
+        const card = Array.from(grid.children).find(el => el.dataset && el.dataset.trainKey === trainKey);
+        if (!card) continue;
+        requestAnimationFrame(() => {
+          const gridRect = grid.getBoundingClientRect();
+          const cardRect = card.getBoundingClientRect();
+          const cardTopInsideGrid = (cardRect.top - gridRect.top) + grid.scrollTop;
+          const targetTop = cardTopInsideGrid - Math.max(0, (grid.clientHeight - card.offsetHeight) / 2);
+          grid.scrollTo({
+            top: Math.max(0, targetTop),
+            behavior: 'smooth',
+          });
         });
-      });
+        return;
+      }
     }
 
-    function renderTrainCardHighlight(activeIndex, shouldScroll = true) {
-      const cardsGrid = document.getElementById('trainCardsGrid');
-      if (!cardsGrid) return;
-      Array.from(cardsGrid.children).forEach((card, idx) => {
-        const active = idx === activeIndex;
+    function renderTrainCardHighlightByKey(activeKey, shouldScroll = true) {
+      const selectedIso = (document.getElementById('travelDate')?.value || '').trim();
+      document.querySelectorAll('.train-card-ui').forEach(card => {
+        const active = Boolean(activeKey && card.dataset.trainKey === activeKey);
+        const closed = isStopCutoffPassed(selectedIso, card.dataset.dep || '', 0);
         card.style.backgroundColor = active ? 'var(--accent-bg)' : 'var(--tonal)';
         card.style.border = active
           ? '1.5px solid var(--accent)'
           : '1px solid var(--hairline)';
+        card.style.opacity = (closed && !active) ? '0.72' : '1';
       });
-      if (shouldScroll) {
-        scrollTrainCardIntoView(activeIndex);
+      if (shouldScroll && activeKey) {
+        scrollTrainCardIntoViewByKey(activeKey);
+      }
+      refreshDepartedScanStates();
+    }
+
+    function renderTrainCardHighlight(activeIndex, shouldScroll = true) {
+      const select = document.getElementById('trainSelect');
+      const opt = select && select.options[activeIndex + 1];
+      const key = (opt && opt.dataset && opt.dataset.trainKey) || window.activeTrainKey;
+      renderTrainCardHighlightByKey(key, shouldScroll);
+    }
+
+    function selectTrainObject(t, options = {}) {
+      if (!t) return;
+      const key = makeTrainKey(t);
+      const isSameTrain = (window.activeTrainKey === key);
+      const shouldFetchRoute = options.fetchRoute !== false;
+      const shouldScroll = options.shouldScroll !== false;
+
+      window.activeTrainKey = key;
+      window.selectedTrainObj = t;
+      document.getElementById('trainNo').value = t.train_number || '';
+      window.selectedTrainDepTime = t.departure || null;
+      const trainSelectEl = document.getElementById('trainSelect');
+      if (trainSelectEl && trainSelectEl.options) {
+        for (let i = 0; i < trainSelectEl.options.length; i++) {
+          if (trainSelectEl.options[i].dataset && trainSelectEl.options[i].dataset.trainKey === key) {
+            trainSelectEl.selectedIndex = i;
+            break;
+          }
+        }
+      }
+
+      if (!isSameTrain) {
+        window.latestRouteStops = [];
+        window.latestRouteFetchedKey = null;
+        window.selectedScanStartStop = null;
+        window.autoShiftCandidate = null;
+      }
+      updateScanButtonLabel();
+      renderTrainCardHighlightByKey(key, shouldScroll);
+
+      if (shouldFetchRoute && (!isSameTrain || !window.latestRouteStops.length)) {
+        fetchTrainRoute(true);
       }
     }
 
@@ -1961,9 +2979,16 @@
       const select = document.getElementById('trainSelect');
       if (!fromSt || !toSt) return;
 
+      recordRecentStation(fromSt);
+      recordRecentStation(toSt);
+
       const reqSeq = ++latestTrainsFetchSeq;
       window.selectedTrainDepTime = null;
+      window.activeTrainKey = null;
+      window.selectedTrainObj = null;
       window.latestRouteStops = [];
+      window.latestRouteFetchedKey = null;
+      window.autoShiftCandidate = null;
       clearSelectedScanStartStop();
       setTrainCardsLoadingState(true, date);
       select.innerHTML = '<option value="">Wyszukiwanie połączeń w rozkładzie PKP...</option>';
@@ -1983,25 +3008,44 @@
         const cardsWrap = document.getElementById('trainCardsContainer');
         if (cardsWrap) cardsWrap.classList.add('hidden');
         select.innerHTML = '<option value="">Nie udało się pobrać połączeń (wpisz numer ręcznie)</option>';
+        refreshDepartedScanStates();
       }
     }
 
     function onTrainSelected() {
       const select = document.getElementById('trainSelect');
-      if (select.value && select.selectedIndex >= 0) {
+      if (select.value && select.selectedIndex > 0) {
         const opt = select.options[select.selectedIndex];
+        const key = (opt.dataset && opt.dataset.trainKey) || `${select.value}|${(opt.dataset && opt.dataset.dep) || ''}`;
+        const matched = (window.allFetchedTrains || []).find(t => makeTrainKey(t) === key);
+        if (matched) {
+          selectTrainObject(matched, { fetchRoute: true, shouldScroll: true });
+          return;
+        }
         document.getElementById('trainNo').value = select.value;
         if (opt.dataset && opt.dataset.dep) {
           window.selectedTrainDepTime = opt.dataset.dep;
         }
+        window.activeTrainKey = key;
+        window.selectedTrainObj = {
+          train_number: select.value,
+          departure: (opt.dataset && opt.dataset.dep) || '',
+          arrival: (opt.dataset && opt.dataset.arr) || '',
+          changes: Number((opt.dataset && opt.dataset.changes) || 0),
+          delay_minutes: (opt.dataset && opt.dataset.delay) ? Number(opt.dataset.delay) : null,
+        };
         window.latestRouteStops = [];
+        window.latestRouteFetchedKey = null;
         clearSelectedScanStartStop();
-        renderTrainCardHighlight(select.selectedIndex - 1, true);
+        renderTrainCardHighlightByKey(key, true);
         fetchTrainRoute(true);
       }
     }
 
+    let latestRouteFetchSeq = 0;
+
     async function fetchTrainRoute(silent = false) {
+      const reqSeq = ++latestRouteFetchSeq;
       const fromSt = document.getElementById('fromStation').value.trim();
       const toSt = document.getElementById('toStation').value.trim();
       const date = document.getElementById('travelDate').value;
@@ -2029,20 +3073,25 @@
       try {
         const url = `/api/v1/train-route?from_station=${encodeURIComponent(fromSt)}&to_station=${encodeURIComponent(toSt)}&date=${encodeURIComponent(date)}&train_number=${encodeURIComponent(trainNo)}&dep_time=${encodeURIComponent(depTime)}`;
         const res = await fetch(url);
+        if (reqSeq !== latestRouteFetchSeq) return;
         if (!res.ok) {
           const errData = await res.json();
+          if (reqSeq !== latestRouteFetchSeq) return;
           throw new Error(errData.detail || 'Błąd pobierania trasy');
         }
         const data = await res.json();
+        if (reqSeq !== latestRouteFetchSeq) return;
         title.innerText = `Trasa ${data.train_number || trainNo} (${data.travel_date})`;
         count.innerText = `Przystanków: ${data.stops.length}`;
         window.latestRouteStops = Array.isArray(data.stops) ? data.stops : [];
+        window.latestRouteFetchedKey = `${trainNo}|${depTime}|${date}`;
         if (window.selectedScanStartStop && !window.latestRouteStops.some((st, i) => i < window.latestRouteStops.length - 1 && st.name === window.selectedScanStartStop.name)) {
           window.selectedScanStartStop = null;
           updateScanButtonLabel();
         }
         renderRouteStopsChips();
       } catch (err) {
+        if (reqSeq !== latestRouteFetchSeq) return;
         if (!silent) {
           card.classList.add('hidden');
           errorAlert.classList.remove('hidden');
@@ -2088,7 +3137,8 @@
       const customStart = window.selectedScanStartStop;
       const effectiveFrom = customStart ? customStart.name : fromSt;
       const effectiveDepTime = customStart ? (customStart.depTime || depTime) : depTime;
-      const effectiveDate = customStart ? shiftIsoDateJS(date, customStart.dayOffset) : date;
+      const dayOffset = customStart ? Number(customStart.dayOffset || 0) : 0;
+      const effectiveDate = dayOffset ? shiftIsoDateJS(date, dayOffset) : date;
       const ticketClass = parseInt(document.getElementById('ticketClass')?.value || '2', 10);
       const profile = document.getElementById('optProfile')?.value || 'BALANCED';
 
@@ -2109,6 +3159,20 @@
         return;
       }
 
+      if (isSelectedTrainBlockedByCutoff()) {
+        errorAlert.classList.remove('hidden');
+        const selTrain = window.selectedTrainObj;
+        document.getElementById('errorMessage').innerText = (selTrain && Number(selTrain.changes || 0) > 0)
+          ? 'Wybrane połączenie wymaga przesiadki między pociągami. Skaner obsługuje wyłącznie połączenia bezpośrednie.'
+          : 'Sprzedaż e-IC dla tej stacji została już zamknięta (odjazd minął lub zostało mniej niż 5 minut). Wybierz późniejszą stację na trasie poniżej.';
+        scrollToElementSmooth(errorAlert, 'center');
+        return;
+      }
+
+      recordRecentStation(fromSt);
+      recordRecentStation(toSt);
+      resetExclusionsState();
+
       if (activeScanController) {
         cancelLiveScan();
       }
@@ -2124,7 +3188,8 @@
       if (btnCancel) btnCancel.classList.remove('hidden');
 
       currentTicketClass = ticketClass;
-      if (!customStart) {
+      const expectedRouteKey = `${trainNo}|${depTime}|${date}`;
+      if (!customStart && (!window.latestRouteStops.length || window.latestRouteFetchedKey !== expectedRouteKey)) {
         fetchTrainRoute(true);
       }
 
@@ -2184,7 +3249,8 @@
           body: JSON.stringify({
             from_station: effectiveFrom,
             to_station: toSt,
-            date: effectiveDate,
+            date: date,
+            day_offset: dayOffset,
             time: effectiveDepTime,
             train_number: trainNo,
             ticket_class: ticketClass,
@@ -2270,6 +3336,7 @@
       const errorAlert = document.getElementById('errorAlert');
 
       currentTicketClass = 2;
+      resetExclusionsState();
       errorAlert.classList.add('hidden');
       hidePreviousResults();
 
@@ -2321,6 +3388,7 @@
     function hidePreviousResults() {
       const ids = [
         'scrapeErrorWarningBanner',
+        'unavailableCarriagesBanner',
         'noSeatmapBanner',
         'fastPathBanner',
         'resultSeatFiltersSection',
@@ -2337,7 +3405,32 @@
 
     function handleOptimizationSuccess(data, options = {}) {
       currentAnalysisData = data;
+      currentAnalysisId = (data && data.analysis_id) ? data.analysis_id : null;
+      if (options.meta) {
+        activeScanMeta = { ...options.meta };
+      } else {
+        const stList = Array.isArray(data && data.stations) ? data.stations : [];
+        activeScanMeta = {
+          fromStation: stList[0] || '',
+          toStation: stList.length > 1 ? stList[stList.length - 1] : '',
+          trainNumber: (data && data.train_number) || document.getElementById('trainNo')?.value?.trim() || 'Pociąg',
+          date: document.getElementById('travelDate')?.value || '',
+          depTime: (data && data.segments && data.segments[0] && data.segments[0].departure_time) || '',
+          ticketClass: currentTicketClass,
+        };
+      }
+      if (data && !data.train_number && activeScanMeta && activeScanMeta.trainNumber) {
+        data.train_number = activeScanMeta.trainNumber;
+      }
       selectedStrategyIndex = 0;
+      if (data && Number(data.passenger_count || 0) >= 1) {
+        currentPassengerCount = Math.max(1, Math.min(8, Number(data.passenger_count)));
+      }
+      if (data && data.group_mode) {
+        currentGroupMode = data.group_mode === 'SPLIT_ALLOWED' ? 'SPLIT_ALLOWED' : 'TOGETHER';
+      }
+      updateGroupUi();
+      syncExclusionsFromResponse(data);
 
       const progressSection = document.getElementById('progressSection');
       const progressBar = document.getElementById('progressBar');
@@ -2357,7 +3450,7 @@
       }
 
       if (options.saveToHistory !== false) {
-        const savedId = saveRecentScan(data, options.meta || null);
+        const savedId = saveRecentScan(data, options.meta || activeScanMeta || null);
         activeRecentScanId = savedId || null;
       } else if (options.activeRecentId) {
         activeRecentScanId = options.activeRecentId;
@@ -2365,6 +3458,7 @@
       renderRecentScans();
 
       renderScrapeErrorWarning(data.segments);
+      renderUnavailableCarriagesBanner(data);
       const noSeatmapBanner = document.getElementById('noSeatmapBanner');
       if (noSeatmapBanner) {
         if (data && data.no_seatmap_mode) noSeatmapBanner.classList.remove('hidden');
@@ -2376,17 +3470,14 @@
         if (data && data.no_seatmap_mode) resultFiltersSec.classList.add('hidden');
         else resultFiltersSec.classList.remove('hidden');
       }
-      const profRow = document.getElementById('profileSegmentedRow');
-      if (profRow) {
-        if (data && data.no_seatmap_mode) profRow.classList.add('hidden');
-        else profRow.classList.remove('hidden');
-      }
+      updateProfileSelectorVisibility(data);
       const statusEl = document.getElementById('resultFiltersStatus');
       if (statusEl) {
         statusEl.style.color = 'var(--muted)';
         statusEl.innerText = 'Przełączaj kategorie, aby od razu przeliczyć warianty';
       }
       updateSeatFiltersUi();
+      renderActiveExclusionsBar();
       renderBikeSuggestionBanner(data);
       renderPurchaseInstructions(data);
       renderCarriageFilter(data.seat_matrix);
@@ -2502,16 +3593,134 @@
       };
     }
 
+    function jumpToWagonSeat(carriageNo, seatUid) {
+      if (!currentAnalysisData || currentAnalysisData.no_seatmap_mode) return;
+      selectedWagonCarriage = String(carriageNo);
+      inspectedWagonSeatUid = seatUid || null;
+      shouldAutoScrollWagonSeat = true;
+      switchMatrixView('wagon');
+      const sec = document.getElementById('matrixSection');
+      if (sec) scrollToElementSmooth(sec, 'start');
+    }
+
+    function formatIsoDateShortPl(isoDate) {
+      if (!isoDate) return '';
+      const p = String(isoDate).trim().split('-');
+      return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : String(isoDate);
+    }
+
+    function buildShareablePlanText(data, activeStrategy) {
+      if (!data || !activeStrategy || !Array.isArray(activeStrategy.steps) || !activeStrategy.steps.length) {
+        return '';
+      }
+      const segments = Array.isArray(data.segments) ? data.segments : [];
+      const trainNo = String(data.train_number || (activeScanMeta && activeScanMeta.trainNumber) || document.getElementById('trainNo')?.value || 'Pociąg').trim();
+      const rawDate = (activeScanMeta && activeScanMeta.date) || (segments[0] && segments[0].segment_date) || document.getElementById('travelDate')?.value || '';
+      const dateStr = formatIsoDateShortPl(rawDate);
+      const paxCount = Math.max(1, Number(activeStrategy.passenger_count || data.passenger_count || currentPassengerCount || 1));
+      const gMode = String(activeStrategy.group_mode || data.group_mode || currentGroupMode || 'TOGETHER');
+      const headerParts = [trainNo];
+      if (dateStr) headerParts.push(dateStr);
+      headerParts.push(`Kl. ${currentTicketClass}`);
+      if (paxCount > 1) headerParts.push(`${paxCount} os.`);
+
+      const stations = Array.isArray(data.stations) ? data.stations : [];
+      const firstSt = stations[0] || activeStrategy.steps[0].from_station_name || '';
+      const lastSt = stations.length > 1 ? stations[stations.length - 1] : activeStrategy.steps[activeStrategy.steps.length - 1].to_station_name || '';
+
+      const lines = [
+        `SiadaICie | ${headerParts.join(' | ')}`,
+      ];
+      if (firstSt && lastSt) {
+        lines.push(`Trasa: ${firstSt} -> ${lastSt}`);
+      }
+      lines.push('');
+
+      const formatOneStep = (step, num) => {
+        const clk = formatStepClockRange(step, segments);
+        const timePart = clk.label ? `${clk.label}, ${step.duration_min} min` : `${step.duration_min} min`;
+        if (step.is_standing) {
+          const tag = step.standing_status === 'OVERBOOKED'
+            ? 'BRAK BILETÓW W TEJ KLASIE'
+            : (step.standing_status === 'SPECIAL_ONLY' ? 'TYLKO MIEJSCA SPECJALNE' : 'KORYTARZ (brak gwarancji miejsca)');
+          return `${num}. ${step.from_station_name} -> ${step.to_station_name} (${timePart}): ${tag}`;
+        }
+        let seatPart = '';
+        if (String(step.seat_no || '').startsWith('AUTO')) {
+          seatPart = 'Miejsce siedzące (przydział e-IC)';
+        } else if (String(step.seat_no || '').startsWith('W') && Array.isArray(step.group_seats) && step.group_seats.length) {
+          seatPart = `Miejsca ${step.seat_no}`;
+        } else if (Array.isArray(step.group_seats) && step.group_seats.length > 1) {
+          seatPart = `Wagon ${step.carriage_no}, miejsca ${step.seat_no}`;
+        } else {
+          seatPart = `Wagon ${step.carriage_no}, miejsce ${step.seat_no}`;
+        }
+        const priceTxt = formatPricePln(step.price_pln);
+        const priceSuffix = priceTxt ? ` [${priceTxt}]` : '';
+        const alts = Array.isArray(step.alternative_seats_in_same_carriage) ? step.alternative_seats_in_same_carriage.slice(0, 3) : [];
+        const altSuffix = alts.length ? ` (zapas: ${alts.map(m => 'm.' + m).join(', ')})` : '';
+        return `${num}. ${step.from_station_name} -> ${step.to_station_name} (${timePart}): ${seatPart}${priceSuffix}${altSuffix}`;
+      };
+
+      if (paxCount > 1 && gMode === 'SPLIT_ALLOWED') {
+        const byPax = new Map();
+        activeStrategy.steps.forEach(st => {
+          const pIdx = Number(st.passenger_index || 1);
+          if (!byPax.has(pIdx)) byPax.set(pIdx, []);
+          byPax.get(pIdx).push(st);
+        });
+        Array.from(byPax.keys()).sort((a, b) => a - b).forEach(pIdx => {
+          lines.push(`Osoba ${pIdx}:`);
+          byPax.get(pIdx).forEach((st, i) => lines.push(`  ${formatOneStep(st, i + 1)}`));
+        });
+      } else {
+        activeStrategy.steps.forEach((st, i) => lines.push(formatOneStep(st, i + 1)));
+      }
+
+      const seatedSteps = activeStrategy.steps.filter(s => s && !s.is_standing).length;
+      const totalTickets = (paxCount > 1 && gMode === 'TOGETHER') ? seatedSteps * paxCount : seatedSteps;
+      lines.push('');
+      lines.push(`Przesiadki: ${activeStrategy.transfers_count} | Bilety siedzące: ${totalTickets}`);
+      return lines.join('\n');
+    }
+
+    async function copyFullPlanToClipboard(btnEl) {
+      if (!currentAnalysisData) return;
+      const activeStrategy = (currentAnalysisData.strategies && currentAnalysisData.strategies[selectedStrategyIndex])
+        ? currentAnalysisData.strategies[selectedStrategyIndex]
+        : (currentAnalysisData.strategies && currentAnalysisData.strategies[0] ? currentAnalysisData.strategies[0] : null);
+      const txt = buildShareablePlanText(currentAnalysisData, activeStrategy);
+      if (!txt) {
+        showToast('Brak planu do skopiowania.', 'amber');
+        return;
+      }
+      const ok = await copyTextToClipboard(txt);
+      if (ok) {
+        showToast('Skopiowano plan podróży do schowka', 'emerald');
+        const lbl = document.getElementById('btnCopyPlanLabel');
+        if (lbl) {
+          lbl.textContent = 'Skopiowano plan';
+          setTimeout(() => {
+            if (lbl.textContent === 'Skopiowano plan') lbl.textContent = 'Kopiuj plan';
+          }, 1800);
+        }
+      } else {
+        showToast('Nie udało się skopiować planu.', 'amber');
+      }
+    }
+
     function renderPurchaseInstructions(data) {
       const section = document.getElementById('purchasePlanSection');
       const list = document.getElementById('purchaseInstructionsList');
       const countBadge = document.getElementById('ticketsCountBadge');
       const subtitleEl = document.getElementById('purchasePlanSubtitle');
+      const copyPlanBtn = document.getElementById('btnCopyPlan');
 
       const activeStrategy = (data.strategies && data.strategies[selectedStrategyIndex])
         ? data.strategies[selectedStrategyIndex]
         : (data.strategies && data.strategies[0] ? data.strategies[0] : null);
 
+      const stepsList = (activeStrategy && Array.isArray(activeStrategy.steps)) ? activeStrategy.steps : [];
       const instructions = activeStrategy && activeStrategy.purchase_instructions && activeStrategy.purchase_instructions.length
         ? activeStrategy.purchase_instructions
         : (data.purchase_instructions || []);
@@ -2521,23 +3730,37 @@
         && data.full_route_booking_url.startsWith('https://ebilet.intercity.pl/')
       ) ? data.full_route_booking_url : '';
       const hasStations = Array.isArray(data.stations) && data.stations.length >= 2;
-      const activeTrainNo = String(data.train_number || document.getElementById('trainNo')?.value || '').trim();
+      const activeTrainNo = String(
+        data.train_number
+        || (activeScanMeta && activeScanMeta.trainNumber)
+        || document.getElementById('trainNo')?.value
+        || ''
+      ).trim();
       const isEipTrain = /^EIP\b/i.test(activeTrainNo);
 
-      if (!instructions.length && !(fullRouteUrl && hasStations)) {
+      if (copyPlanBtn) {
+        copyPlanBtn.classList.toggle('hidden', !stepsList.length);
+      }
+
+      if (!instructions.length && !stepsList.length && !(fullRouteUrl && hasStations)) {
         section.classList.add('hidden');
         return;
       }
 
-      const ticketsCount = activeStrategy && Array.isArray(activeStrategy.tickets_to_buy)
-        ? activeStrategy.tickets_to_buy.length
-        : instructions.length;
-      const standingStepsCount = activeStrategy && Array.isArray(activeStrategy.steps)
-        ? activeStrategy.steps.filter(st => st && st.is_standing).length
-        : 0;
+      const stratPassengers = Math.max(1, Number((activeStrategy && activeStrategy.passenger_count) || data.passenger_count || currentPassengerCount || 1));
+      const stratGroupMode = String((activeStrategy && activeStrategy.group_mode) || data.group_mode || currentGroupMode || 'TOGETHER');
+      const seatedStepsCount = stepsList.length
+        ? stepsList.filter(st => st && !st.is_standing).length
+        : (activeStrategy && Array.isArray(activeStrategy.tickets_to_buy) ? activeStrategy.tickets_to_buy.length : instructions.length);
+      const standingStepsCount = stepsList.filter(st => st && st.is_standing).length;
+
+      // Fix TOGETHER mode ticket count: steps * passengerCount
+      const isTogetherGroup = stratPassengers > 1 && stratGroupMode === 'TOGETHER';
+      const ticketsCount = isTogetherGroup ? (seatedStepsCount * stratPassengers) : seatedStepsCount;
+      const standingTicketsCount = isTogetherGroup ? (standingStepsCount * stratPassengers) : standingStepsCount;
 
       if (subtitleEl) {
-        if (!instructions.length) {
+        if (!instructions.length && !stepsList.length) {
           if (isEipTrain) {
             subtitleEl.innerText = 'Brak wolnych miejsc w tej klasie — w pociągach EIP (Pendolino) obowiązuje rezerwacja miejsc';
           } else if (data.full_route_standing_status === 'OVERBOOKED') {
@@ -2554,10 +3777,11 @@
         }
       }
 
-      if (instructions.length) {
+      if (instructions.length || stepsList.length) {
+        const togetherSuffix = isTogetherGroup ? ` (${seatedStepsCount} odc. x ${stratPassengers} os.)` : '';
         countBadge.innerText = standingStepsCount > 0
-          ? `Bilety: ${ticketsCount} siedzące + ${standingStepsCount} bez gwarancji`
-          : `Liczba biletów: ${ticketsCount}`;
+          ? `Bilety: ${ticketsCount} siedzące + ${standingTicketsCount} bez gwarancji`
+          : `Liczba biletów: ${ticketsCount}${togetherSuffix}`;
       } else if (isEipTrain) {
         countBadge.innerText = 'Brak wolnych miejsc (EIP)';
       } else if (data.full_route_standing_status === 'OVERBOOKED') {
@@ -2569,7 +3793,7 @@
       }
       list.innerHTML = '';
 
-      if (!instructions.length) {
+      if (!instructions.length && !stepsList.length) {
         const notice = document.createElement('div');
         notice.className = 'rail-tonal rounded-2xl p-3.5 text-xs';
         if (isEipTrain) {
@@ -2598,8 +3822,24 @@
         list.appendChild(notice);
       }
 
-      instructions.forEach((instr, idx) => {
-        const step = activeStrategy && Array.isArray(activeStrategy.steps) ? activeStrategy.steps[idx] : null;
+      const segments = Array.isArray(data.segments) ? data.segments : [];
+      const rowCount = Math.max(stepsList.length, instructions.length);
+      const canExcludeOffline = Boolean(!data.no_seatmap_mode);
+      const hasWagonLayouts = Boolean(!data.no_seatmap_mode && data.wagon_layouts && Object.keys(data.wagon_layouts).length > 0);
+
+      for (let idx = 0; idx < rowCount; idx++) {
+        const step = stepsList[idx] || null;
+        const instr = instructions[idx] || '';
+        if (!step && /^Uwaga:/i.test(String(instr).trim())) {
+          const noteBox = document.createElement('div');
+          noteBox.className = 'rail-tonal rounded-2xl p-3.5 text-xs leading-relaxed font-medium';
+          noteBox.style.backgroundColor = 'var(--amber-bg)';
+          noteBox.style.color = 'var(--amber)';
+          noteBox.style.border = '1px solid color-mix(in srgb, var(--amber) 40%, transparent)';
+          noteBox.textContent = String(instr).trim();
+          list.appendChild(noteBox);
+          continue;
+        }
         const isStanding = Boolean(step && step.is_standing);
         const bookingUrl = (
           step
@@ -2613,51 +3853,208 @@
         const btnColor = isStanding ? standingInfo.color : 'var(--accent)';
         const btnBg = isStanding ? standingInfo.bg : 'var(--accent-bg)';
 
-        const linkHtml = (bookingUrl && (!isStanding || standingInfo.showLink))
-          ? `<a href="${escapeHtml(bookingUrl)}" target="_blank" rel="noopener noreferrer" class="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-semibold text-[13px] transition-opacity hover:opacity-85" style="background-color: ${btnBg}; color: ${btnColor}; border: 1px solid color-mix(in srgb, ${btnColor} 35%, transparent);">
-              <span>${escapeHtml(btnText)}</span>
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-              </svg>
-            </a>`
-          : '';
-
-        const item = document.createElement('div');
-        item.className = 'plan-step-row rail-tonal rounded-2xl p-4 text-[14px] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5';
-        const tagsBadgesHtml = (step && !step.is_standing && step.seat_tags && step.seat_tags.length)
-          ? `<div class="mt-2 flex flex-wrap gap-1.5">${renderSeatTagsBadges(step.seat_tags)}</div>`
-          : '';
-        const standingBadgeHtml = isStanding
-          ? `<div class="mt-1.5 text-[13px] font-semibold" style="color: ${standingInfo.color};">${escapeHtml(standingInfo.label)}</div>`
-          : '';
-
         const dotStyle = isOverbookedStep
           ? 'background-color: var(--error-bg); color: var(--error); border: 1.5px solid var(--error);'
           : (isStanding
             ? 'background-color: var(--amber-bg); color: var(--amber); border: 1.5px solid var(--amber);'
             : 'background-color: var(--emerald-bg); color: var(--emerald); border: 1.5px solid var(--emerald);');
 
+        const clk = formatStepClockRange(step, segments);
+        const priceTxt = step ? formatPricePln(step.price_pln) : '';
+        const priceBadgeHtml = priceTxt
+          ? `<span class="px-2 py-0.5 rounded-md text-[11.5px] font-bold tabular-nums" style="background-color: var(--card); color: var(--navy); border: 1px solid var(--hairline);">${escapeHtml(priceTxt)}</span>`
+          : '';
+        const clockHtml = step
+          ? `<div class="flex items-center gap-1.5 flex-wrap shrink-0 tabular-nums text-[12px] font-semibold" style="color: var(--muted);">
+              ${clk.label ? `<span class="px-2 py-0.5 rounded-md" style="background-color: var(--card); color: var(--text); border: 1px solid var(--hairline);">${escapeHtml(clk.label)}</span>` : ''}
+              <span>${escapeHtml(step.duration_min)} min</span>
+              ${priceBadgeHtml}
+            </div>`
+          : '';
+
+        const personBadgeHtml = (step && stratPassengers > 1 && stratGroupMode === 'SPLIT_ALLOWED' && step.passenger_index >= 1)
+          ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0" style="background-color: var(--accent-bg); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);">Osoba ${escapeHtml(step.passenger_index)}</span>`
+          : '';
+
+        let seatBadgeText = '';
+        let seatBadgeStyle = 'background-color: var(--emerald-bg); color: var(--emerald); border: 1px solid color-mix(in srgb, var(--emerald) 35%, transparent);';
+        if (step) {
+          if (isOverbookedStep) {
+            seatBadgeText = 'BRAK BILETÓW W TEJ KLASIE';
+            seatBadgeStyle = 'background-color: var(--error-bg); color: var(--error); border: 1px solid color-mix(in srgb, var(--error) 35%, transparent);';
+          } else if (isStanding) {
+            seatBadgeText = step.standing_status === 'SPECIAL_ONLY' ? 'Tylko miejsca specjalne' : 'KORYTARZ · brak miejsca siedzącego';
+            seatBadgeStyle = 'background-color: var(--amber-bg); color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent);';
+          } else if (String(step.seat_no || '').startsWith('AUTO')) {
+            seatBadgeText = 'Miejsce siedzące · przydział e-IC';
+          } else if (String(step.seat_no || '').startsWith('W') && Array.isArray(step.group_seats) && step.group_seats.length) {
+            seatBadgeText = `Miejsca: ${step.seat_no}`;
+          } else if (Array.isArray(step.group_seats) && step.group_seats.length > 1) {
+            const compPart = step.compartment ? ` (P.${step.compartment})` : '';
+            seatBadgeText = `Wagon ${step.carriage_no} · Miejsca ${step.seat_no}${compPart}`;
+          } else {
+            const compPart = step.compartment ? ` (P.${step.compartment})` : '';
+            seatBadgeText = `Wagon ${step.carriage_no} · Miejsce ${step.seat_no}${compPart}`;
+          }
+        }
+
+        const privacyBadgeHtml = (step && !isStanding && step.privacy_label)
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold" style="background-color: var(--card); border: 1px solid var(--emerald); color: var(--emerald);">${escapeHtml(step.privacy_label)}</span>`
+          : '';
+        const proximityBadgeHtml = (step && !isStanding && step.proximity_label)
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold" style="background-color: var(--card); border: 1px solid var(--accent); color: var(--accent);">${escapeHtml(step.proximity_label)}</span>`
+          : '';
+        const tagsBadgesHtml = (step && !isStanding && step.seat_tags && step.seat_tags.length)
+          ? renderSeatTagsBadges(step.seat_tags)
+          : '';
+        const standingBadgeHtml = isStanding
+          ? `<div class="text-[12px] font-semibold" style="color: ${standingInfo.color};">${escapeHtml(standingInfo.label)}</div>`
+          : '';
+        const altsHtml = (step && !isStanding && Array.isArray(step.alternative_seats_in_same_carriage) && step.alternative_seats_in_same_carriage.length)
+          ? `<div class="text-[11.5px] tabular-nums" style="color: var(--muted);">Inne wolne w wag. ${escapeHtml(step.carriage_no)}: <span style="color: var(--navy);">${step.alternative_seats_in_same_carriage.slice(0, 4).map(m => 'm.' + escapeHtml(m)).join(', ')}</span></div>`
+          : '';
+        const transferText = step ? (step.transfer_instruction || step.transfer_Instruction || '') : '';
+        const showTransfer = transferText && !(step && !isStanding && transferText.startsWith(`Na stacji ${step.from_station_name} zajmij miejsce `));
+        const transferHtml = showTransfer
+          ? `<div class="text-[11.5px]" style="color: var(--amber);">${escapeHtml(transferText)}</div>`
+          : '';
+
+        const copyLabel = formatStepCopyLabel(step);
+        const isConcreteSeated = Boolean(step && !isStanding && Number(step.carriage_no || 0) > 0 && !String(step.seat_no || '').startsWith('AUTO'));
+        const stepSeatUids = isConcreteSeated
+          ? ((Array.isArray(step.group_seat_uids) && step.group_seat_uids.length) ? step.group_seat_uids : [step.seat_uid].filter(Boolean))
+          : [];
+
+        const item = document.createElement('div');
+        item.className = 'plan-step-row rail-tonal rounded-2xl p-3.5 sm:p-4 text-[13.5px] space-y-2.5';
+
+        const routeTitleHtml = step
+          ? `<div class="flex items-center gap-2 flex-wrap min-w-0">
+              ${personBadgeHtml}
+              <span class="font-bold text-[14px] leading-snug" style="color: var(--text);">${escapeHtml(step.from_station_name)} &rarr; ${escapeHtml(step.to_station_name)}</span>
+            </div>`
+          : `<span class="font-semibold">${escapeHtml(instr)}</span>`;
+
+        const seatRowHtml = seatBadgeText
+          ? `<div class="flex flex-wrap items-center gap-1.5">
+              <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-[12.5px] font-bold tabular-nums" style="${seatBadgeStyle}">${escapeHtml(seatBadgeText)}</span>
+              ${proximityBadgeHtml}
+              ${privacyBadgeHtml}
+              ${tagsBadgesHtml}
+            </div>`
+          : '';
+
+        const actionsWrap = document.createElement('div');
+        actionsWrap.className = 'flex flex-wrap items-center gap-1.5 pt-0.5';
+
+        if (isConcreteSeated && hasWagonLayouts) {
+          const wagonBtn = document.createElement('button');
+          wagonBtn.type = 'button';
+          wagonBtn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[12px] font-semibold transition-opacity hover:opacity-85';
+          wagonBtn.style.backgroundColor = 'var(--card)';
+          wagonBtn.style.color = 'var(--navy)';
+          wagonBtn.style.border = '1px solid var(--hairline-strong)';
+          wagonBtn.title = `Pokaż Wagon ${step.carriage_no} na schemacie`;
+          wagonBtn.textContent = 'Wagon';
+          wagonBtn.addEventListener('click', () => jumpToWagonSeat(step.carriage_no, stepSeatUids[0] || null));
+          actionsWrap.appendChild(wagonBtn);
+        }
+
+        if (copyLabel) {
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[12px] font-semibold transition-opacity hover:opacity-85';
+          copyBtn.style.backgroundColor = 'var(--card)';
+          copyBtn.style.color = 'var(--text)';
+          copyBtn.style.border = '1px solid var(--hairline-strong)';
+          copyBtn.title = `Kopiuj: ${copyLabel}`;
+          copyBtn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg><span data-copy-label>Kopiuj</span>`;
+          copyBtn.addEventListener('click', () => copySeatLabel(copyLabel, copyBtn));
+          actionsWrap.appendChild(copyBtn);
+        }
+
+        if (isConcreteSeated && canExcludeOffline) {
+          const seatExclBtn = document.createElement('button');
+          seatExclBtn.type = 'button';
+          seatExclBtn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[12px] font-semibold transition-opacity hover:opacity-85';
+          seatExclBtn.style.backgroundColor = 'var(--card)';
+          seatExclBtn.style.color = 'var(--amber)';
+          seatExclBtn.style.border = '1px solid color-mix(in srgb, var(--amber) 40%, transparent)';
+          seatExclBtn.title = 'Ktoś siedzi na tym miejscu? Wyklucz fotel i przelicz plan offline';
+          seatExclBtn.textContent = 'Zajęte';
+          seatExclBtn.addEventListener('click', () => excludeSeatAndRecompute(stepSeatUids));
+          actionsWrap.appendChild(seatExclBtn);
+
+          const distinctStepCarriages = [...new Set(
+            stepSeatUids
+              .map(uid => Number(String(uid || '').split('_')[0]))
+              .filter(n => Number.isFinite(n) && n > 0)
+          )];
+          const carNosToExclude = distinctStepCarriages.length
+            ? distinctStepCarriages
+            : (Number(step.carriage_no || 0) > 0 ? [Number(step.carriage_no)] : []);
+          carNosToExclude.forEach(cNo => {
+            const carExclBtn = document.createElement('button');
+            carExclBtn.type = 'button';
+            carExclBtn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[12px] font-semibold transition-opacity hover:opacity-85';
+            carExclBtn.style.backgroundColor = 'var(--card)';
+            carExclBtn.style.color = 'var(--error)';
+            carExclBtn.style.border = '1px solid color-mix(in srgb, var(--error) 35%, transparent)';
+            carExclBtn.title = `Podmieniony tabor? Wyklucz cały Wagon ${cNo} i przelicz plan offline`;
+            carExclBtn.textContent = `Brak wag. ${cNo}`;
+            carExclBtn.addEventListener('click', () => excludeCarriageAndRecompute(cNo));
+            actionsWrap.appendChild(carExclBtn);
+          });
+        }
+
+        if (bookingUrl && (!isStanding || standingInfo.showLink)) {
+          const linkA = document.createElement('a');
+          linkA.href = bookingUrl;
+          linkA.target = '_blank';
+          linkA.rel = 'noopener noreferrer';
+          linkA.className = 'sm:ml-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-semibold text-[12.5px] transition-opacity hover:opacity-85 whitespace-nowrap';
+          linkA.style.backgroundColor = btnBg;
+          linkA.style.color = btnColor;
+          linkA.style.border = `1px solid color-mix(in srgb, ${btnColor} 35%, transparent)`;
+          linkA.innerHTML = `<span>${escapeHtml(btnText)}</span><svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>`;
+          actionsWrap.appendChild(linkA);
+        }
+
         item.innerHTML = `
-          <div class="flex items-start gap-3.5 flex-1">
-            <div class="relative z-10 w-7 h-7 rounded-full font-bold flex items-center justify-center text-[13px] shrink-0 mt-0.5 tabular-nums" style="${dotStyle}">
+          <div class="flex items-start gap-3">
+            <div class="relative z-10 w-7 h-7 rounded-full font-bold flex items-center justify-center text-[12.5px] shrink-0 mt-0.5 tabular-nums" style="${dotStyle}">
               ${idx + 1}
             </div>
-            <div class="flex-1 leading-relaxed">
-              <span class="font-semibold">${escapeHtml(instr)}</span>
-              ${tagsBadgesHtml}
+            <div class="flex-1 min-w-0 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                ${routeTitleHtml}
+                ${clockHtml}
+              </div>
+              ${seatRowHtml}
               ${standingBadgeHtml}
+              ${transferHtml}
+              ${altsHtml}
             </div>
           </div>
-          ${linkHtml}
         `;
+        if (actionsWrap.children.length > 0) {
+          const contentCol = item.querySelector('.flex-1.min-w-0');
+          if (contentCol) contentCol.appendChild(actionsWrap);
+        }
         list.appendChild(item);
+      }
+
+      // Connect vertical timeline rail ONLY between consecutive actual step rows (never dangling into notices/altCard)
+      const stepRowEls = Array.from(list.querySelectorAll('.plan-step-row'));
+      stepRowEls.forEach((el, i) => {
+        if (i < stepRowEls.length - 1) el.classList.add('has-next-step');
       });
 
       const hasStandingLeg = Boolean(
-        !instructions.length
+        (!instructions.length && !stepsList.length)
         || (
           activeStrategy
-          && (Number(activeStrategy.total_standing_min || 0) > 0 || (activeStrategy.steps || []).some(st => st && st.is_standing))
+          && (Number(activeStrategy.total_standing_min || 0) > 0 || stepsList.some(st => st && st.is_standing))
         )
       );
 
@@ -2742,11 +4139,19 @@
         return;
       }
 
+      const segsForClock = (currentAnalysisData && Array.isArray(currentAnalysisData.segments))
+        ? currentAnalysisData.segments
+        : [];
+
       strategies.forEach((strat, idx) => {
         const isSelected = idx === selectedStrategyIndex;
 
         let stepsHtml = '';
         strat.steps.forEach(step => {
+          const clk = formatStepClockRange(step, segsForClock);
+          const timeSummary = clk.label ? `${clk.label} · ${step.duration_min} min` : `${step.duration_min} min`;
+          const priceTxt = formatPricePln(step.price_pln);
+          const priceSuffix = priceTxt ? ` · ${priceTxt}` : '';
           const compStr = step.compartment ? ` (Przedział ${escapeHtml(step.compartment)})` : '';
           const altsStr = (step.alternative_seats_in_same_carriage && step.alternative_seats_in_same_carriage.length)
             ? `<div class="text-[11px] mt-1" style="color: var(--navy);">Alternatywnie w wagonie: ${step.alternative_seats_in_same_carriage.map(m => 'm.' + escapeHtml(m)).join(', ')}</div>`
@@ -2765,8 +4170,8 @@
                 <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                 </svg>
-                <div>
-                  <strong>${escapeHtml(step.from_station_name)} &rarr; ${escapeHtml(step.to_station_name)}</strong>: ${stTag} (${escapeHtml(step.duration_min)} min)
+                <div class="tabular-nums">
+                  <strong>${escapeHtml(step.from_station_name)} &rarr; ${escapeHtml(step.to_station_name)}</strong>: ${stTag} (${escapeHtml(timeSummary)})
                 </div>
               </div>`;
           } else {
@@ -2777,7 +4182,7 @@
             const proximityBadgeHtml = step.proximity_label
               ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold" style="background-color: var(--card); border: 1px solid var(--accent); color: var(--accent);">${escapeHtml(step.proximity_label)}</span>`
               : '';
-            const personPrefix = (strat.passenger_count > 1 && step.passenger_index >= 1)
+            const personPrefix = (strat.passenger_count > 1 && strat.group_mode === 'SPLIT_ALLOWED' && step.passenger_index >= 1)
               ? `<span class="font-bold mr-1" style="color: var(--accent);">Osoba ${escapeHtml(step.passenger_index)}:</span>`
               : '';
             const stepTagsHtml = ((step.seat_tags && step.seat_tags.length) || privacyBadgeHtml || proximityBadgeHtml)
@@ -2791,11 +4196,13 @@
                     ${personPrefix}<strong class="font-semibold">${escapeHtml(step.from_station_name)} &rarr; ${escapeHtml(step.to_station_name)}</strong>
                   </div>
                   <div class="text-[11px] tabular-nums" style="color: var(--emerald);">
-                    ${step.seat_no === 'AUTO'
-                      ? `Miejsce siedzące — przydział automatyczny e-IC (${escapeHtml(step.duration_min)} min)`
-                      : (Array.isArray(step.group_seats) && step.group_seats.length > 1
-                        ? `Wagon ${escapeHtml(step.carriage_no)}, miejsca: ${escapeHtml(step.seat_no)}${compStr} (${escapeHtml(step.duration_min)} min)`
-                        : `Wagon ${escapeHtml(step.carriage_no)}, m. ${escapeHtml(step.seat_no)}${compStr} (${escapeHtml(step.duration_min)} min)`)}
+                    ${String(step.seat_no || '').startsWith('AUTO')
+                      ? `Miejsce siedzące — przydział e-IC (${escapeHtml(timeSummary)}${escapeHtml(priceSuffix)})`
+                      : (String(step.seat_no || '').startsWith('W')
+                        ? `Miejsca: ${escapeHtml(step.seat_no)} (${escapeHtml(timeSummary)}${escapeHtml(priceSuffix)})`
+                        : (Array.isArray(step.group_seats) && step.group_seats.length > 1
+                          ? `Wagon ${escapeHtml(step.carriage_no)}, miejsca: ${escapeHtml(step.seat_no)}${compStr} (${escapeHtml(timeSummary)}${escapeHtml(priceSuffix)})`
+                          : `Wagon ${escapeHtml(step.carriage_no)}, m. ${escapeHtml(step.seat_no)}${compStr} (${escapeHtml(timeSummary)}${escapeHtml(priceSuffix)})`))}
                   </div>
                   ${stepTagsHtml}
                   ${transferText ? `<div class="text-[11px] mt-0.5" style="color: var(--amber);">${escapeHtml(transferText)}</div>` : ''}
@@ -2945,14 +4352,18 @@
 
         const seatInt = parseInt(seat.seat_no);
         const compartment = !isNaN(seatInt) && seatInt >= 10 ? Math.floor(seatInt / 10) : 1;
+        const isSeatExcl = excludedCarriages.has(Number(seat.carriage_no)) || excludedSeats.has(seat.seat_uid);
 
-        bodyHtml += `<tr style="border-bottom: 1px solid var(--hairline);">`;
+        bodyHtml += `<tr style="border-bottom: 1px solid var(--hairline);${isSeatExcl ? ' opacity: 0.55;' : ''}">`;
         const rowTagsHtml = (seat.seat_tags && seat.seat_tags.length)
           ? `<div class="mt-1 flex flex-wrap gap-1">${renderSeatTagsBadges(seat.seat_tags)}</div>`
           : '';
+        const exclBadgeHtml = isSeatExcl
+          ? `<span class="inline-block ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold" style="background-color: var(--error-bg); color: var(--error);">Wykluczono</span>`
+          : '';
         bodyHtml += `<td class="sticky left-0 z-10 p-3 min-w-[190px] whitespace-nowrap border-r rail-hairline text-left" style="background-color: var(--card);">
           <div class="flex items-center justify-between gap-3 text-[13px]">
-            <span>W${escapeHtml(seat.carriage_no)} · <strong>m. ${escapeHtml(seat.seat_no)}</strong></span>
+            <span>W${escapeHtml(seat.carriage_no)} · <strong>m. ${escapeHtml(seat.seat_no)}</strong>${exclBadgeHtml}</span>
             <span class="text-[12px] tabular-nums" style="color: var(--muted);">Przedział ${compartment}</span>
           </div>
           ${rowTagsHtml}
@@ -3310,21 +4721,22 @@
         const hasEmptyComp = Object.values(compAllFree).some(c => c.total >= 2 && c.free === c.total);
         const isActive = cKey === selectedWagonCarriage;
         const isInStrat = strategyCarriages.includes(cKey);
+        const isCarExcl = excludedCarriages.has(parseInt(cKey, 10));
         const emptyDot = hasEmptyComp
           ? '<span class="w-2 h-2 rounded-full inline-block" style="background-color: var(--emerald);" title="W tym wagonie jest pusty przedział"></span>'
           : '';
         const stratMarker = isInStrat
           ? '<span class="w-2 h-2 rounded-full inline-block" style="background-color: var(--accent-solid);" title="Wagon w wybranym wariancie"></span>'
           : '';
-        const typeShort = isCarOpen ? 'Bezprzedziałowy' : 'Przedziałowy';
-        return `<button type="button" onclick="selectWagonCarriage('${escapeHtml(cKey)}')" class="wagon-pill-btn ${isActive ? 'is-active' : ''} px-3.5 py-2 rounded-xl text-left inline-flex flex-col items-start gap-0.5 tabular-nums">
+        const typeShort = isCarExcl ? 'Wykluczono' : (isCarOpen ? 'Bezprzedziałowy' : 'Przedziałowy');
+        return `<button type="button" onclick="selectWagonCarriage('${escapeHtml(cKey)}')" class="wagon-pill-btn ${isActive ? 'is-active' : ''} ${isCarExcl ? 'opacity-60' : ''} px-3.5 py-2 rounded-xl text-left inline-flex flex-col items-start gap-0.5 tabular-nums">
           <span class="inline-flex items-center gap-1.5 text-[13px] leading-tight">
             ${stratMarker}
-            <span>Wagon ${escapeHtml(cKey)}</span>
+            <span class="${isCarExcl ? 'line-through' : ''}">Wagon ${escapeHtml(cKey)}</span>
             <span class="text-[11px] opacity-80">(${freeCount})</span>
             ${emptyDot}
           </span>
-          <span class="text-[10px] font-medium opacity-75 leading-tight">${typeShort}</span>
+          <span class="text-[10px] font-medium opacity-75 leading-tight" style="${isCarExcl ? 'color: var(--error);' : ''}">${typeShort}</span>
         </button>`;
       }).join('');
 
@@ -3365,8 +4777,9 @@
       if (metaBadgeEl) {
         const typeLabel = isCompartment ? 'Przedziałowy' : 'Bezprzedziałowy';
         const emptySuffix = (isCompartment && activeEmptyComps > 0) ? ` (${formatEmptyCompartmentsPl(activeEmptyComps)})` : '';
+        const warsSuffix = data.wars_carriage_no ? ` · WARS: wag. ${data.wars_carriage_no}` : '';
         const srcSuffix = layout.source === 'grm_svg' ? '' : ' · układ poglądowy';
-        metaBadgeEl.textContent = `Wagon ${selectedWagonCarriage} · ${typeLabel} · ${activeFreeCount} wolnych${emptySuffix}${srcSuffix}`;
+        metaBadgeEl.textContent = `Wagon ${selectedWagonCarriage} · ${typeLabel} · ${activeFreeCount} wolnych${emptySuffix}${warsSuffix}${srcSuffix}`;
       }
 
       if (!seats.length) {
@@ -3560,11 +4973,15 @@
         const isSolo = freeState === 'full' && _areNeighborsFreeForWagonScope(selectedWagonCarriage, s, availByUid, selectedWagonSegIdx, totalSegs);
         const isInspected = inspectedWagonSeatUid === uid;
         const backCls = seatBackDirByUid[uid] || '';
+        const isSeatExcl = excludedCarriages.has(parseInt(selectedWagonCarriage, 10)) || excludedSeats.has(uid);
 
         let cls = 'is-occupied';
         let titleParts = [`Wagon ${selectedWagonCarriage}, m. ${s.seat_no}`];
         if (s.compartment != null && isCompartment) titleParts.push(`Przedział ${s.compartment}`);
-        if (isSelected) {
+        if (isSeatExcl) {
+          cls = 'is-excluded';
+          titleParts.push('Wykluczone przez użytkownika');
+        } else if (isSelected) {
           cls = 'is-selected';
           titleParts.push('Wybrane w aktywnym wariancie');
         } else if (freeState === 'full' && isSpecial) {
@@ -3583,7 +5000,7 @@
           titleParts.push('Zajęte');
         }
 
-        const soloDot = (isSolo && !isSelected) ? '<span class="wagon-seat-solo-dot"></span>' : '';
+        const soloDot = (isSolo && !isSelected && !isSeatExcl) ? '<span class="wagon-seat-solo-dot"></span>' : '';
         seatsHtml += `<button type="button" onclick="inspectWagonSeat('${escapeHtml(uid)}')" class="wagon-seat-btn ${backCls} ${cls} ${isInspected ? 'is-inspected' : ''}" style="left:${s.px}px;top:${s.py}px;" title="${escapeHtml(titleParts.join(' · '))}">
           <span>${escapeHtml(s.seat_no)}</span>${soloDot}
         </button>`;
@@ -3697,6 +5114,11 @@
         </button>`;
       }).join('');
 
+      const copySeatStr = `Wagon ${cKey}, miejsce ${seatEntry.seat_no}`;
+      const carInt = parseInt(cKey, 10);
+      const isCarExcl = !isNaN(carInt) && excludedCarriages.has(carInt);
+      const isSeatDirectlyExcl = excludedSeats.has(uid);
+
       el.innerHTML = `
         <div class="space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -3704,12 +5126,31 @@
               <span class="font-display font-bold text-[15px] tabular-nums">Wagon ${escapeHtml(cKey)} · Miejsce ${escapeHtml(seatEntry.seat_no)}</span>
               <div class="flex flex-wrap items-center gap-1">${tagsHtml}</div>
             </div>
-            ${compSummaryHtml}
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" id="btnInspectorCopySeat" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[12px] font-semibold transition-opacity hover:opacity-85" style="background-color: var(--card); color: var(--text); border: 1px solid var(--hairline-strong);" title="Kopiuj: ${escapeHtml(copySeatStr)}">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+                <span data-copy-label>Kopiuj</span>
+              </button>
+              <button type="button" id="btnInspectorToggleSeatExcl" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[12px] font-semibold transition-opacity hover:opacity-85" style="background-color: ${isSeatDirectlyExcl ? 'var(--emerald-bg)' : 'var(--card)'}; color: ${isSeatDirectlyExcl ? 'var(--emerald)' : 'var(--amber)'}; border: 1px solid color-mix(in srgb, ${isSeatDirectlyExcl ? 'var(--emerald)' : 'var(--amber)'} 42%, transparent);">
+                ${isSeatDirectlyExcl ? 'Przywróć fotel' : 'Zajęte'}
+              </button>
+              ${!isNaN(carInt) ? `<button type="button" id="btnInspectorToggleCarExcl" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[12px] font-semibold transition-opacity hover:opacity-85" style="background-color: ${isCarExcl ? 'var(--emerald-bg)' : 'var(--card)'}; color: ${isCarExcl ? 'var(--emerald)' : 'var(--error)'}; border: 1px solid color-mix(in srgb, ${isCarExcl ? 'var(--emerald)' : 'var(--error)'} 38%, transparent);">
+                ${isCarExcl ? `Przywróć wag. ${escapeHtml(cKey)}` : `Brak wag. ${escapeHtml(cKey)}`}
+              </button>` : ''}
+            </div>
           </div>
+          ${compSummaryHtml}
           <div class="text-[12px]">${neighborSummaryHtml}</div>
           <div class="flex flex-wrap items-center gap-1.5">${segPillsHtml}</div>
         </div>
       `;
+
+      const copyBtn = el.querySelector('#btnInspectorCopySeat');
+      if (copyBtn) copyBtn.addEventListener('click', () => copySeatLabel(copySeatStr, copyBtn));
+      const seatBtn = el.querySelector('#btnInspectorToggleSeatExcl');
+      if (seatBtn) seatBtn.addEventListener('click', () => toggleExcludeSeat(uid));
+      const carBtn = el.querySelector('#btnInspectorToggleCarExcl');
+      if (carBtn) carBtn.addEventListener('click', () => toggleExcludeCarriage(carInt));
     }
 
     let ganttDragBound = false;
@@ -3923,12 +5364,32 @@
       }
       currentTicketClass = Number(found.ticketClass || 2);
       selectTicketClass(currentTicketClass);
+      const restoredData = found.data;
+      if (restoredData && !restoredData.train_number && found.trainNumber) {
+        restoredData.train_number = found.trainNumber;
+      }
+      if (restoredData && Number(restoredData.passenger_count || 0) >= 1) {
+        currentPassengerCount = Math.max(1, Math.min(8, Number(restoredData.passenger_count)));
+      }
+      if (restoredData && restoredData.group_mode) {
+        currentGroupMode = restoredData.group_mode === 'SPLIT_ALLOWED' ? 'SPLIT_ALLOWED' : 'TOGETHER';
+      }
+      updateGroupUi();
+      resetExclusionsState();
       const errEl = document.getElementById('errorAlert');
       if (errEl) errEl.classList.add('hidden');
-      handleOptimizationSuccess(found.data, {
+      handleOptimizationSuccess(restoredData, {
         saveToHistory: false,
         instantRestore: true,
         activeRecentId: found.id,
+        meta: {
+          fromStation: found.fromStation,
+          toStation: found.toStation,
+          trainNumber: found.trainNumber,
+          date: found.date,
+          depTime: found.depTime,
+          ticketClass: currentTicketClass,
+        },
       });
     }
 
@@ -3988,9 +5449,10 @@ W6 m14/m16`;
     let selectedDate = new Date();
 
     function initCalendar() {
-      const now = new Date();
-      currentCalDate = new Date(now.getFullYear(), now.getMonth(), 1);
-      selectedDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const wNow = getWarsawNow();
+      lastKnownWarsawDate = wNow.isoDate;
+      currentCalDate = new Date(wNow.year, wNow.month - 1, 1);
+      selectedDate = new Date(wNow.year, wNow.month - 1, wNow.day);
 
       setInitialDateTime();
       renderCalendar();
@@ -4079,9 +5541,9 @@ W6 m14/m16`;
       if (todayBtn) {
         todayBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          const t = new Date();
-          selectCalendarDate(t.getFullYear(), t.getMonth(), t.getDate());
-          currentCalDate = new Date(t.getFullYear(), t.getMonth(), 1);
+          const wNow = getWarsawNow();
+          selectCalendarDate(wNow.year, wNow.month - 1, wNow.day);
+          currentCalDate = new Date(wNow.year, wNow.month - 1, 1);
           closeCalendar();
         });
       }
@@ -4164,8 +5626,8 @@ W6 m14/m16`;
     }
 
     function getCurrentRoundedTimeSlot() {
-      const now = new Date();
-      const rawTotalMin = now.getHours() * 60 + now.getMinutes();
+      const wNow = getWarsawNow();
+      const rawTotalMin = wNow.totalMin;
       const roundedMin = Math.min(23 * 60 + 30, Math.floor(rawTotalMin / 30) * 30);
       const hh = String(Math.floor(roundedMin / 60)).padStart(2, '0');
       const mm = String(roundedMin % 60).padStart(2, '0');
@@ -4173,8 +5635,8 @@ W6 m14/m16`;
     }
 
     function syncDefaultTimeForSelectedDate(year, month, day) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      const wNow = getWarsawNow();
+      const today = new Date(wNow.year, wNow.month - 1, wNow.day);
       const picked = new Date(year, month, day);
       picked.setHours(0, 0, 0, 0);
       const slot = picked > today ? '00:00' : getCurrentRoundedTimeSlot();
@@ -4185,14 +5647,15 @@ W6 m14/m16`;
     }
 
     function setInitialDateTime() {
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      const d = String(now.getDate()).padStart(2, '0');
+      const wNow = getWarsawNow();
+      const y = wNow.year;
+      const m = String(wNow.month).padStart(2, '0');
+      const d = String(wNow.day).padStart(2, '0');
       const slot = getCurrentRoundedTimeSlot();
 
       const iso = `${y}-${m}-${d}`;
       const display = `${d}.${m}.${y}`;
+      lastKnownWarsawDate = iso;
 
       const tDate = document.getElementById('travelDate');
       const tDisp = document.getElementById('travelDateDisplay');
@@ -4203,6 +5666,24 @@ W6 m14/m16`;
       if (tDisp) tDisp.value = display;
       if (tTime) tTime.value = slot;
       if (tTimeDisp) tTimeDisp.innerText = slot;
+    }
+
+    function checkMidnightDateRollover() {
+      const wNow = getWarsawNow();
+      if (!lastKnownWarsawDate) {
+        lastKnownWarsawDate = wNow.isoDate;
+        return;
+      }
+      if (wNow.isoDate !== lastKnownWarsawDate) {
+        const prevDate = lastKnownWarsawDate;
+        lastKnownWarsawDate = wNow.isoDate;
+        const curInputDate = (document.getElementById('travelDate')?.value || '').trim();
+        if (!curInputDate || curInputDate === prevDate) {
+          selectCalendarDate(wNow.year, wNow.month - 1, wNow.day);
+        } else {
+          renderCalendar();
+        }
+      }
     }
 
     function parseAndSetDateFromInput(raw) {
@@ -4233,8 +5714,8 @@ W6 m14/m16`;
       if (isNaN(parsed.getTime())) return;
       if (parsed.getFullYear() !== y || parsed.getMonth() !== m || parsed.getDate() !== d) return;
 
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      const wNow = getWarsawNow();
+      const today = new Date(wNow.year, wNow.month - 1, wNow.day);
       if (parsed < today) return;
 
       selectedDate = parsed;
@@ -4273,8 +5754,8 @@ W6 m14/m16`;
       title.innerText = `${MONTH_NAMES_PL[month]} ${year}`;
       grid.innerHTML = '';
 
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      const wNow = getWarsawNow();
+      const today = new Date(wNow.year, wNow.month - 1, wNow.day);
 
       const firstDayOfMonth = new Date(year, month, 1);
       let startDayOfWeek = firstDayOfMonth.getDay() - 1;
@@ -4344,15 +5825,15 @@ W6 m14/m16`;
     }
 
     function checkMaintenanceWindow() {
-      const now = new Date();
-      const hours = now.getHours();
-      const minutes = now.getMinutes();
-      const day = now.getDate();
-      const month = now.getMonth();
-      const year = now.getFullYear();
+      const wNow = getWarsawNow();
+      const hours = wNow.hours;
+      const minutes = wNow.minutes;
+      const day = wNow.day;
+      const monthIdx = wNow.month - 1;
+      const year = wNow.year;
 
       const isFirstDay = (day === 1);
-      const isLastDay = new Date(year, month, day + 1).getDate() === 1;
+      const isLastDay = new Date(year, monthIdx, day + 1).getDate() === 1;
 
       let inMaintenance = false;
       let title = 'Nocna przerwa serwisowa (23:45 – 00:30):';
@@ -4392,11 +5873,18 @@ W6 m14/m16`;
       switchMatrixView('gantt');
       updateGanttScopeUi();
       updateGroupUi();
+      renderRecentStationsRow();
       renderRecentScans();
       checkMaintenanceWindow();
       setInterval(() => {
+        checkMidnightDateRollover();
         checkMaintenanceWindow();
         renderRecentScans();
+        if (window.latestRouteStops && window.latestRouteStops.length > 0) {
+          renderRouteStopsChips();
+        } else {
+          refreshDepartedScanStates();
+        }
       }, 30000);
       window.addEventListener('resize', () => {
         requestAnimationFrame(updateGanttDragHint);

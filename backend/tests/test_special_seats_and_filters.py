@@ -163,7 +163,8 @@ def test_recompute_endpoint_filters_special_and_wheelchair_without_rescrape(monk
     data = resp.json()
     assert data["strategies"][0]["steps"][0]["seat_no"] == "31"
     assert data["strategies"][0]["steps"][0]["seat_tags"] == [TAG_BIKE]
-    assert [s["seat_no"] for s in data["seat_matrix"]] == ["31"]
+    # seat_matrix keeps all seats (including special seats) so SPECIAL_ONLY renders cleanly in Grid
+    assert sorted(s["seat_no"] for s in data["seat_matrix"]) == ["31", "37"]
 
     # Turn off allow_bike and turn on allow_wheelchair via /api/v1/recompute
     re_resp = client.post(
@@ -184,7 +185,7 @@ def test_recompute_endpoint_filters_special_and_wheelchair_without_rescrape(monk
     re_data = re_resp.json()
     assert re_data["strategies"][0]["steps"][0]["seat_no"] == "37"
     assert re_data["strategies"][0]["steps"][0]["seat_tags"] == [TAG_WHEELCHAIR]
-    assert [s["seat_no"] for s in re_data["seat_matrix"]] == ["37"]
+    assert sorted(s["seat_no"] for s in re_data["seat_matrix"]) == ["31", "37"]
 
 
 def test_bike_suggestion_triggered_only_when_bike_disabled_and_strictly_better(monkeypatch):

@@ -30,6 +30,9 @@ class StepResponse(BaseModel):
     from_station_name: str
     to_station_name: str
     duration_min: int
+    departure_time: Optional[str] = None
+    arrival_time: Optional[str] = None
+    price_pln: Optional[float] = None
     is_standing: bool = False
     transfer_instruction: Optional[str] = None
     compartment: Optional[int] = None
@@ -77,6 +80,8 @@ class SeatAvailability(BaseModel):
 
 
 class AnalyzeResponse(BaseModel):
+    analysis_id: Optional[str] = None
+    train_number: Optional[str] = None
     stations: List[str]
     segments: List[dict]
     strategies: List[StrategyResponse]
@@ -90,9 +95,14 @@ class AnalyzeResponse(BaseModel):
     no_seatmap_mode: bool = False
     bike_suggestion: Optional[str] = None
     carriage_order: List[int] = Field(default_factory=list)
+    unavailable_carriages: List[int] = Field(default_factory=list)
+    wars_carriage_no: Optional[int] = None
     wagon_layouts: Dict[str, Any] = Field(default_factory=dict)
     passenger_count: int = 1
     group_mode: str = "TOGETHER"
+    excluded_carriages: List[int] = Field(default_factory=list)
+    excluded_seats: List[str] = Field(default_factory=list)
+    distinct_profiles: List[str] = Field(default_factory=list)
 
 
 OptimizationResponse = AnalyzeResponse
@@ -104,12 +114,15 @@ class ManualMapRequest(BaseModel):
     passenger_count: int = Field(default=1, ge=1, le=8)
     group_mode: str = "TOGETHER"
     seat_filters: SeatFilterPrefs = Field(default_factory=SeatFilterPrefs)
+    excluded_carriages: List[int] = Field(default_factory=list)
+    excluded_seats: List[str] = Field(default_factory=list)
 
 
 class LiveOptimizeRequest(BaseModel):
     from_station: str
     to_station: str
     date: str
+    day_offset: int = 0
     time: Optional[str] = "12:00"
     train_number: Optional[str] = "IC 3520"
     ticket_class: int = Field(default=2, ge=1, le=2)
@@ -124,10 +137,13 @@ class LiveOptimizeRequest(BaseModel):
 
 
 class RecomputeRequest(BaseModel):
+    analysis_id: Optional[str] = None
     profile: str = "BALANCED"
     passenger_count: int = Field(default=1, ge=1, le=8)
     group_mode: str = "TOGETHER"
     seat_filters: SeatFilterPrefs = Field(default_factory=SeatFilterPrefs)
+    excluded_carriages: List[int] = Field(default_factory=list)
+    excluded_seats: List[str] = Field(default_factory=list)
 
 
 class CancelScanRequest(BaseModel):
@@ -140,6 +156,7 @@ class TrainStopItem(BaseModel):
     arrival_time: str = ""
     departure_time: str = ""
     eva_code: str = ""
+    day_offset: int = 0
 
 
 class TrainRouteResponse(BaseModel):

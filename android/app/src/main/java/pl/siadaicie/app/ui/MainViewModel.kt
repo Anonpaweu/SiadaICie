@@ -11,6 +11,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -25,17 +28,25 @@ import pl.siadaicie.app.domain.StationStop
 import pl.siadaicie.app.domain.TrainConnection
 import pl.siadaicie.app.optimizer.GroupMode
 import pl.siadaicie.app.optimizer.OptimizationProfile
+import pl.siadaicie.app.optimizer.OptimizationStrategy
 import pl.siadaicie.app.scraper.ScheduleClient
 import pl.siadaicie.app.service.ScanForegroundService
 import pl.siadaicie.app.service.ScanProgressState
+import pl.siadaicie.app.service.TripAssistant
+import pl.siadaicie.app.service.TripAssistantState
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+
+internal val WARSAW_ZONE: ZoneId = ZoneId.of("Europe/Warsaw")
 
 internal fun resolveDefaultDepartureTimeForDate(
     isoDate: String,
-    today: LocalDate = LocalDate.now(),
-    nowTime: LocalTime = LocalTime.now()
+    today: LocalDate = LocalDate.now(WARSAW_ZONE),
+    nowTime: LocalTime = LocalTime.now(WARSAW_ZONE)
 ): String {
     val parsed = try {
         LocalDate.parse(isoDate.trim(), DateTimeFormatter.ISO_LOCAL_DATE)
@@ -59,6 +70,18 @@ data class FavoriteRoute(
     val toStation: String
 )
 
+data class LastScanParams(
+    val originalTrain: TrainConnection,
+    val fromStation: String,
+    val toStation: String,
+    val travelDate: String,
+    val depTime: String,
+    val customStart: StationStop? = null,
+    val ticketClass: Int,
+    val passengerCount: Int,
+    val groupMode: GroupMode
+)
+
 data class SearchUiState(
     val activeScreen: AppScreen = AppScreen.SEARCH,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -66,8 +89,8 @@ data class SearchUiState(
     val toQuery: String = "",
     val fromSuggestions: List<StationInfo> = emptyList(),
     val toSuggestions: List<StationInfo> = emptyList(),
-    val travelDate: String = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE),
-    val minDepartureTime: String = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")),
+    val travelDate: String = LocalDate.now(WARSAW_ZONE).format(DateTimeFormatter.ISO_LOCAL_DATE),
+    val minDepartureTime: String = LocalTime.now(WARSAW_ZONE).format(DateTimeFormatter.ofPattern("HH:mm")),
     val ticketClass: Int = 2,
     val passengerCount: Int = 1,
     val groupMode: GroupMode = GroupMode.TOGETHER,
@@ -80,13 +103,15 @@ data class SearchUiState(
     val recentStations: List<String> = emptyList(),
     val isLoadingTrains: Boolean = false,
     val trainsError: String? = null,
+    val manualTrainError: String? = null,
     val trains: List<TrainConnection> = emptyList(),
     val trainRoutesByKey: Map<String, List<StationStop>> = emptyMap(),
     val loadingRouteKeys: Set<String> = emptySet(),
     val routeErrorsByKey: Map<String, String> = emptyMap(),
     val selectedStartStopByKey: Map<String, StationStop> = emptyMap(),
     val selectedStrategyIdx: Int = 0,
-    val lastScannedTrain: TrainConnection? = null
+    val lastScannedTrain: TrainConnection? = null,
+    val lastScanParams: LastScanParams? = null
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -101,10 +126,106 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
 
     val scanState: StateFlow<ScanProgressState> = ScanForegroundService.state
+    val tripAssistantState: StateFlow<TripAssistantState> = ScanForegroundService.tripAssistantState
     val history: StateFlow<List<ScanHistoryItem>> = ScanHistoryStore.history
+
+    private var lastKnownWarsawDate: LocalDate = LocalDate.now(WARSAW_ZONE)
 
     init {
         ScanHistoryStore.refresh(application.applicationContext)
+        viewModelScope.launch {
+            while (true) {
+                val nowZoned = ZonedDateTime.now(WARSAW_ZONE)
+                val nextMidnight = nowZoned.toLocalDate().plusDays(1).atStartOfDay(WARSAW_ZONE)
+                val waitMs = (Duration.between(nowZoned, nextMidnight).toMillis() + 1_000L)
+                    .coerceIn(5_000L, 24 * 60 * 60 * 1000L)
+                delay(waitMs)
+                refreshDateIfRolledOver()
+            }
+        }
+        // Keep active Przypomnienia w trasie automatically synced when user picks another Opcja,
+        // changes filters, or excludes a wagon/seat offline (preserving user's delay setting).
+        viewModelScope.launch {
+            combine(
+                scanState,
+                _uiState.map { it.selectedStrategyIdx }.distinctUntilChanged()
+            ) { scan, idx -> scan to idx }.collect { (scan, idx) ->
+                val curTrip = tripAssistantState.value
+                if (!curTrip.isActive || !TripAssistant.isActive() || scan.isRunning) return@collect
+                if (scan.trainNumber.isBlank() || !scan.trainNumber.equals(curTrip.trainNumber, ignoreCase = true)) {
+                    return@collect
+                }
+                if (curTrip.travelDate.isNotBlank() && scan.travelDate.isNotBlank() && scan.travelDate != curTrip.travelDate) {
+                    return@collect
+                }
+                if (scan.strategies.isEmpty()) {
+                    TripAssistant.stop(getApplication<Application>().applicationContext)
+                    return@collect
+                }
+                val safeIdx = idx.coerceIn(0, scan.strategies.lastIndex)
+                val selected = scan.strategies[safeIdx]
+                if (selected.steps.none { !it.isStanding }) {
+                    TripAssistant.stop(getApplication<Application>().applicationContext)
+                    return@collect
+                }
+                val paxIdx = if (selected.passengerCount >= 2 && selected.groupMode == GroupMode.SPLIT_ALLOWED) 1 else null
+                val newSig = TripAssistant.stepSignatureForStrategy(selected, paxIdx)
+                if (TripAssistant.activeStepSignature() != newSig) {
+                    val map = scan.availabilityMap
+                    TripAssistant.start(
+                        context = getApplication<Application>().applicationContext,
+                        strategy = selected,
+                        trainNumber = scan.trainNumber,
+                        travelDate = scan.travelDate.ifBlank { _uiState.value.travelDate },
+                        carriageOrder = map?.carriageOrder.orEmpty(),
+                        warsCarriageNo = scan.warsCarriageNo ?: map?.warsCarriageNo,
+                        initialDelayMinutes = curTrip.delayMinutes,
+                        passengerIndex = paxIdx
+                    )
+                }
+            }
+        }
+    }
+
+    fun refreshDateIfRolledOver() {
+        val todayWarsaw = LocalDate.now(WARSAW_ZONE)
+        val previousKnown = lastKnownWarsawDate
+        lastKnownWarsawDate = todayWarsaw
+        val st = _uiState.value
+        val parsedDate = try {
+            LocalDate.parse(st.travelDate.trim(), DateTimeFormatter.ISO_LOCAL_DATE)
+        } catch (_: Exception) {
+            null
+        }
+        val shouldRollOver = parsedDate != null && (
+            parsedDate.isBefore(todayWarsaw) ||
+                (todayWarsaw.isAfter(previousKnown) && parsedDate == previousKnown)
+            )
+        if (shouldRollOver) {
+            val newIso = todayWarsaw.format(DateTimeFormatter.ISO_LOCAL_DATE)
+            val newTime = LocalTime.now(WARSAW_ZONE).format(DateTimeFormatter.ofPattern("HH:mm"))
+            _uiState.update {
+                it.copy(
+                    travelDate = newIso,
+                    minDepartureTime = newTime,
+                    trainRoutesByKey = emptyMap(),
+                    loadingRouteKeys = emptySet(),
+                    routeErrorsByKey = emptyMap(),
+                    selectedStartStopByKey = emptyMap()
+                )
+            }
+        }
+    }
+
+    fun openResultFromNotification() {
+        val s = scanState.value
+        val hasScan = s.isRunning ||
+            s.trainNumber.isNotBlank() ||
+            s.availabilityMap != null ||
+            s.error != null
+        if (hasScan) {
+            _uiState.update { it.copy(activeScreen = AppScreen.SCAN_RESULT) }
+        }
     }
 
     private fun loadInitialUiState(): SearchUiState {
@@ -392,7 +513,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val clamped = count.coerceIn(1, 8)
         val st = _uiState.value
         if (st.passengerCount == clamped) return
-        _uiState.update { it.copy(passengerCount = clamped, selectedStrategyIdx = 0) }
+        _uiState.update {
+            it.copy(
+                passengerCount = clamped,
+                selectedStrategyIdx = 0,
+                lastScanParams = it.lastScanParams?.copy(passengerCount = clamped)
+            )
+        }
         viewModelScope.launch(Dispatchers.Default) {
             ScanForegroundService.recomputeStrategies(st.profile, st.seatFilters, clamped, st.groupMode)
         }
@@ -401,7 +528,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setGroupMode(mode: GroupMode) {
         val st = _uiState.value
         if (st.groupMode == mode) return
-        _uiState.update { it.copy(groupMode = mode, selectedStrategyIdx = 0) }
+        _uiState.update {
+            it.copy(
+                groupMode = mode,
+                selectedStrategyIdx = 0,
+                lastScanParams = it.lastScanParams?.copy(groupMode = mode)
+            )
+        }
         viewModelScope.launch(Dispatchers.Default) {
             ScanForegroundService.recomputeStrategies(st.profile, st.seatFilters, st.passengerCount, mode)
         }
@@ -465,6 +598,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         ScanForegroundService.loadFromHistory(item, st.profile, st.seatFilters, restoredCount, restoredGroupMode)
         val depTime = item.availabilityMap.segments.firstOrNull()?.departureTime?.ifBlank { "12:00" } ?: "12:00"
+        val conn = TrainConnection(
+            trainNumber = item.trainNumber,
+            departure = depTime,
+            arrival = "",
+            duration = "",
+            changes = 0
+        )
+        val scanParams = LastScanParams(
+            originalTrain = conn,
+            fromStation = item.fromStation,
+            toStation = item.toStation,
+            travelDate = item.travelDate,
+            depTime = depTime,
+            customStart = null,
+            ticketClass = item.ticketClass,
+            passengerCount = restoredCount,
+            groupMode = restoredGroupMode
+        )
         _uiState.update {
             it.copy(
                 selectedStrategyIdx = 0,
@@ -475,19 +626,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ticketClass = item.ticketClass,
                 passengerCount = restoredCount,
                 groupMode = restoredGroupMode,
-                lastScannedTrain = TrainConnection(
-                    trainNumber = item.trainNumber,
-                    departure = depTime,
-                    arrival = "",
-                    duration = "",
-                    changes = 0
-                )
+                lastScannedTrain = conn,
+                lastScanParams = scanParams
             )
         }
     }
 
     fun rescanHistoryItem(item: ScanHistoryItem) {
         val st = _uiState.value
+        val restoredCount = item.passengerCount.coerceIn(1, 8)
+        val restoredGroupMode = try {
+            GroupMode.valueOf(item.groupMode)
+        } catch (_: Exception) {
+            GroupMode.TOGETHER
+        }
         val depTime = item.availabilityMap.segments.firstOrNull()?.departureTime?.ifBlank { "12:00" } ?: "12:00"
         val conn = TrainConnection(
             trainNumber = item.trainNumber,
@@ -495,6 +647,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             arrival = "",
             duration = "",
             changes = 0
+        )
+        val scanParams = LastScanParams(
+            originalTrain = conn,
+            fromStation = item.fromStation,
+            toStation = item.toStation,
+            travelDate = item.travelDate,
+            depTime = depTime,
+            customStart = null,
+            ticketClass = item.ticketClass,
+            passengerCount = restoredCount,
+            groupMode = restoredGroupMode
         )
         _uiState.update {
             it.copy(
@@ -504,7 +667,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 toQuery = item.toStation,
                 travelDate = item.travelDate,
                 ticketClass = item.ticketClass,
-                lastScannedTrain = conn
+                passengerCount = restoredCount,
+                groupMode = restoredGroupMode,
+                lastScannedTrain = conn,
+                lastScanParams = scanParams
             )
         }
         ScanForegroundService.startScan(
@@ -518,8 +684,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             profile = st.profile,
             forceFull = st.forceFullScan,
             seatFilters = st.seatFilters,
-            passengerCount = st.passengerCount,
-            groupMode = st.groupMode
+            passengerCount = restoredCount,
+            groupMode = restoredGroupMode
         )
     }
 
@@ -533,10 +699,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun trainKey(train: TrainConnection): String = "${train.trainNumber}_${train.departure}"
 
-    fun loadTrainRouteStops(train: TrainConnection) {
+    private fun isFallbackRouteStops(stops: List<StationStop>): Boolean {
+        if (stops.size < 2) return true
+        if (stops.any { it.isFallback }) return true
+        if (stops.size == 2 &&
+            stops[0].arrivalMin == 0 &&
+            stops[0].departureMin == 0 &&
+            stops[1].arrivalMin == 60 &&
+            stops[1].departureMin == 60 &&
+            stops[1].arrivalTime.isBlank()
+        ) {
+            return true
+        }
+        if (stops.all { it.departureTime.isBlank() && it.arrivalTime.isBlank() }) {
+            return true
+        }
+        return false
+    }
+
+    fun loadTrainRouteStops(train: TrainConnection, forceRefresh: Boolean = false) {
         val st = _uiState.value
         val key = trainKey(train)
-        if (st.trainRoutesByKey.containsKey(key) || key in st.loadingRouteKeys) return
+        if (!forceRefresh && st.trainRoutesByKey.containsKey(key)) return
+        if (key in st.loadingRouteKeys) return
         val from = st.fromQuery.trim()
         val to = st.toQuery.trim()
         if (from.isEmpty() || to.isEmpty()) return
@@ -544,7 +729,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 loadingRouteKeys = it.loadingRouteKeys + key,
-                routeErrorsByKey = it.routeErrorsByKey - key
+                routeErrorsByKey = it.routeErrorsByKey - key,
+                trainRoutesByKey = if (forceRefresh) it.trainRoutesByKey - key else it.trainRoutesByKey
             )
         }
         viewModelScope.launch {
@@ -556,22 +742,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     trainNumber = train.trainNumber,
                     depTime = train.departure
                 )
+                val isFallback = isFallbackRouteStops(stops)
                 _uiState.update { cur ->
                     cur.copy(
                         loadingRouteKeys = cur.loadingRouteKeys - key,
-                        trainRoutesByKey = if (stops.size >= 2) cur.trainRoutesByKey + (key to stops) else cur.trainRoutesByKey,
-                        routeErrorsByKey = if (stops.size < 2) cur.routeErrorsByKey + (key to "Nie udało się pobrać listy przystanków.") else cur.routeErrorsByKey
+                        trainRoutesByKey = if (!isFallback) cur.trainRoutesByKey + (key to stops) else cur.trainRoutesByKey - key,
+                        routeErrorsByKey = if (isFallback) {
+                            cur.routeErrorsByKey + (key to "Nie udało się pobrać listy przystanków (brak odpowiedzi rozkładu).")
+                        } else {
+                            cur.routeErrorsByKey - key
+                        }
                     )
                 }
             } catch (_: Exception) {
                 _uiState.update { cur ->
                     cur.copy(
                         loadingRouteKeys = cur.loadingRouteKeys - key,
+                        trainRoutesByKey = cur.trainRoutesByKey - key,
                         routeErrorsByKey = cur.routeErrorsByKey + (key to "Nie udało się pobrać listy przystanków.")
                     )
                 }
             }
         }
+    }
+
+    fun refreshTrainRouteStops(train: TrainConnection) {
+        loadTrainRouteStops(train, forceRefresh = true)
     }
 
     fun toggleSelectedStartStop(train: TrainConnection, stop: StationStop) {
@@ -601,6 +797,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 isLoadingTrains = true,
                 trainsError = null,
+                manualTrainError = null,
                 trains = emptyList(),
                 trainRoutesByKey = emptyMap(),
                 loadingRouteKeys = emptySet(),
@@ -632,10 +829,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun startTrainScan(train: TrainConnection) {
+    fun clearManualTrainError() {
+        if (_uiState.value.manualTrainError != null) {
+            _uiState.update { it.copy(manualTrainError = null) }
+        }
+    }
+
+    fun startManualTrainScan(rawTrainNumber: String, rawDepTime: String) {
         val st = _uiState.value
-        val customStart = st.selectedStartStopByKey[trainKey(train)]
+        val from = st.fromQuery.trim()
+        val to = st.toQuery.trim()
+        if (from.isEmpty() || to.isEmpty()) {
+            _uiState.update { it.copy(manualTrainError = "Podaj stację początkową i docelową.") }
+            return
+        }
+        val cleaned = rawTrainNumber.trim().replace(Regex("\\s+"), " ")
+        val normalizedTrain = when {
+            cleaned.isEmpty() -> {
+                _uiState.update { it.copy(manualTrainError = "Wpisz numer pociągu (np. IC 1646 lub 1646).") }
+                return
+            }
+            RouteHelpers.cleanPkpTrainName(cleaned).isNotEmpty() -> RouteHelpers.cleanPkpTrainName(cleaned)
+            Regex("^\\d{3,5}$").matches(cleaned) -> "IC $cleaned"
+            else -> cleaned.uppercase()
+        }
+        val timeCandidate = rawDepTime.trim()
+        val normalizedDep = when {
+            Regex("^\\d{1,2}:\\d{2}$").matches(timeCandidate) -> {
+                val parts = timeCandidate.split(":")
+                val hh = parts[0].toIntOrNull()?.coerceIn(0, 23) ?: 12
+                val mm = parts[1].toIntOrNull()?.coerceIn(0, 59) ?: 0
+                "%02d:%02d".format(hh, mm)
+            }
+            st.minDepartureTime != "00:00" -> st.minDepartureTime
+            else -> LocalTime.now(WARSAW_ZONE).format(DateTimeFormatter.ofPattern("HH:mm"))
+        }
+        recordRecentStations(to, from)
+        dismissSuggestions()
+        _uiState.update { it.copy(manualTrainError = null) }
+        val manualConn = TrainConnection(
+            trainNumber = normalizedTrain,
+            departure = normalizedDep,
+            arrival = "",
+            duration = "",
+            changes = 0
+        )
+        startTrainScan(manualConn)
+    }
+
+    fun startTrainScan(train: TrainConnection, customStartOverride: StationStop? = null) {
+        val st = _uiState.value
+        val customStart = customStartOverride ?: st.selectedStartStopByKey[trainKey(train)]
         val effectiveFrom = customStart?.name ?: st.fromQuery.trim()
+        val effectiveTo = st.toQuery.trim()
         val effectiveDepTime = customStart?.let {
             it.departureTime.ifBlank { it.arrivalTime.ifBlank { train.departure } }
         } ?: train.departure
@@ -644,52 +890,89 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             st.travelDate
         }
-        val effectiveTrain = if (customStart != null) {
-            train.copy(departure = effectiveDepTime)
-        } else {
-            train
-        }
+        val params = LastScanParams(
+            originalTrain = train,
+            fromStation = effectiveFrom,
+            toStation = effectiveTo,
+            travelDate = effectiveDate,
+            depTime = effectiveDepTime,
+            customStart = customStart,
+            ticketClass = st.ticketClass,
+            passengerCount = st.passengerCount,
+            groupMode = st.groupMode
+        )
 
         _uiState.update {
             it.copy(
                 selectedStrategyIdx = 0,
                 activeScreen = AppScreen.SCAN_RESULT,
-                lastScannedTrain = effectiveTrain
+                lastScannedTrain = train,
+                lastScanParams = params
             )
         }
         ScanForegroundService.startScan(
             context = getApplication<Application>().applicationContext,
-            fromStation = effectiveFrom,
-            toStation = st.toQuery.trim(),
-            travelDate = effectiveDate,
-            trainNumber = train.trainNumber,
-            depTime = effectiveDepTime,
-            ticketClass = st.ticketClass,
+            fromStation = params.fromStation,
+            toStation = params.toStation,
+            travelDate = params.travelDate,
+            trainNumber = params.originalTrain.trainNumber,
+            depTime = params.depTime,
+            ticketClass = params.ticketClass,
             profile = st.profile,
             forceFull = st.forceFullScan,
             seatFilters = st.seatFilters,
-            passengerCount = st.passengerCount,
-            groupMode = st.groupMode
+            passengerCount = params.passengerCount,
+            groupMode = params.groupMode
         )
     }
 
     fun retryLastScan() {
-        val last = _uiState.value.lastScannedTrain ?: return
+        val st = _uiState.value
+        val params = st.lastScanParams
+        if (params != null) {
+            _uiState.update { it.copy(selectedStrategyIdx = 0, activeScreen = AppScreen.SCAN_RESULT) }
+            ScanForegroundService.startScan(
+                context = getApplication<Application>().applicationContext,
+                fromStation = params.fromStation,
+                toStation = params.toStation,
+                travelDate = params.travelDate,
+                trainNumber = params.originalTrain.trainNumber,
+                depTime = params.depTime,
+                ticketClass = params.ticketClass,
+                profile = st.profile,
+                forceFull = st.forceFullScan,
+                seatFilters = st.seatFilters,
+                passengerCount = params.passengerCount,
+                groupMode = params.groupMode
+            )
+            return
+        }
+        val last = st.lastScannedTrain ?: return
         startTrainScan(last)
     }
 
     fun forceFullRescan() {
         val st = _uiState.value
+        val params = st.lastScanParams
         val curScan = ScanForegroundService.state.value
-        val from = curScan.fromStation.ifBlank { st.fromQuery.trim() }
-        val to = curScan.toStation.ifBlank { st.toQuery.trim() }
-        val date = curScan.travelDate.ifBlank { st.travelDate }
-        val trainNo = curScan.trainNumber.ifBlank { st.lastScannedTrain?.trainNumber.orEmpty() }
+        val from = params?.fromStation?.ifBlank { null }
+            ?: curScan.fromStation.ifBlank { st.fromQuery.trim() }
+        val to = params?.toStation?.ifBlank { null }
+            ?: curScan.toStation.ifBlank { st.toQuery.trim() }
+        val date = params?.travelDate?.ifBlank { null }
+            ?: curScan.travelDate.ifBlank { st.travelDate }
+        val trainNo = params?.originalTrain?.trainNumber?.ifBlank { null }
+            ?: curScan.trainNumber.ifBlank { st.lastScannedTrain?.trainNumber.orEmpty() }
         if (from.isEmpty() || to.isEmpty() || trainNo.isEmpty()) return
-        val depTime = curScan.availabilityMap?.segments?.firstOrNull()?.departureTime?.ifBlank { null }
+        val depTime = params?.depTime?.ifBlank { null }
+            ?: curScan.availabilityMap?.segments?.firstOrNull()?.departureTime?.ifBlank { null }
             ?: st.lastScannedTrain?.departure?.ifBlank { null }
             ?: "12:00"
-        val ticketClass = curScan.ticketClass.takeIf { it in 1..2 } ?: st.ticketClass
+        val ticketClass = params?.ticketClass?.takeIf { it in 1..2 }
+            ?: curScan.ticketClass.takeIf { it in 1..2 }
+            ?: st.ticketClass
+        val passengerCount = params?.passengerCount ?: st.passengerCount
+        val groupMode = params?.groupMode ?: st.groupMode
         _uiState.update { it.copy(selectedStrategyIdx = 0, activeScreen = AppScreen.SCAN_RESULT) }
         ScanForegroundService.startScan(
             context = getApplication<Application>().applicationContext,
@@ -702,9 +985,99 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             profile = st.profile,
             forceFull = true,
             seatFilters = st.seatFilters,
-            passengerCount = st.passengerCount,
-            groupMode = st.groupMode
+            passengerCount = passengerCount,
+            groupMode = groupMode
         )
+    }
+
+    fun autoShiftScanFromStop(train: TrainConnection, stop: StationStop) {
+        val key = trainKey(train)
+        _uiState.update { st ->
+            st.copy(selectedStartStopByKey = st.selectedStartStopByKey + (key to stop))
+        }
+        startTrainScan(train, customStartOverride = stop)
+    }
+
+    fun retryFailedSegmentsOnly() {
+        ScanForegroundService.retryFailedSegmentsOnly(getApplication<Application>().applicationContext)
+    }
+
+    fun excludeCarriage(carriageNo: Int) {
+        if (carriageNo <= 0) return
+        _uiState.update { it.copy(selectedStrategyIdx = 0) }
+        viewModelScope.launch(Dispatchers.Default) {
+            ScanForegroundService.excludeCarriage(carriageNo)
+        }
+    }
+
+    fun excludeSeatUid(seatUid: String) {
+        val parts = seatUid.split("_", limit = 2)
+        val carNo = parts.getOrNull(0)?.toIntOrNull() ?: return
+        val seatNo = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        _uiState.update { it.copy(selectedStrategyIdx = 0) }
+        viewModelScope.launch(Dispatchers.Default) {
+            ScanForegroundService.excludeSeat(carNo, seatNo)
+        }
+    }
+
+    fun removeExcludedCarriage(carriageNo: Int) {
+        val cur = scanState.value
+        _uiState.update { it.copy(selectedStrategyIdx = 0) }
+        viewModelScope.launch(Dispatchers.Default) {
+            ScanForegroundService.updateExclusions(
+                excludedCarriages = cur.excludedCarriages - carriageNo,
+                excludedSeats = cur.excludedSeats
+            )
+        }
+    }
+
+    fun removeExcludedSeat(seatUid: String) {
+        val cur = scanState.value
+        _uiState.update { it.copy(selectedStrategyIdx = 0) }
+        viewModelScope.launch(Dispatchers.Default) {
+            ScanForegroundService.updateExclusions(
+                excludedCarriages = cur.excludedCarriages,
+                excludedSeats = cur.excludedSeats - seatUid
+            )
+        }
+    }
+
+    fun clearExclusions() {
+        _uiState.update { it.copy(selectedStrategyIdx = 0) }
+        viewModelScope.launch(Dispatchers.Default) {
+            ScanForegroundService.clearExclusions()
+        }
+    }
+
+    fun startTripAssistant(strategy: OptimizationStrategy) {
+        val scan = scanState.value
+        val st = _uiState.value
+        val map = scan.availabilityMap
+        val trainNo = scan.trainNumber.ifBlank { st.lastScanParams?.originalTrain?.trainNumber.orEmpty() }
+        val travelDate = scan.travelDate.ifBlank { st.travelDate }
+        val initialDelay = st.lastScanParams?.originalTrain?.delayMinutes ?: 0
+        TripAssistant.start(
+            context = getApplication<Application>().applicationContext,
+            strategy = strategy,
+            trainNumber = trainNo,
+            travelDate = travelDate,
+            carriageOrder = map?.carriageOrder.orEmpty(),
+            warsCarriageNo = scan.warsCarriageNo ?: map?.warsCarriageNo,
+            initialDelayMinutes = initialDelay,
+            passengerIndex = if (strategy.passengerCount >= 2 && strategy.groupMode == GroupMode.SPLIT_ALLOWED) 1 else null
+        )
+    }
+
+    fun shiftTripDelay(deltaMinutes: Int) {
+        TripAssistant.shiftDelay(getApplication<Application>().applicationContext, deltaMinutes)
+    }
+
+    fun setTripDelay(delayMinutes: Int) {
+        TripAssistant.setDelay(getApplication<Application>().applicationContext, delayMinutes)
+    }
+
+    fun stopTripAssistant() {
+        TripAssistant.stop(getApplication<Application>().applicationContext)
     }
 
     fun cancelScan() {

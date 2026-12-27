@@ -26,6 +26,11 @@ $DistDir = Join-Path $PSScriptRoot "dist"
 if (Test-Path $BuildDir) { Remove-Item -Recurse -Force $BuildDir }
 if (Test-Path $DistDir) { Remove-Item -Recurse -Force $DistDir }
 
+$StationsDbPath = Join-Path $RootDir "android\app\src\main\assets\stations.db"
+if (-not (Test-Path $StationsDbPath)) {
+    throw "Brak pre-seedowanej bazy stacji: $StationsDbPath"
+}
+
 Push-Location $RootDir
 try {
     & $PythonExe -m PyInstaller `
@@ -40,6 +45,7 @@ try {
         --specpath "$BuildDir" `
         --add-data "$RootDir\backend\static;backend\static" `
         --add-data "$RootDir\backend\app\db\schema.sql;backend\app\db" `
+        --add-data "$StationsDbPath;backend\app\db" `
         --collect-data playwright `
         --collect-submodules backend.app `
         --collect-all webview `

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to attach assets to (e.g. v1.1.0)"
+        description: "Existing release tag to attach assets to (e.g. v1.2.0)"
         required: true
         type: string
 
@@ -158,8 +158,10 @@ jobs:
           fi
           DATE_PL=$(TZ=Europe/Warsaw date +%d%m%Y)
           APK_NAME="SiadaICie_Android_${DATE_PL}.apk"
+          STABLE_APK_NAME="SiadaICie-Android.apk"
           cp "android/app/build/outputs/apk/release/app-release.apk" "$APK_NAME"
-          gh release upload "$RELEASE_TAG" "$APK_NAME" --clobber
+          cp "android/app/build/outputs/apk/release/app-release.apk" "$STABLE_APK_NAME"
+          gh release upload "$RELEASE_TAG" "$APK_NAME" "$STABLE_APK_NAME" --clobber
 
       - name: Clean up signing files
         if: always()

@@ -4,9 +4,9 @@ import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -53,8 +54,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.siadaicie.app.domain.FullTrainAvailabilityMap
@@ -63,6 +67,7 @@ import pl.siadaicie.app.domain.WagonSeatLayout
 import pl.siadaicie.app.optimizer.OptimizationStrategy
 import pl.siadaicie.app.scraper.GrmParser
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -72,6 +77,10 @@ fun WagonSeatMapView(
     map: FullTrainAvailabilityMap,
     selectedStrategy: OptimizationStrategy?,
     initialCarriage: String? = null,
+    excludedCarriages: Set<Int> = emptySet(),
+    excludedSeats: Set<String> = emptySet(),
+    onExcludeSeat: ((String) -> Unit)? = null,
+    onExcludeCarriage: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalRailColors.current
@@ -252,16 +261,25 @@ fun WagonSeatMapView(
                     }
                 val isActive = cKey == selectedCarriage
                 val inStrat = cKey in strategyCarriages
+                val isCarExcluded = cKey.toIntOrNull()?.let { it in excludedCarriages } == true
                 Surface(
                     onClick = {
                         selectedCarriage = cKey
                         inspectedSeatUid = null
                     },
-                    color = if (isActive) colors.accent.copy(alpha = 0.14f) else colors.cardTonal,
+                    color = when {
+                        isCarExcluded -> colors.errorContainer.copy(alpha = 0.45f)
+                        isActive -> colors.accent.copy(alpha = 0.14f)
+                        else -> colors.cardTonal
+                    },
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(
                         width = if (isActive) 1.5.dp else 1.dp,
-                        color = if (isActive) colors.accent else colors.hairline
+                        color = when {
+                            isCarExcluded -> colors.errorRed.copy(alpha = 0.6f)
+                            isActive -> colors.accent
+                            else -> colors.hairline
+                        }
                     )
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
@@ -281,9 +299,14 @@ fun WagonSeatMapView(
                                 text = "Wag. $cKey $countBadge",
                                 fontSize = 12.sp,
                                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                                color = if (isActive) colors.accent else colors.textPrimary
+                                color = when {
+                                    isCarExcluded -> colors.errorRed
+                                    isActive -> colors.accent
+                                    else -> colors.textPrimary
+                                },
+                                textDecoration = if (isCarExcluded) TextDecoration.LineThrough else TextDecoration.None
                             )
-                            if (hasEmptyComp) {
+                            if (hasEmptyComp && !isCarExcluded) {
                                 Box(
                                     modifier = Modifier
                                         .size(7.dp)
@@ -293,9 +316,13 @@ fun WagonSeatMapView(
                             }
                         }
                         Text(
-                            text = if (isOpen) "Bezprzedziałowy" else "Przedziałowy",
+                            text = when {
+                                isCarExcluded -> "Wykluczony"
+                                isOpen -> "Bezprzedziałowy"
+                                else -> "Przedziałowy"
+                            },
                             fontSize = 10.sp,
-                            color = colors.textSecondary
+                            color = if (isCarExcluded) colors.errorRed else colors.textSecondary
                         )
                     }
                 }
@@ -340,6 +367,19 @@ fun WagonSeatMapView(
             WagonLegendDot(colors.seatEmerald, "Wolne / pusty przedział")
             WagonLegendDot(colors.corridorAmber, "Częściowo / Specjalne")
             WagonLegendDot(colors.textSecondary.copy(alpha = 0.4f), "Zajęte")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(12.dp)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(1.5.dp))
+                        .background(colors.brandNavy.copy(alpha = 0.75f))
+                )
+                Text(text = "Stolik", fontSize = 11.sp, color = colors.textSecondary)
+            }
         }
 
         // Horizontal wagon hull
@@ -561,6 +601,42 @@ fun WagonSeatMapView(
                                     colors.hairline,
                                     RoundedCornerShape((22f * zoom).coerceAtLeast(10f).dp)
                                 )
+                                .pointerInput(activeKey, mapped, seatW, seatH, fitZoom, fitToWidth) {
+                                    detectTapGestures(
+                                        onTap = { tapOffset ->
+                                            val tapX = tapOffset.x / density.density
+                                            val tapY = tapOffset.y / density.density
+                                            // Exact seat hit first, then generous nearest-seat hit (comfortable tap in fitToWidth)
+                                            val directHit = mapped.firstOrNull { ms ->
+                                                tapX >= ms.px && tapX <= ms.px + seatW &&
+                                                    tapY >= ms.py && tapY <= ms.py + seatH
+                                            }
+                                            val hit = directHit ?: run {
+                                                val maxHitRadius = max(24f, max(seatW, seatH) * 0.85f)
+                                                mapped
+                                                    .map { ms ->
+                                                        val cx = ms.px + seatW / 2f
+                                                        val cy = ms.py + seatH / 2f
+                                                        ms to hypot((tapX - cx).toDouble(), (tapY - cy).toDouble()).toFloat()
+                                                    }
+                                                    .filter { (_, d) -> d <= maxHitRadius }
+                                                    .minByOrNull { (_, d) -> d }
+                                                    ?.first
+                                            }
+                                            if (hit != null) {
+                                                val uid = "${activeKey}_${hit.seat.seatNo}"
+                                                inspectedSeatUid = if (inspectedSeatUid == uid) null else uid
+                                            }
+                                        },
+                                        onDoubleTap = {
+                                            customZoom = if (customZoom != null || !fitToWidth) {
+                                                if (customZoom != null) null else fitZoom
+                                            } else {
+                                                1.0f
+                                            }
+                                        }
+                                    )
+                                }
                         ) {
                             // Outer window strips + labels
                             val winBarColor = colors.brandNavy.copy(alpha = 0.22f)
@@ -783,17 +859,21 @@ fun WagonSeatMapView(
                             }
 
                             // Seats
+                            val activeCarInt = activeKey.toIntOrNull()
+                            val isActiveCarExcluded = activeCarInt != null && activeCarInt in excludedCarriages
                             mapped.forEach { ms ->
                                 val uid = "${activeKey}_${ms.seat.seatNo}"
+                                val isExcluded = isActiveCarExcluded || uid in excludedSeats
                                 val state = seatState(uid)
                                 val selSet = selectedSeatSegs[uid]
-                                val isSelected = selSet != null && (selectedSegIdx == null || selectedSegIdx in selSet)
+                                val isSelected = !isExcluded && selSet != null && (selectedSegIdx == null || selectedSegIdx in selSet)
                                 val isSpecial = ms.seat.tags.any { GrmParser.isRestrictedTag(it) }
                                 val hasTable = GrmParser.TAG_TABLE in ms.seat.tags
-                                val isSolo = state == "full" && neighborsAllFree(activeKey, ms.seat)
+                                val isSolo = !isExcluded && state == "full" && neighborsAllFree(activeKey, ms.seat)
                                 val isInspected = inspectedSeatUid == uid
 
                                 val bgColor = when {
+                                    isExcluded -> colors.errorContainer.copy(alpha = 0.45f)
                                     isSelected -> colors.accent
                                     state == "full" && isSpecial -> colors.corridorAmber.copy(alpha = 0.2f)
                                     state == "full" -> colors.seatEmerald.copy(alpha = 0.18f)
@@ -802,6 +882,7 @@ fun WagonSeatMapView(
                                 }
                                 val borderColor = when {
                                     isInspected -> colors.textPrimary
+                                    isExcluded -> colors.errorRed.copy(alpha = 0.7f)
                                     isSelected -> colors.accent
                                     state == "full" && isSpecial -> colors.corridorAmber
                                     state == "full" -> colors.seatEmerald
@@ -809,13 +890,14 @@ fun WagonSeatMapView(
                                     else -> colors.hairline
                                 }
                                 val textColor = when {
+                                    isExcluded -> colors.errorRed
                                     isSelected -> Color.White
                                     state == "full" && isSpecial -> colors.corridorAmber
                                     state == "full" -> colors.seatEmerald
                                     state == "partial" -> colors.corridorAmber
                                     else -> colors.textSecondary
                                 }
-                                val alphaVal = if (state == "occupied" && !isSelected && !isInspected) 0.42f else 1f
+                                val alphaVal = if ((state == "occupied" || isExcluded) && !isSelected && !isInspected) 0.48f else 1f
                                 val cornerDp = (8f * zoom).coerceAtLeast(4f).dp
 
                                 Box(
@@ -826,17 +908,22 @@ fun WagonSeatMapView(
                                         .alpha(alphaVal)
                                         .clip(RoundedCornerShape(cornerDp))
                                         .background(bgColor)
-                                        .border(if (isInspected || isSelected) 2.dp else 1.dp, borderColor, RoundedCornerShape(cornerDp))
-                                        .clickable {
-                                            inspectedSeatUid = if (inspectedSeatUid == uid) null else uid
-                                        },
+                                        .border(if (isInspected || isSelected) 2.dp else 1.dp, borderColor, RoundedCornerShape(cornerDp)),
                                     contentAlignment = Alignment.Center
                                 ) {
+                                    val seatFontSp = minOf(11f * zoom, seatH * 0.58f).coerceIn(6.2f, 11.5f)
                                     Text(
                                         text = ms.seat.seatNo,
-                                        fontSize = (11f * zoom).coerceAtLeast(7.5f).sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = textColor
+                                        style = TextStyle(
+                                            fontSize = seatFontSp.sp,
+                                            lineHeight = seatFontSp.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textColor,
+                                            textDecoration = if (isExcluded) TextDecoration.LineThrough else TextDecoration.None,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                     if (isSolo && !isSelected) {
                                         Box(
@@ -858,15 +945,15 @@ fun WagonSeatMapView(
                                                 .background(if (isSelected) Color.White else colors.corridorAmber)
                                         )
                                     }
-                                    if (hasTable && zoom >= 0.6f) {
+                                    if (hasTable) {
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.BottomCenter)
-                                                .padding(bottom = 2.dp)
-                                                .width((14f * zoom).dp)
-                                                .height(2.5.dp)
+                                                .padding(bottom = (1.5f * zoom).coerceAtLeast(1f).dp)
+                                                .width((14f * zoom).coerceAtLeast(6f).dp)
+                                                .height((2.5f * zoom).coerceAtLeast(1.8f).dp)
                                                 .clip(RoundedCornerShape(1.dp))
-                                                .background(if (isSelected) Color.White.copy(alpha = 0.85f) else colors.brandNavy.copy(alpha = 0.65f))
+                                                .background(if (isSelected) Color.White.copy(alpha = 0.85f) else colors.brandNavy.copy(alpha = 0.72f))
                                         )
                                     }
                                 }
@@ -1013,6 +1100,78 @@ fun WagonSeatMapView(
                             fontSize = 12.sp,
                             color = if (freeNbrSegs == segments.size && nbrs.isNotEmpty()) colors.seatEmerald else colors.textSecondary
                         )
+                        val activeCarNo = activeKey.toIntOrNull()
+                        val seatIsExcluded = uid in excludedSeats
+                        val carIsExcluded = activeCarNo != null && activeCarNo in excludedCarriages
+                        if (onExcludeSeat != null || (onExcludeCarriage != null && activeCarNo != null)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (onExcludeSeat != null) {
+                                    Surface(
+                                        onClick = { onExcludeSeat(uid) },
+                                        enabled = !seatIsExcluded,
+                                        color = if (seatIsExcluded) colors.errorContainer else colors.card,
+                                        shape = RoundedCornerShape(9.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (seatIsExcluded) colors.errorRed else colors.corridorAmber.copy(alpha = 0.65f)
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Block,
+                                                contentDescription = null,
+                                                tint = if (seatIsExcluded) colors.errorRed else colors.corridorAmber,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = if (seatIsExcluded) "Miejsce wykluczone" else "Zajęte (wyklucz fotel)",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (seatIsExcluded) colors.errorRed else colors.corridorAmber
+                                            )
+                                        }
+                                    }
+                                }
+                                if (onExcludeCarriage != null && activeCarNo != null) {
+                                    Surface(
+                                        onClick = { onExcludeCarriage(activeCarNo) },
+                                        enabled = !carIsExcluded,
+                                        color = if (carIsExcluded) colors.errorContainer else colors.card,
+                                        shape = RoundedCornerShape(9.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (carIsExcluded) colors.errorRed else colors.errorRed.copy(alpha = 0.6f)
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Block,
+                                                contentDescription = null,
+                                                tint = colors.errorRed,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = if (carIsExcluded) "Wagon $activeKey wykluczony" else "Brak wagonu $activeKey",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colors.errorRed
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if (layout.source == "synthesized") {
                             Text(
                                 text = "Układ poglądowy (brak pełnego schematu e-IC) — miejsca zajęte mogą nie być widoczne.",

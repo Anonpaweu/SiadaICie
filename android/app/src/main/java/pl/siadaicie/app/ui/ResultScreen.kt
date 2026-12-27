@@ -3,8 +3,10 @@ package pl.siadaicie.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.view.ViewGroup
 import android.widget.Toast
+import java.util.Locale
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -16,15 +18,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,7 +36,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Accessible
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -42,6 +56,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.AirlineSeatReclineNormal
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChildFriendly
@@ -56,8 +71,15 @@ import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PregnantWoman
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Train
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -83,7 +105,10 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -107,11 +132,109 @@ import pl.siadaicie.app.optimizer.PathStep
 import pl.siadaicie.app.optimizer.SeatOptimizer
 import pl.siadaicie.app.scraper.GrmParser
 import pl.siadaicie.app.service.ScanProgressState
+import pl.siadaicie.app.service.TripAssistantState
 
 internal fun copySeatToClipboard(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     cm.setPrimaryClip(ClipData.newPlainText("SiadaICie", text))
     Toast.makeText(context, "Skopiowano: $text", Toast.LENGTH_SHORT).show()
+}
+
+internal fun computeTicketCountForStrategy(strategy: OptimizationStrategy): Int {
+    val seatedSteps = strategy.steps.count { !it.isStanding }
+    return if (strategy.passengerCount >= 2 && strategy.groupMode == GroupMode.TOGETHER) {
+        seatedSteps * strategy.passengerCount
+    } else {
+        seatedSteps
+    }
+}
+
+internal fun formatPricePln(pricePln: Double): String =
+    String.format(Locale("pl", "PL"), "%.2f zł", pricePln)
+
+internal fun formatStepClockLine(step: PathStep): String {
+    val dep = step.departureTime.trim()
+    val arr = step.arrivalTime.trim()
+    if (dep.isNotEmpty() && arr.isNotEmpty()) {
+        val depMin = pl.siadaicie.app.domain.RouteHelpers.timeToMinutes(dep)
+        val arrMin = pl.siadaicie.app.domain.RouteHelpers.timeToMinutes(arr)
+        val clockDur = if (depMin >= 0 && arrMin >= 0) {
+            val diff = if (arrMin >= depMin) arrMin - depMin else (arrMin + 1440) - depMin
+            if (diff > 0) diff else step.durationMin
+        } else {
+            step.durationMin
+        }
+        return "$dep -> $arr · $clockDur min"
+    }
+    return when {
+        dep.isNotEmpty() -> "$dep · ${step.durationMin} min"
+        else -> "${step.durationMin} min"
+    }
+}
+
+internal fun formatPlanShareText(
+    trainNumber: String,
+    fromStation: String,
+    toStation: String,
+    travelDate: String,
+    ticketClass: Int,
+    strategy: OptimizationStrategy
+): String {
+    val sb = StringBuilder()
+    sb.appendLine("SiadaICie - Plan miejsc: $trainNumber ($travelDate, Klasa $ticketClass)")
+    sb.appendLine("Trasa: $fromStation -> $toStation")
+    val groupNote = if (strategy.passengerCount >= 2) {
+        " (${strategy.passengerCount} os., ${strategy.groupMode.label})"
+    } else ""
+    sb.appendLine("Wariant: ${strategy.title}$groupNote")
+
+    fun appendStepLine(stepNum: Int, step: PathStep) {
+        val timeInfo = formatStepClockLine(step)
+        val seatDesc = when {
+            step.isStanding && step.standingStatus == "OVERBOOKED" -> "Brak biletów w tej klasie"
+            step.isStanding && step.standingStatus == "SPECIAL_ONLY" -> "Tylko miejsca specjalne"
+            step.isStanding -> "Korytarz (bez miejsca siedzącego)"
+            step.seatNo.startsWith("AUTO") -> "Przydział automatyczny e-IC"
+            step.seatNo.startsWith("W") && step.groupSeats.isNotEmpty() -> "Miejsca: ${step.seatNo}"
+            step.groupSeats.size >= 2 -> "Wagon ${step.carriageNo}, miejsca ${step.seatNo}"
+            else -> "Wagon ${step.carriageNo}, miejsce ${step.seatNo}"
+        }
+        val pricePart = step.pricePln?.takeIf { it > 0.0 }?.let { " | ${formatPricePln(it)}" }.orEmpty()
+        val backupPart = if (!step.isStanding && step.alternativeSeatsInSameCarriage.isNotEmpty()) {
+            " | Zapasowe: ${step.alternativeSeatsInSameCarriage.take(3).joinToString(", ") { "m$it" }}"
+        } else ""
+        sb.appendLine("$stepNum. ${step.fromStationName} -> ${step.toStationName} ($timeInfo)")
+        sb.appendLine("   $seatDesc$pricePart$backupPart")
+    }
+
+    if (strategy.passengerCount >= 2 && strategy.groupMode == GroupMode.SPLIT_ALLOWED) {
+        val grouped = strategy.steps.groupBy { it.passengerIndex }.toSortedMap()
+        for ((paxIdx, paxSteps) in grouped) {
+            sb.appendLine()
+            sb.appendLine("Osoba $paxIdx:")
+            paxSteps.forEachIndexed { idx, step -> appendStepLine(idx + 1, step) }
+        }
+    } else {
+        sb.appendLine()
+        strategy.steps.forEachIndexed { idx, step -> appendStepLine(idx + 1, step) }
+    }
+
+    sb.appendLine()
+    sb.append("Wygenerowano w SiadaICie (siadaicie.pl)")
+    return sb.toString()
+}
+
+private fun sharePlanText(context: Context, subject: String, text: String) {
+    try {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(sendIntent, "Udostępnij plan miejsc"))
+    } catch (_: Exception) {
+        copySeatToClipboard(context, text)
+    }
 }
 
 private fun formatStepCopyLabel(step: PathStep): String? {
@@ -128,15 +251,26 @@ private fun formatStepCopyLabel(step: PathStep): String? {
 fun ResultScreen(
     ui: SearchUiState,
     scan: ScanProgressState,
+    tripState: TripAssistantState,
     onBack: () -> Unit,
     onCancelScan: () -> Unit,
     onRetryScan: () -> Unit,
+    onRetryFailedSegments: () -> Unit,
     onForceFullScan: () -> Unit,
     onProfileChange: (OptimizationProfile) -> Unit,
     onPassengerCountChange: (Int) -> Unit,
     onGroupModeChange: (GroupMode) -> Unit,
     onSeatFiltersChange: (SeatFilterPrefs) -> Unit,
     onSelectStrategy: (Int) -> Unit,
+    onExcludeCarriage: (Int) -> Unit,
+    onExcludeSeatUid: (String) -> Unit,
+    onRemoveExcludedCarriage: (Int) -> Unit,
+    onRemoveExcludedSeat: (String) -> Unit,
+    onClearExclusions: () -> Unit,
+    onStartTripAssistant: (OptimizationStrategy) -> Unit,
+    onStopTripAssistant: () -> Unit,
+    onShiftTripDelay: (Int) -> Unit,
+    onSetTripDelay: (Int) -> Unit = {},
     onOpenBooking: (String) -> Unit,
     onOpenSupport: () -> Unit
 ) {
@@ -144,6 +278,12 @@ fun ResultScreen(
     val context = LocalContext.current
     val isNoSeatmap = scan.noSeatmapMode || (scan.availabilityMap?.noSeatmapMode == true)
     val fullRouteStandingStatus = scan.fullRouteStandingStatus ?: scan.availabilityMap?.fullRouteStandingStatus
+    val failedSegments = remember(scan.availabilityMap) {
+        scan.availabilityMap?.segments?.filter { it.status == "SCRAPE_ERROR" }.orEmpty()
+    }
+    val unavailableCarriages = remember(scan.unavailableCarriages, scan.availabilityMap) {
+        scan.unavailableCarriages.ifEmpty { scan.availabilityMap?.unavailableCarriages.orEmpty() }
+    }
     var showLogs by remember { mutableStateOf(false) }
     var showResultFilters by remember { mutableStateOf(false) }
     var showSeatGrid by remember { mutableStateOf(false) }
@@ -247,8 +387,13 @@ fun ResultScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val stickyTickets = activeStrategyForSticky?.let { computeTicketCountForStrategy(it) } ?: 1
                             Text(
-                                text = "1 bilet · cała trasa na siedząco",
+                                text = if (stickyTickets == 1) {
+                                    "1 bilet · cała trasa na siedząco"
+                                } else {
+                                    "Biletów: $stickyTickets · cała trasa na siedząco"
+                                },
                                 fontSize = 11.sp,
                                 color = colors.seatEmerald,
                                 maxLines = 1,
@@ -308,6 +453,17 @@ fun ResultScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (tripState.isActive && (scan.isRunning || scan.strategies.isEmpty())) {
+                item(key = "trip_assistant_strip_top") {
+                    TripAssistantStatusStrip(
+                        tripState = tripState,
+                        onShiftDelay = onShiftTripDelay,
+                        onSetDelay = onSetTripDelay,
+                        onStop = onStopTripAssistant
+                    )
+                }
+            }
+
             if (scan.isRunning) {
                 item(key = "scanning_card") {
                     Surface(
@@ -701,6 +857,47 @@ fun ResultScreen(
                                     )
                                 }
                             }
+                            if (scan.excludedCarriages.isNotEmpty() || scan.excludedSeats.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = onClearExclusions,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.6f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Przywróć wykluczone wagony / miejsca",
+                                        color = colors.accent,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                            if (scan.availabilityMap != null && !isNoSeatmap) {
+                                OutlinedButton(
+                                    onClick = {
+                                        seatGridInitialTab = "gantt"
+                                        seatGridInitialCarriage = null
+                                        showSeatGrid = true
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, colors.brandNavy.copy(alpha = 0.4f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.GridOn,
+                                        contentDescription = null,
+                                        tint = colors.brandNavy,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Pokaż Siatkę / Podgląd wagonu",
+                                        color = colors.brandNavy,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
                                     onClick = onRetryScan,
@@ -719,6 +916,150 @@ fun ResultScreen(
                                 ) {
                                     Text("Wróć do listy", color = colors.textPrimary)
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!scan.isRunning && (failedSegments.isNotEmpty() || scan.partialWagonWarnings.isNotEmpty())) {
+                item(key = "partial_scrape_error_banner") {
+                    Surface(
+                        color = colors.corridorAmberContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, colors.corridorAmber.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = colors.corridorAmber,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(18.dp)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    if (failedSegments.isNotEmpty()) {
+                                        val totalSegs = scan.availabilityMap?.segments?.size ?: failedSegments.size
+                                        val segList = failedSegments.take(3).joinToString(", ") {
+                                            "${it.fromStation} -> ${it.toStation}"
+                                        }
+                                        val extra = (failedSegments.size - 3).coerceAtLeast(0)
+                                        val extraTxt = if (extra > 0) " (+$extra)" else ""
+                                        Text(
+                                            text = "Niepełny odczyt (${failedSegments.size}/$totalSegs odc. z błędem)",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = colors.corridorAmber
+                                        )
+                                        Text(
+                                            text = "Błąd odczytu: $segList$extraTxt. Te odcinki mogły zostać potraktowane jako brak miejsc.",
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 16.sp,
+                                            color = colors.textPrimary
+                                        )
+                                    }
+                                    if (scan.partialWagonWarnings.isNotEmpty()) {
+                                        Text(
+                                            text = "Niepełny odczyt wagonów: ${scan.partialWagonWarnings.take(2).joinToString("; ")}",
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 16.sp,
+                                            color = colors.textPrimary
+                                        )
+                                    }
+                                }
+                            }
+                            if (failedSegments.isNotEmpty()) {
+                                Button(
+                                    onClick = onRetryFailedSegments,
+                                    enabled = !scan.isRetryingFailedSegments,
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.brandNavy,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(38.dp)
+                                ) {
+                                    if (scan.isRetryingFailedSegments) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(15.dp),
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            strokeWidth = 2.dp
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Ponawianie błędnych odcinków...",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Ponów tylko błędne odcinki",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!scan.isRunning && unavailableCarriages.isNotEmpty()) {
+                item(key = "unavailable_carriages_banner") {
+                    Surface(
+                        color = colors.corridorAmberContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, colors.corridorAmber.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = colors.corridorAmber,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(18.dp)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Wyłączone wagony w składzie: ${unavailableCarriages.joinToString(", ") { "Wag. $it" }}",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp,
+                                    color = colors.corridorAmber
+                                )
+                                Text(
+                                    text = "PKP e-IC zgłasza niedostępne wagony (możliwa podmiana taboru). W razie braku wagonu z planu użyj przycisku „Brak wagonu / Zajęte” — przeliczymy plan 100% offline.",
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp,
+                                    color = colors.textPrimary
+                                )
                             }
                         }
                     }
@@ -956,12 +1297,138 @@ fun ResultScreen(
                                         bg = colors.corridorAmberContainer
                                     )
                                 }
-                                val ticketsCount = selectedStrategy.steps.count { !it.isStanding }
+                                val ticketsCount = computeTicketCountForStrategy(selectedStrategy)
                                 MetricPill(
                                     label = if (ticketsCount == 1) "1 bilet" else "Biletów: $ticketsCount",
                                     fg = colors.textSecondary,
                                     bg = colors.cardTonal
                                 )
+                                val fullPrice = scan.availabilityMap?.fullRoutePricePln
+                                if (isNoSeatmap && fullPrice != null && fullPrice > 0.0) {
+                                    MetricPill(
+                                        label = "Cała trasa: ${formatPricePln(fullPrice)}",
+                                        fg = colors.brandNavy,
+                                        bg = colors.cardTonal
+                                    )
+                                }
+                            }
+
+                            // v1.2.0 Przypomnienia w trasie + Udostępnij plan compact action row
+                            if (selectedStrategy.steps.any { !it.isStanding }) {
+                                val shareFrom = scan.fromStation.ifBlank { ui.fromQuery }
+                                val shareTo = scan.toStation.ifBlank { ui.toQuery }
+                                val shareDate = scan.travelDate.ifBlank { ui.travelDate }
+                                val shareTrain = scan.trainNumber.ifBlank { ui.lastScannedTrain?.trainNumber.orEmpty() }
+                                val hasSeatSwaps = selectedStrategy.transfersCount > 0 || selectedStrategy.totalStandingMin > 0
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                if (tripState.isActive) onStopTripAssistant()
+                                                else onStartTripAssistant(selectedStrategy)
+                                            },
+                                            shape = RoundedCornerShape(11.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = if (tripState.isActive) colors.seatEmerald else colors.brandNavy,
+                                                contentColor = if (tripState.isActive) Color.White else MaterialTheme.colorScheme.onPrimary
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(38.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (tripState.isActive) Icons.Default.Stop else Icons.Default.Train,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = if (tripState.isActive) "Wyłącz przypomnienia" else "Przypomnienia w trasie",
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                val text = formatPlanShareText(
+                                                    trainNumber = shareTrain,
+                                                    fromStation = shareFrom,
+                                                    toStation = shareTo,
+                                                    travelDate = shareDate,
+                                                    ticketClass = scan.ticketClass,
+                                                    strategy = selectedStrategy
+                                                )
+                                                sharePlanText(context, "Plan miejsc $shareTrain", text)
+                                            },
+                                            shape = RoundedCornerShape(11.dp),
+                                            border = BorderStroke(1.dp, colors.brandNavy.copy(alpha = 0.4f)),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(38.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Share,
+                                                contentDescription = "Udostępnij plan",
+                                                tint = colors.brandNavy,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = "Udostępnij",
+                                                color = colors.brandNavy,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                        Surface(
+                                            onClick = {
+                                                val text = formatPlanShareText(
+                                                    trainNumber = shareTrain,
+                                                    fromStation = shareFrom,
+                                                    toStation = shareTo,
+                                                    travelDate = shareDate,
+                                                    ticketClass = scan.ticketClass,
+                                                    strategy = selectedStrategy
+                                                )
+                                                copySeatToClipboard(context, text)
+                                            },
+                                            color = if (isGoldenShot) colors.card.copy(alpha = 0.75f) else colors.cardTonal,
+                                            shape = RoundedCornerShape(11.dp),
+                                            border = BorderStroke(1.dp, colors.hairline),
+                                            modifier = Modifier.size(38.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Default.ContentCopy,
+                                                    contentDescription = "Kopiuj cały plan",
+                                                    tint = colors.textPrimary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (!tripState.isActive) {
+                                        Text(
+                                            text = if (hasSeatSwaps) {
+                                                "Przypomnienia w trasie przypinają fotel na pasku i alarmują 5 min przed przesiadką (offline)."
+                                            } else {
+                                                "Przypomnienia w trasie przypinają numer wagonu i fotela na pasku powiadomień (offline)."
+                                            },
+                                            fontSize = 11.sp,
+                                            lineHeight = 14.sp,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
                             }
 
                             if (scan.fastPathUsed && !isNoSeatmap) {
@@ -1013,6 +1480,17 @@ fun ResultScreen(
                     }
                 }
 
+                if (tripState.isActive) {
+                    item(key = "trip_assistant_strip") {
+                        TripAssistantStatusStrip(
+                            tripState = tripState,
+                            onShiftDelay = onShiftTripDelay,
+                            onSetDelay = onSetTripDelay,
+                            onStop = onStopTripAssistant
+                        )
+                    }
+                }
+
                 // Compact expandable Filters + Passenger count bar directly below hero summary
                 if (scan.availabilityMap != null && !isNoSeatmap) {
                     item(key = "result_filters") {
@@ -1024,6 +1502,17 @@ fun ResultScreen(
                             onPassengerCountChange = onPassengerCountChange,
                             onSeatFiltersChange = onSeatFiltersChange
                         )
+                    }
+                    if (scan.excludedCarriages.isNotEmpty() || scan.excludedSeats.isNotEmpty()) {
+                        item(key = "exclusions_bar") {
+                            ExclusionsChipsBar(
+                                excludedCarriages = scan.excludedCarriages,
+                                excludedSeats = scan.excludedSeats,
+                                onRemoveCarriage = onRemoveExcludedCarriage,
+                                onRemoveSeat = onRemoveExcludedSeat,
+                                onClearAll = onClearExclusions
+                            )
+                        }
                     }
                 }
 
@@ -1197,6 +1686,13 @@ fun ResultScreen(
                                                         )
                                                     )
                                                 }
+                                            }
+                                            if (ui.passengerCount > 6) {
+                                                Text(
+                                                    text = "PKP e-IC pozwala kupić maks. 6 biletów w jednej transakcji — dla ${ui.passengerCount} os. podziel zakup na 2 transakcje.",
+                                                    fontSize = 11.sp,
+                                                    color = colors.corridorAmber
+                                                )
                                             }
                                         }
                                     }
@@ -1406,14 +1902,22 @@ fun ResultScreen(
                         JourneyTimeline(
                             strategy = selectedStrategy,
                             isEipTrain = isEipTrain,
+                            isNoSeatmap = isNoSeatmap,
                             showWagonButton = canOpenWagon,
                             carriageOrder = scan.availabilityMap?.carriageOrder.orEmpty(),
+                            warsCarriageNo = scan.warsCarriageNo ?: scan.availabilityMap?.warsCarriageNo,
+                            disconnectedCarriages = scan.availabilityMap?.disconnectedCarriages
+                                ?.flatMap { listOf(it.first, it.second) }
+                                ?.distinct()
+                                .orEmpty(),
                             openCarriages = openCarriages,
                             onOpenWagon = { carriageNo ->
                                 seatGridInitialTab = "wagon"
                                 seatGridInitialCarriage = carriageNo.toString()
                                 showSeatGrid = true
                             },
+                            onExcludeCarriage = onExcludeCarriage,
+                            onExcludeSeatUid = onExcludeSeatUid,
                             onOpenBooking = onOpenBooking
                         )
                         if (
@@ -1461,6 +1965,17 @@ fun ResultScreen(
                         onSeatFiltersChange = onSeatFiltersChange
                     )
                 }
+                if (scan.excludedCarriages.isNotEmpty() || scan.excludedSeats.isNotEmpty()) {
+                    item(key = "exclusions_bar_empty") {
+                        ExclusionsChipsBar(
+                            excludedCarriages = scan.excludedCarriages,
+                            excludedSeats = scan.excludedSeats,
+                            onRemoveCarriage = onRemoveExcludedCarriage,
+                            onRemoveSeat = onRemoveExcludedSeat,
+                            onClearAll = onClearExclusions
+                        )
+                    }
+                }
             }
         }
 
@@ -1471,6 +1986,10 @@ fun ResultScreen(
                 map = modalMap,
                 seatFilters = ui.seatFilters,
                 selectedStrategy = activeStrat,
+                excludedCarriages = scan.excludedCarriages,
+                excludedSeats = scan.excludedSeats,
+                onExcludeSeat = onExcludeSeatUid,
+                onExcludeCarriage = onExcludeCarriage,
                 initialTab = seatGridInitialTab,
                 initialCarriage = seatGridInitialCarriage,
                 onDismiss = { showSeatGrid = false }
@@ -1694,6 +2213,448 @@ private fun ResultFiltersBar(
     }
 }
 
+internal data class DelayInputSanitization(
+    val text: String,
+    val cursor: Int,
+    val minutes: Int
+)
+
+internal fun sanitizeDelayInput(
+    rawText: String,
+    rawCursor: Int,
+    maxMinutes: Int = 360
+): DelayInputSanitization {
+    val digits = rawText.filter { it in '0'..'9' }
+    if (digits.isEmpty()) {
+        return DelayInputSanitization(text = "", cursor = 0, minutes = 0)
+    }
+    val normalized = digits.trimStart('0').ifEmpty { "0" }
+    val limited = normalized.take(3)
+    val parsed = limited.toIntOrNull() ?: 0
+    val clamped = parsed.coerceIn(0, maxMinutes)
+    val finalText = if (parsed > maxMinutes) clamped.toString() else limited
+
+    val digitsBeforeCursor = rawText.take(rawCursor.coerceIn(0, rawText.length)).count { it in '0'..'9' }
+    val leadingZerosStripped = digits.length - normalized.length
+    val adjustedCursor = if (parsed > maxMinutes) {
+        finalText.length
+    } else {
+        (digitsBeforeCursor - leadingZerosStripped).coerceIn(0, finalText.length)
+    }
+    return DelayInputSanitization(text = finalText, cursor = adjustedCursor, minutes = clamped)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TripAssistantStatusStrip(
+    tripState: TripAssistantState,
+    onShiftDelay: (Int) -> Unit,
+    onSetDelay: (Int) -> Unit,
+    onStop: () -> Unit
+) {
+    val colors = LocalRailColors.current
+    val focusManager = LocalFocusManager.current
+    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    var delayFieldValue by remember {
+        val initial = if (tripState.delayMinutes == 0) "" else tripState.delayMinutes.toString()
+        mutableStateOf(TextFieldValue(text = initial, selection = TextRange(initial.length)))
+    }
+    var isDelayFieldFocused by remember { mutableStateOf(false) }
+    var wasImeVisible by remember { mutableStateOf(false) }
+    var snapCursorToEndOnFocusTap by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isImeVisible) {
+        if (wasImeVisible && !isImeVisible && isDelayFieldFocused) {
+            focusManager.clearFocus()
+        }
+        wasImeVisible = isImeVisible
+    }
+
+    LaunchedEffect(tripState.delayMinutes) {
+        val currentParsed = delayFieldValue.text.toIntOrNull() ?: 0
+        if (currentParsed != tripState.delayMinutes) {
+            val nextText = if (tripState.delayMinutes == 0) "" else tripState.delayMinutes.toString()
+            delayFieldValue = TextFieldValue(text = nextText, selection = TextRange(nextText.length))
+        }
+    }
+    Surface(
+        color = colors.seatEmeraldContainer,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.2.dp, colors.seatEmerald.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Train,
+                        contentDescription = null,
+                        tint = colors.seatEmerald,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Przypomnienia w trasie · ${tripState.trainNumber}",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.5.sp,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (tripState.delayMinutes != 0) {
+                    Surface(
+                        color = colors.corridorAmberContainer,
+                        shape = RoundedCornerShape(7.dp)
+                    ) {
+                        Text(
+                            text = "+${tripState.delayMinutes} min",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.corridorAmber,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            if (tripState.summaryLine.isNotBlank()) {
+                Text(
+                    text = tripState.summaryLine,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary
+                )
+            }
+            if (!tripState.walkDirectionText.isNullOrBlank()) {
+                Text(
+                    text = tripState.walkDirectionText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.seatEmerald
+                )
+            }
+            if (tripState.crossesWars) {
+                Surface(
+                    color = colors.corridorAmberContainer,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "Uwaga: przejście prowadzi przez wagon restauracyjny WARS",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.corridorAmber,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = "Opóźnienie pociągu (przesuwa godzinę alarmu; możesz wpisać ręcznie):",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.textSecondary
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Surface(
+                    onClick = {
+                        focusManager.clearFocus()
+                        onShiftDelay(-5)
+                    },
+                    enabled = tripState.delayMinutes > 0,
+                    color = colors.card,
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(1.dp, colors.hairline),
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
+                    Text(
+                        text = "-5 min",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (tripState.delayMinutes > 0) colors.textPrimary else colors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    )
+                }
+                Surface(
+                    color = colors.card,
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(1.dp, colors.brandNavy.copy(alpha = 0.4f)),
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        BasicTextField(
+                            value = delayFieldValue,
+                            onValueChange = { incoming ->
+                                if (snapCursorToEndOnFocusTap && incoming.text == delayFieldValue.text) {
+                                    snapCursorToEndOnFocusTap = false
+                                    delayFieldValue = incoming.copy(selection = TextRange(incoming.text.length))
+                                    return@BasicTextField
+                                }
+                                snapCursorToEndOnFocusTap = false
+                                val sanitized = sanitizeDelayInput(incoming.text, incoming.selection.end)
+                                delayFieldValue = TextFieldValue(
+                                    text = sanitized.text,
+                                    selection = TextRange(sanitized.cursor)
+                                )
+                                if (sanitized.minutes != tripState.delayMinutes) {
+                                    onSetDelay(sanitized.minutes)
+                                }
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { focusManager.clearFocus() }
+                            ),
+                            cursorBrush = SolidColor(colors.accent),
+                            textStyle = TextStyle(
+                                color = colors.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            decorationBox = { innerTextField ->
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    if (delayFieldValue.text.isEmpty()) {
+                                        Text(
+                                            text = "0",
+                                            color = colors.textSecondary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            },
+                            modifier = Modifier
+                                .width(40.dp)
+                                .onFocusChanged { focusState ->
+                                    val nowFocused = focusState.isFocused
+                                    if (nowFocused && !isDelayFieldFocused) {
+                                        val endPos = delayFieldValue.text.length
+                                        delayFieldValue = delayFieldValue.copy(selection = TextRange(endPos))
+                                        snapCursorToEndOnFocusTap = endPos > 0
+                                    } else if (!nowFocused) {
+                                        snapCursorToEndOnFocusTap = false
+                                    }
+                                    isDelayFieldFocused = nowFocused
+                                }
+                        )
+                        Text(
+                            text = "min",
+                            fontSize = 11.sp,
+                            color = colors.textSecondary
+                        )
+                    }
+                }
+                listOf(5, 15).forEach { delta ->
+                    Surface(
+                        onClick = {
+                            focusManager.clearFocus()
+                            onShiftDelay(delta)
+                        },
+                        color = colors.card,
+                        shape = RoundedCornerShape(9.dp),
+                        border = BorderStroke(1.dp, colors.hairline),
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    ) {
+                        Text(
+                            text = "+$delta min",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                if (tripState.delayMinutes != 0) {
+                    Surface(
+                        onClick = {
+                            focusManager.clearFocus()
+                            onSetDelay(0)
+                        },
+                        color = colors.card,
+                        shape = RoundedCornerShape(9.dp),
+                        border = BorderStroke(1.dp, colors.hairline),
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    ) {
+                        Text(
+                            text = "Reset",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onStop,
+                    color = colors.errorContainer,
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(1.dp, colors.errorRed.copy(alpha = 0.45f)),
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Stop,
+                            contentDescription = null,
+                            tint = colors.errorRed,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Zatrzymaj",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.errorRed
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExclusionsChipsBar(
+    excludedCarriages: Set<Int>,
+    excludedSeats: Set<String>,
+    onRemoveCarriage: (Int) -> Unit,
+    onRemoveSeat: (String) -> Unit,
+    onClearAll: () -> Unit
+) {
+    val colors = LocalRailColors.current
+    Surface(
+        color = colors.card,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, colors.corridorAmber.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Wykluczenia offline (podmiana taboru / zajęte)",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.corridorAmber
+                )
+                Text(
+                    text = "Wyczyść",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onClearAll)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                excludedCarriages.sorted().forEach { carNo ->
+                    Surface(
+                        onClick = { onRemoveCarriage(carNo) },
+                        color = colors.errorContainer,
+                        shape = RoundedCornerShape(9.dp),
+                        border = BorderStroke(1.dp, colors.errorRed.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Wykluczono: Wag. $carNo",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.errorRed
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Przywróć wagon $carNo",
+                                tint = colors.errorRed,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+                excludedSeats.sorted().forEach { seatUid ->
+                    val parts = seatUid.split("_", limit = 2)
+                    val label = if (parts.size == 2) {
+                        "Wykluczono: Wag. ${parts[0]} m. ${parts[1]}"
+                    } else {
+                        "Wykluczono: $seatUid"
+                    }
+                    Surface(
+                        onClick = { onRemoveSeat(seatUid) },
+                        color = colors.corridorAmberContainer,
+                        shape = RoundedCornerShape(9.dp),
+                        border = BorderStroke(1.dp, colors.corridorAmber.copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.corridorAmber
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Przywróć miejsce $seatUid",
+                                tint = colors.corridorAmber,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MetricPill(label: String, fg: Color, bg: Color) {
     Surface(color = bg, shape = RoundedCornerShape(8.dp)) {
@@ -1707,96 +2668,244 @@ private fun MetricPill(label: String, fg: Color, bg: Color) {
     }
 }
 
-private fun formatWagonTransitionLabel(
+internal fun formatWagonTransitionLabel(
     prevStep: PathStep?,
     step: PathStep,
     carriageOrder: List<Int>,
-    disconnectedCarriages: List<Int>
+    disconnectedCarriages: List<Int>,
+    warsCarriageNo: Int? = null
 ): String? {
     if (prevStep == null || prevStep.isStanding || step.isStanding) return null
-    val c1 = prevStep.carriageNo
-    val c2 = step.carriageNo
-    if (c1 <= 0 || c2 <= 0) return null
+    if (prevStep.passengerIndex != step.passengerIndex) return null
+    val fromCars = pl.siadaicie.app.service.TripAssistantCalculator.distinctCarriagesOf(prevStep)
+    val toCars = pl.siadaicie.app.service.TripAssistantCalculator.distinctCarriagesOf(step)
+    if (fromCars.isEmpty() || toCars.isEmpty()) return null
+    if (fromCars.size > 1 || toCars.size > 1) {
+        val crossesWars = fromCars.any { cf ->
+            toCars.any { ct ->
+                pl.siadaicie.app.service.TripAssistantCalculator.pairCrossesWars(cf, ct, carriageOrder, warsCarriageNo)
+            }
+        }
+        return if (crossesWars) "Przesiadka grupy (przez WARS)" else "Przesiadka grupy"
+    }
+    val c1 = fromCars[0]
+    val c2 = toCars[0]
     if (c1 == c2) return "Ten sam wagon"
     if (c1 in disconnectedCarriages || c2 in disconnectedCarriages) {
-        return "Przejście przez WARS / inny człon"
+        return "Przejście przez inny człon składu"
     }
     val i1 = carriageOrder.indexOf(c1)
     val i2 = carriageOrder.indexOf(c2)
     val delta = if (i1 >= 0 && i2 >= 0) kotlin.math.abs(i1 - i2) else kotlin.math.abs(c1 - c2)
-    return when (delta) {
+    val crossesWars = pl.siadaicie.app.service.TripAssistantCalculator.pairCrossesWars(
+        c1,
+        c2,
+        carriageOrder,
+        warsCarriageNo
+    )
+    val base = when (delta) {
         1 -> "Sąsiedni wagon"
         in 2..4 -> "Przejście o $delta wagony"
         else -> "Przejście o $delta wagonów"
     }
+    return if (crossesWars) "$base (przez WARS)" else base
 }
 
 @Composable
 private fun JourneyTimeline(
     strategy: OptimizationStrategy,
     isEipTrain: Boolean,
+    isNoSeatmap: Boolean,
     showWagonButton: Boolean,
     carriageOrder: List<Int> = emptyList(),
+    warsCarriageNo: Int? = null,
     disconnectedCarriages: List<Int> = emptyList(),
     openCarriages: Set<Int> = emptySet(),
     onOpenWagon: (Int) -> Unit,
+    onExcludeCarriage: (Int) -> Unit,
+    onExcludeSeatUid: (String) -> Unit,
+    onOpenBooking: (String) -> Unit
+) {
+    val colors = LocalRailColors.current
+    val isSplitGroup = strategy.passengerCount >= 2 && strategy.groupMode == GroupMode.SPLIT_ALLOWED
+
+    if (isSplitGroup) {
+        val groupedByPassenger = remember(strategy.steps) {
+            strategy.steps.groupBy { it.passengerIndex }.toSortedMap()
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            groupedByPassenger.forEach { (paxIdx, paxSteps) ->
+                val paxStandingMin = paxSteps.filter { it.isStanding }.sumOf { it.durationMin }
+                val paxTransfers = (paxSteps.count { !it.isStanding } - 1).coerceAtLeast(0)
+                val paxSummary = buildString {
+                    append(SeatOptimizer.formatTransfersPl(paxTransfers))
+                    if (paxStandingMin > 0) append(" · stanie $paxStandingMin min")
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        color = colors.accentContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Osoba $paxIdx",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.5.sp,
+                                color = colors.accent
+                            )
+                            Text(
+                                text = paxSummary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+
+                    JourneyStepsColumn(
+                        steps = paxSteps,
+                        passengerBadge = "Osoba $paxIdx",
+                        isEipTrain = isEipTrain,
+                        isNoSeatmap = isNoSeatmap,
+                        showWagonButton = showWagonButton,
+                        carriageOrder = carriageOrder,
+                        warsCarriageNo = warsCarriageNo,
+                        disconnectedCarriages = disconnectedCarriages,
+                        openCarriages = openCarriages,
+                        onOpenWagon = onOpenWagon,
+                        onExcludeCarriage = onExcludeCarriage,
+                        onExcludeSeatUid = onExcludeSeatUid,
+                        onOpenBooking = onOpenBooking
+                    )
+                }
+            }
+        }
+    } else {
+        JourneyStepsColumn(
+            steps = strategy.steps,
+            passengerBadge = null,
+            isEipTrain = isEipTrain,
+            isNoSeatmap = isNoSeatmap,
+            showWagonButton = showWagonButton,
+            carriageOrder = carriageOrder,
+            warsCarriageNo = warsCarriageNo,
+            disconnectedCarriages = disconnectedCarriages,
+            openCarriages = openCarriages,
+            onOpenWagon = onOpenWagon,
+            onExcludeCarriage = onExcludeCarriage,
+            onExcludeSeatUid = onExcludeSeatUid,
+            onOpenBooking = onOpenBooking
+        )
+    }
+}
+
+@Composable
+private fun JourneyStepsColumn(
+    steps: List<PathStep>,
+    passengerBadge: String?,
+    isEipTrain: Boolean,
+    isNoSeatmap: Boolean,
+    showWagonButton: Boolean,
+    carriageOrder: List<Int>,
+    warsCarriageNo: Int?,
+    disconnectedCarriages: List<Int>,
+    openCarriages: Set<Int>,
+    onOpenWagon: (Int) -> Unit,
+    onExcludeCarriage: (Int) -> Unit,
+    onExcludeSeatUid: (String) -> Unit,
     onOpenBooking: (String) -> Unit
 ) {
     val colors = LocalRailColors.current
     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        strategy.steps.forEachIndexed { idx, step ->
-            val prevStep = strategy.steps.getOrNull(idx - 1)
-            val transitionLabel = formatWagonTransitionLabel(prevStep, step, carriageOrder, disconnectedCarriages)
-            val isLast = idx == strategy.steps.lastIndex
+        steps.forEachIndexed { idx, step ->
+            val prevStep = steps.getOrNull(idx - 1)
+            val transitionLabel = formatWagonTransitionLabel(
+                prevStep = prevStep,
+                step = step,
+                carriageOrder = carriageOrder,
+                disconnectedCarriages = disconnectedCarriages,
+                warsCarriageNo = warsCarriageNo
+            )
+            val isLast = idx == steps.lastIndex
             val railColor = when {
                 step.isStanding && step.standingStatus == "OVERBOOKED" -> colors.errorRed
                 step.isStanding -> colors.corridorAmber
                 else -> colors.seatEmerald
             }
+            val prevRailColor = prevStep?.let { prev ->
+                when {
+                    prev.isStanding && prev.standingStatus == "OVERBOOKED" -> colors.errorRed
+                    prev.isStanding -> colors.corridorAmber
+                    else -> colors.seatEmerald
+                }
+            }
 
-            Row(
+            // Draw the vertical transit rail via drawBehind instead of intrinsic height measurement
+            // so wrapped FlowRow children inside TimelineStepCard are never under-measured or clipped.
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-            ) {
-                // Vertical transit rail column
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .width(28.dp)
-                        .fillMaxHeight()
-                ) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .background(railColor, CircleShape)
-                            .border(2.dp, colors.canvas, CircleShape)
-                    )
-                    if (!isLast) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .weight(1f)
-                                .background(railColor.copy(alpha = 0.55f))
+                    .drawBehind {
+                        val centerX = 14.dp.toPx()
+                        val dotOuterRadius = 6.dp.toPx()
+                        val dotInnerRadius = 4.dp.toPx()
+                        val dotCenterY = 14.dp.toPx() + dotOuterRadius
+                        val lineWidth = 3.dp.toPx()
+                        if (prevRailColor != null) {
+                            val topConnectorEnd = (dotCenterY - dotOuterRadius).coerceAtLeast(0f)
+                            if (topConnectorEnd > 0f) {
+                                drawRect(
+                                    color = prevRailColor.copy(alpha = 0.55f),
+                                    topLeft = Offset(centerX - lineWidth / 2f, 0f),
+                                    size = Size(lineWidth, topConnectorEnd)
+                                )
+                            }
+                        }
+                        if (!isLast) {
+                            val lineTop = dotCenterY + dotOuterRadius
+                            if (size.height > lineTop) {
+                                drawRect(
+                                    color = railColor.copy(alpha = 0.55f),
+                                    topLeft = Offset(centerX - lineWidth / 2f, lineTop),
+                                    size = Size(lineWidth, size.height - lineTop)
+                                )
+                            }
+                        }
+                        drawCircle(
+                            color = colors.canvas,
+                            radius = dotOuterRadius,
+                            center = Offset(centerX, dotCenterY)
+                        )
+                        drawCircle(
+                            color = railColor,
+                            radius = dotInnerRadius,
+                            center = Offset(centerX, dotCenterY)
                         )
                     }
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
+                    .padding(start = 34.dp, bottom = if (isLast) 0.dp else 12.dp)
+            ) {
                 TimelineStepCard(
                     step = step,
                     stepNum = idx + 1,
+                    passengerBadge = passengerBadge,
                     isEipTrain = isEipTrain,
+                    isNoSeatmap = isNoSeatmap,
                     showWagonButton = showWagonButton,
                     isOpenCarriage = step.carriageNo in openCarriages,
                     transitionLabel = transitionLabel,
                     onOpenWagon = onOpenWagon,
+                    onExcludeCarriage = onExcludeCarriage,
+                    onExcludeSeatUid = onExcludeSeatUid,
                     onOpenBooking = onOpenBooking,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(bottom = if (isLast) 0.dp else 12.dp)
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
@@ -1808,16 +2917,21 @@ private fun JourneyTimeline(
 private fun TimelineStepCard(
     step: PathStep,
     stepNum: Int,
+    passengerBadge: String? = null,
     isEipTrain: Boolean,
+    isNoSeatmap: Boolean = false,
     showWagonButton: Boolean,
     isOpenCarriage: Boolean = false,
     transitionLabel: String? = null,
     onOpenWagon: (Int) -> Unit,
+    onExcludeCarriage: (Int) -> Unit = {},
+    onExcludeSeatUid: (String) -> Unit = {},
     onOpenBooking: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalRailColors.current
     val context = LocalContext.current
+    var showExcludeMenu by remember(step.seatUid, step.fromStationIdx) { mutableStateOf(false) }
     val isOverbookedStep = step.isStanding && step.standingStatus == "OVERBOOKED"
     val badgeBg = when {
         isOverbookedStep -> colors.errorContainer
@@ -1830,6 +2944,8 @@ private fun TimelineStepCard(
         else -> colors.seatEmerald
     }
     val copyLabel = formatStepCopyLabel(step)
+    val clockLine = formatStepClockLine(step)
+    val canExcludeStep = !isNoSeatmap && !step.isStanding && !step.seatNo.startsWith("AUTO") && step.carriageNo > 0
 
     Surface(
         color = colors.card,
@@ -1842,25 +2958,64 @@ private fun TimelineStepCard(
             modifier = Modifier.padding(13.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "$stepNum. ${step.fromStationName} -> ${step.toStationName}",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    color = colors.textPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "${step.durationMin} min",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.textSecondary
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "$stepNum. ${step.fromStationName} -> ${step.toStationName}",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (!passengerBadge.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            color = colors.accentContainer,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = passengerBadge,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.accent,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = clockLine,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                            color = colors.textSecondary
+                        )
+                    )
+                    if (step.pricePln != null && step.pricePln > 0.0) {
+                        Surface(
+                            color = colors.brandNavy.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(7.dp)
+                        ) {
+                            Text(
+                                text = formatPricePln(step.pricePln),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.brandNavy,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             if (!transitionLabel.isNullOrBlank()) {
@@ -1990,7 +3145,7 @@ private fun TimelineStepCard(
             }
 
             val canShowWagonAction = showWagonButton && !step.isStanding && !step.seatNo.startsWith("AUTO") && step.carriageNo > 0
-            if (!step.isStanding && (!step.bookingUrl.isNullOrBlank() || canShowWagonAction || copyLabel != null)) {
+            if (!step.isStanding && (!step.bookingUrl.isNullOrBlank() || canShowWagonAction || copyLabel != null || canExcludeStep)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2074,6 +3229,100 @@ private fun TimelineStepCard(
                         }
                     }
                 }
+                if (canExcludeStep) {
+                    Box {
+                        Surface(
+                            onClick = { showExcludeMenu = true },
+                            color = colors.cardTonal,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, colors.corridorAmber.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Block,
+                                    contentDescription = null,
+                                    tint = colors.corridorAmber,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Brak wagonu / Zajęte",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.corridorAmber
+                                )
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = showExcludeMenu,
+                            onDismissRequest = { showExcludeMenu = false },
+                            containerColor = colors.card
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (step.groupSeatUids.size >= 2) {
+                                            if (step.seatNo.startsWith("W")) {
+                                                "Zajęte: wyklucz ${step.seatNo}"
+                                            } else {
+                                                "Zajęte: wyklucz m. ${step.seatNo}"
+                                            }
+                                        } else {
+                                            "Zajęte: wyklucz m. ${step.seatNo} (Wag. ${step.carriageNo})"
+                                        },
+                                        fontSize = 13.sp,
+                                        color = colors.textPrimary
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Block,
+                                        contentDescription = null,
+                                        tint = colors.corridorAmber,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showExcludeMenu = false
+                                    if (step.groupSeatUids.isNotEmpty()) {
+                                        step.groupSeatUids.forEach { uid -> onExcludeSeatUid(uid) }
+                                    } else {
+                                        onExcludeSeatUid(step.seatUid)
+                                    }
+                                }
+                            )
+                            val stepCarriages = pl.siadaicie.app.service.TripAssistantCalculator.distinctCarriagesOf(step)
+                                .ifEmpty { listOf(step.carriageNo).filter { it > 0 } }
+                            stepCarriages.forEach { cNo ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "Brak wagonu $cNo (wyklucz cały wagon)",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.errorRed
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Warning,
+                                            contentDescription = null,
+                                            tint = colors.errorRed,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        showExcludeMenu = false
+                                        onExcludeCarriage(cNo)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             } else if (step.isStanding && !isEipTrain && !isOverbookedStep && !step.bookingUrl.isNullOrBlank()) {
                 OutlinedButton(
                     onClick = { onOpenBooking(step.bookingUrl) },
@@ -2149,11 +3398,16 @@ private fun specialSeatIcon(tags: List<String>): ImageVector? = when {
     else -> null
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SeatAvailabilityGridDialog(
     map: FullTrainAvailabilityMap,
     seatFilters: SeatFilterPrefs,
     selectedStrategy: OptimizationStrategy? = null,
+    excludedCarriages: Set<Int> = emptySet(),
+    excludedSeats: Set<String> = emptySet(),
+    onExcludeSeat: (String) -> Unit = {},
+    onExcludeCarriage: (Int) -> Unit = {},
     initialTab: String = "gantt",
     initialCarriage: String? = null,
     onDismiss: () -> Unit
@@ -2172,16 +3426,50 @@ private fun SeatAvailabilityGridDialog(
     }
     var selectedSegIdx by remember(map) { mutableStateOf<Int?>(null) }
     var selectedSeatInfo by remember(map) { mutableStateOf<String?>(null) }
+    var showFilteredSpecial by remember(map, seatFilters) { mutableStateOf(false) }
 
-    // Show ALL scanned seats (including special seats in orange with icons so user sees full train availability)
-    val filteredSeats = remember(matrix, selectedCarriage) {
+    val selectedSeatSegs = remember(selectedStrategy) {
+        val out = HashMap<String, MutableSet<Int>>()
+        selectedStrategy?.steps?.forEach { step ->
+            if (!step.isStanding) {
+                val uids = if (step.groupSeatUids.isNotEmpty()) step.groupSeatUids else listOf(step.seatUid)
+                uids.forEach { u ->
+                    val set = out.getOrPut(u) { HashSet() }
+                    for (i in step.fromStationIdx until step.toStationIdx) set.add(i)
+                }
+            }
+        }
+        out
+    }
+
+    val hiddenSpecialCount = remember(matrix, selectedCarriage, seatFilters, selectedSeatSegs) {
+        matrix.availabilityMatrix.entries.count { (uid, vec) ->
+            val meta = matrix.seatsMeta[uid] ?: return@count false
+            if (selectedCarriage != null && meta.carriageNo != selectedCarriage) return@count false
+            if (vec.none { it == 1 }) return@count false
+            uid !in selectedSeatSegs && !GrmParser.isSeatAllowed(meta.seatTags, seatFilters)
+        }
+    }
+
+    // Respect active seatFilters (with optional toggle to reveal filtered-out special seats) and sort selectedStrategy seats first
+    val filteredSeats = remember(matrix, selectedCarriage, seatFilters, showFilteredSpecial, selectedSeatSegs) {
         matrix.availabilityMatrix.entries
             .mapNotNull { (uid, vec) ->
                 val meta = matrix.seatsMeta[uid] ?: return@mapNotNull null
                 if (selectedCarriage != null && meta.carriageNo != selectedCarriage) return@mapNotNull null
                 if (vec.none { it == 1 }) return@mapNotNull null
+                val inPlan = uid in selectedSeatSegs
+                if (!showFilteredSpecial && !inPlan && !GrmParser.isSeatAllowed(meta.seatTags, seatFilters)) {
+                    return@mapNotNull null
+                }
                 meta to vec
             }
+            .sortedWith(
+                compareByDescending<Pair<pl.siadaicie.app.optimizer.SeatMeta, List<Int>>> { (meta, _) ->
+                    meta.seatUid in selectedSeatSegs
+                }.thenBy { (meta, _) -> meta.carriageNo }
+                    .thenBy { (meta, _) -> meta.seatNo.toIntOrNull() ?: Int.MAX_VALUE }
+            )
     }
 
     val segments = map.segments
@@ -2266,6 +3554,10 @@ private fun SeatAvailabilityGridDialog(
                         map = map,
                         selectedStrategy = selectedStrategy,
                         initialCarriage = initialCarriage,
+                        excludedCarriages = excludedCarriages,
+                        excludedSeats = excludedSeats,
+                        onExcludeSeat = onExcludeSeat,
+                        onExcludeCarriage = onExcludeCarriage,
                         modifier = Modifier.weight(1f)
                     )
                 } else {
@@ -2302,13 +3594,24 @@ private fun SeatAvailabilityGridDialog(
                 }
 
                 // Compact legend
-                Row(
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (selectedSeatSegs.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(colors.accent)
+                            )
+                            Text("Wybrany plan", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.accent)
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(
                             modifier = Modifier
@@ -2348,6 +3651,34 @@ private fun SeatAvailabilityGridDialog(
                             )
                             Text("Błąd odczytu", fontSize = 11.sp, color = colors.errorRed)
                         }
+                    }
+                }
+
+                if (hiddenSpecialCount > 0) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        FilterChip(
+                            selected = showFilteredSpecial,
+                            onClick = { showFilteredSpecial = !showFilteredSpecial },
+                            label = {
+                                Text(
+                                    text = if (showFilteredSpecial) {
+                                        "Ukryj wyłączone specjalne ($hiddenSpecialCount)"
+                                    } else {
+                                        "Pokaż wyłączone specjalne ($hiddenSpecialCount)"
+                                    },
+                                    fontSize = 11.sp
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.corridorAmberContainer,
+                                selectedLabelColor = colors.corridorAmber
+                            )
+                        )
                     }
                 }
 
@@ -2455,16 +3786,23 @@ private fun SeatAvailabilityGridDialog(
                             val (meta, vec) = filteredSeats[rowIdx]
                             val hasRestricted = meta.seatTags.any { GrmParser.isRestrictedTag(it) }
                             val seatIcon = specialSeatIcon(meta.seatTags)
+                            val planSegsForSeat = selectedSeatSegs[meta.seatUid]
+                            val isSeatInPlan = planSegsForSeat != null
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .background(
+                                        if (isSeatInPlan) colors.accentContainer.copy(alpha = 0.35f)
+                                        else Color.Transparent
+                                    )
                                     .clickable {
                                         val tagsLabel = if (meta.seatTags.isNotEmpty()) {
                                             meta.seatTags.joinToString(", ") { GrmParser.formatSeatTagPl(it) }
                                         } else {
                                             "Miejsce zwykłe"
                                         }
-                                        val info = "Wagon ${meta.carriageNo} · m. ${meta.seatNo}: $tagsLabel"
+                                        val planNote = if (isSeatInPlan) " (w wybranym planie)" else ""
+                                        val info = "Wagon ${meta.carriageNo} · m. ${meta.seatNo}$planNote: $tagsLabel"
                                         selectedSeatInfo = if (selectedSeatInfo == info) null else info
                                     }
                                     .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -2478,15 +3816,19 @@ private fun SeatAvailabilityGridDialog(
                                     Text(
                                         text = "W${meta.carriageNo} · ${meta.seatNo}",
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (hasRestricted) colors.corridorAmber else colors.textPrimary,
+                                        fontWeight = if (isSeatInPlan) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = when {
+                                            isSeatInPlan -> colors.accent
+                                            hasRestricted -> colors.corridorAmber
+                                            else -> colors.textPrimary
+                                        },
                                         maxLines = 1
                                     )
                                     if (seatIcon != null) {
                                         Icon(
                                             imageVector = seatIcon,
                                             contentDescription = null,
-                                            tint = colors.corridorAmber,
+                                            tint = if (isSeatInPlan) colors.accent else colors.corridorAmber,
                                             modifier = Modifier.size(14.dp)
                                         )
                                     }
@@ -2495,6 +3837,7 @@ private fun SeatAvailabilityGridDialog(
                                     segments.forEachIndexed { segIdx, seg ->
                                         val isFree = vec.getOrElse(segIdx) { 0 } == 1
                                         val isErr = seg.status == "SCRAPE_ERROR"
+                                        val isSelectedCell = planSegsForSeat != null && segIdx in planSegsForSeat
                                         val isSpecialFree = isFree && hasRestricted
                                         Box(
                                             modifier = Modifier.width(cellColWidth),
@@ -2507,6 +3850,7 @@ private fun SeatAvailabilityGridDialog(
                                                     .clip(RoundedCornerShape(5.dp))
                                                     .background(
                                                         when {
+                                                            isSelectedCell -> colors.accent
                                                             isErr -> colors.errorContainer
                                                             isSpecialFree -> colors.corridorAmber
                                                             isFree -> colors.seatEmerald
@@ -2514,8 +3858,9 @@ private fun SeatAvailabilityGridDialog(
                                                         }
                                                     )
                                                     .border(
-                                                        width = 1.dp,
+                                                        width = if (isSelectedCell) 1.5.dp else 1.dp,
                                                         color = when {
+                                                            isSelectedCell -> colors.textPrimary.copy(alpha = 0.7f)
                                                             isErr -> colors.errorRed.copy(alpha = 0.55f)
                                                             isSpecialFree -> colors.corridorAmber
                                                             isFree -> colors.seatEmerald
@@ -2524,7 +3869,7 @@ private fun SeatAvailabilityGridDialog(
                                                         shape = RoundedCornerShape(5.dp)
                                                     )
                                             ) {
-                                                if (isSpecialFree && seatIcon != null) {
+                                                if ((isSelectedCell || isSpecialFree) && seatIcon != null) {
                                                     Icon(
                                                         imageVector = seatIcon,
                                                         contentDescription = null,

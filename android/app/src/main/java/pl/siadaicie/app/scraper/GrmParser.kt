@@ -12,6 +12,30 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 
+object EicAppVersion {
+    const val DEFAULT = "1.6.31"
+    private val SEMVER_REGEX = Regex("^(\\d+\\.\\d+\\.\\d+)(?:_[a-zA-Z0-9_-]+)?$")
+    private val currentRef = java.util.concurrent.atomic.AtomicReference(DEFAULT)
+
+    fun current(): String = currentRef.get()
+
+    fun desktopWersja(): String = "${currentRef.get()}_desktop"
+
+    fun updateFromObserved(raw: String?) {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return
+        val m = SEMVER_REGEX.matchEntire(trimmed) ?: return
+        val semver = m.groupValues[1]
+        if (semver.isNotEmpty()) {
+            currentRef.set(semver)
+        }
+    }
+
+    internal fun resetForTest() {
+        currentRef.set(DEFAULT)
+    }
+}
+
 object GrmParser {
     const val TARGET_CLASS = 2
 
@@ -345,6 +369,148 @@ object GrmParser {
         return sortedSeats to finalTags
     }
 
+    data class SkladCompositionMeta(
+        val carriageOrder: List<Int> = emptyList(),
+        val unavailableCarriages: List<Int> = emptyList(),
+        val warsCarriageNo: Int? = null,
+        val alternateClassAvailable: Boolean = false
+    )
+
+    private val WARS_TYPE_MARKERS = listOf("WR", "WARS", "GASTR", "RESTAUR", "BAR", "BISTRO")
+    private val SERVICE_ONLY_MARKERS = listOf("WR", "WARS", "WL", "BC", "GASTR", "RESTAUR", "BAR", "BISTRO")
+
+    fun extractSkladCompositionMeta(
+        skladJson: JSONObject,
+        ticketClass: Int = TARGET_CLASS
+    ): SkladCompositionMeta {
+        val unavailStrSet = LinkedHashSet<String>()
+        val unavailInts = ArrayList<Int>()
+        val unavailArr = skladJson.optJSONArray("wagonyNiedostepne")
+        if (unavailArr != null) {
+            for (i in 0 until unavailArr.length()) {
+                val raw = unavailArr.opt(i)?.toString()?.trim().orEmpty()
+                if (raw.isNotEmpty() && raw != "null" && unavailStrSet.add(raw)) {
+                    raw.toIntOrNull()?.let { unavailInts.add(it) }
+                }
+            }
+        }
+
+        val orderedCarriages = LinkedHashSet<Int>()
+        val serviceWagons = HashSet<String>()
+        var warsCarriageNo: Int? = null
+
+        val wagonyArr = skladJson.optJSONArray("wagony")
+        if (wagonyArr != null) {
+            for (i in 0 until wagonyArr.length()) {
+                val item = wagonyArr.opt(i) ?: continue
+                if (item is JSONObject) {
+                    val wNoStr = (
+                        item.opt("nr")
+                            ?: item.opt("number")
+                            ?: item.opt("numer")
+                            ?: item.opt("nrWagonu")
+                        )?.toString()?.trim().orEmpty()
+                    val wInt = wNoStr.toIntOrNull()
+                    if (wInt != null) orderedCarriages.add(wInt)
+
+                    val typeText = listOf(
+                        item.opt("typ"),
+                        item.opt("type"),
+                        item.opt("rodzaj"),
+                        item.opt("opis"),
+                        item.opt("kategoria"),
+                        item.opt("uslugi")
+                    ).mapNotNull { it?.toString() }.joinToString(" ").uppercase()
+
+                    val isGastroFlag = item.optBoolean("czyGastronomiczny", false) ||
+                        item.optBoolean("gastronomia", false) ||
+                        item.optBoolean("wars", false)
+                    val isWars = isGastroFlag || WARS_TYPE_MARKERS.any { it in typeText }
+                    if (isWars && wInt != null && warsCarriageNo == null) {
+                        warsCarriageNo = wInt
+                    }
+                    if (wNoStr.isNotEmpty() && (isWars || SERVICE_ONLY_MARKERS.any { it in typeText })) {
+                        serviceWagons.add(wNoStr)
+                    }
+                } else {
+                    item.toString().trim().toIntOrNull()?.let { orderedCarriages.add(it) }
+                }
+            }
+        }
+
+        // Inspect live e-IC `wagonyUdogodnienia` map ("312" = diningCar / WARS / Bistro)
+        // Note: on ED250 Pendolino, wagon 3 has both "302" (Class 2) and "312" (Bistro),
+        // so we detect warsCarriageNo WITHOUT excluding combo bistro+seat wagons from target class.
+        val udogObj = skladJson.optJSONObject("wagonyUdogodnienia")
+        if (udogObj != null && warsCarriageNo == null) {
+            for (wInt in orderedCarriages) {
+                val codesArr = udogObj.optJSONArray(wInt.toString()) ?: continue
+                for (cIdx in 0 until codesArr.length()) {
+                    if (codesArr.opt(cIdx)?.toString()?.trim() == "312") {
+                        warsCarriageNo = wInt
+                        break
+                    }
+                }
+                if (warsCarriageNo != null) break
+            }
+            if (warsCarriageNo == null) {
+                val uKeys = udogObj.keys()
+                while (uKeys.hasNext()) {
+                    val wk = uKeys.next().trim()
+                    val codesArr = udogObj.optJSONArray(wk) ?: continue
+                    var has312 = false
+                    for (cIdx in 0 until codesArr.length()) {
+                        if (codesArr.opt(cIdx)?.toString()?.trim() == "312") {
+                            has312 = true
+                            break
+                        }
+                    }
+                    if (has312) {
+                        wk.toIntOrNull()?.let { warsCarriageNo = it }
+                        if (warsCarriageNo != null) break
+                    }
+                }
+            }
+        }
+
+        for (key in listOf("klasa1", "klasa2", "wagonyNiedostepne")) {
+            val arr = skladJson.optJSONArray(key) ?: continue
+            for (i in 0 until arr.length()) {
+                arr.opt(i)?.toString()?.trim()?.toIntOrNull()?.let { orderedCarriages.add(it) }
+            }
+        }
+        val schematObj = skladJson.optJSONObject("wagonySchemat")
+        if (schematObj != null) {
+            val keys = schematObj.keys()
+            val extra = ArrayList<Int>()
+            while (keys.hasNext()) {
+                keys.next().trim().toIntOrNull()?.let { extra.add(it) }
+            }
+            extra.sorted().forEach { orderedCarriages.add(it) }
+        }
+
+        val otherClassKey = if (ticketClass == 1) "klasa2" else "klasa1"
+        val otherArr = skladJson.optJSONArray(otherClassKey)
+        var altAvailable = false
+        if (otherArr != null) {
+            val hasSchemat = schematObj != null && schematObj.length() > 0
+            for (i in 0 until otherArr.length()) {
+                val wNo = otherArr.opt(i)?.toString()?.trim().orEmpty()
+                if (wNo.isEmpty() || wNo == "null" || wNo in unavailStrSet || wNo in serviceWagons) continue
+                if (hasSchemat && schematObj!!.optString(wNo, "").isBlank()) continue
+                altAvailable = true
+                break
+            }
+        }
+
+        return SkladCompositionMeta(
+            carriageOrder = orderedCarriages.toList(),
+            unavailableCarriages = unavailInts,
+            warsCarriageNo = warsCarriageNo,
+            alternateClassAvailable = altAvailable
+        )
+    }
+
     fun selectGrmTargetWagons(
         skladJson: JSONObject,
         ticketClass: Int = TARGET_CLASS
@@ -431,14 +597,17 @@ object GrmParser {
         toEva: String,
         dateStr: String,
         departureTime: String,
-        directOnly: Boolean = true
+        directOnly: Boolean = true,
+        passengerCount: Int = 1
     ): String {
         val cleanDate = normalizeIsoDate(dateStr)
         val queryTime = shiftQueryTime(departureTime, offsetMinutes = -10)
         val polbez = if (directOnly) "1" else "0"
+        val safePax = passengerCount.coerceIn(1, 6)
+        val ticketCodes = List(safePax) { "1010" }.joinToString(";")
         return "https://ebilet.intercity.pl/wyszukiwanie?" +
             "dwyj=$cleanDate&swyj=${fromEva.trim()}&sprzy=${toEva.trim()}&" +
-            "time=$queryTime&przy=0&sprzez=&ticket100=1010&ticket50=&polbez=$polbez"
+            "time=$queryTime&przy=0&sprzez=&ticket100=$ticketCodes&ticket50=&polbez=$polbez"
     }
 
     fun formatGrmDateTime(dateStr: String, hhMm: String): String? {
@@ -609,21 +778,40 @@ object GrmParser {
         return tx to ty
     }
 
+    /**
+     * UIC 580 standard PKP compartment seating fallback when SVG coordinates are absent:
+     * 6-seat compartment: window (5, 6), middle (3, 4), aisle (1, 2).
+     * 8-seat compartment: window (5, 6), inner-window (7, 8), inner-aisle (3, 4), aisle (1, 2).
+     */
     fun pkpCompartmentNeighbors(seatNo: String, compartmentSeats: List<String>): List<String> {
         val n = seatNo.toIntOrNull() ?: return emptyList()
         val compSet = compartmentSeats.toSet()
         val unit = n % 10
         val base = (n / 10) * 10
-        val pairMap = mapOf(
-            1 to listOf(5),
-            2 to listOf(6),
-            3 to listOf(5),
-            4 to listOf(6),
-            5 to listOf(1, 3),
-            6 to listOf(2, 4),
-            7 to listOf(3),
-            8 to listOf(4)
-        )
+        val hasEightSeat = "${base + 7}" in compSet || "${base + 8}" in compSet
+        val pairMap = if (hasEightSeat) {
+            mapOf(
+                5 to listOf(7),
+                6 to listOf(8),
+                7 to listOf(5, 3),
+                8 to listOf(6, 4),
+                3 to listOf(7, 1),
+                4 to listOf(8, 2),
+                1 to listOf(3),
+                2 to listOf(4)
+            )
+        } else {
+            mapOf(
+                5 to listOf(3),
+                6 to listOf(4),
+                3 to listOf(5, 1),
+                4 to listOf(6, 2),
+                1 to listOf(3),
+                2 to listOf(4),
+                7 to listOf(5, 3),
+                8 to listOf(6, 4)
+            )
+        }
         val candidates = pairMap[unit].orEmpty()
             .map { (base + it).toString() }
             .filter { it in compSet && it != seatNo }
@@ -925,8 +1113,12 @@ object GrmParser {
         compIds.forEachIndexed { idx, compId ->
             val group = compMap[compId].orEmpty()
             val units = group.mapNotNull { it.toIntOrNull()?.rem(10) }.toSet()
-            val slots = mutableListOf(1, 2, 5, 6, 3, 4)
-            if (7 in units || 8 in units) slots.addAll(listOf(7, 8))
+            val isEightSeat = 7 in units || 8 in units
+            val slots = if (isEightSeat) {
+                listOf(5, 6, 7, 8, 3, 4, 1, 2)
+            } else {
+                listOf(5, 6, 3, 4, 1, 2)
+            }
             val base = if (compId >= 1 && group.any { (it.toIntOrNull() ?: 0) >= 10 }) compId * 10 else 0
             val compAll = if (base > 0) {
                 (slots.map { (base + it).toString() } + group).distinct()
@@ -934,22 +1126,34 @@ object GrmParser {
                 group
             }
             val ox = padX + idx * (compW + compGap)
-            val slotPos = mapOf(
-                1 to (ox + 28.0 to padY),
-                2 to (ox + 84.0 to padY),
-                5 to (ox + 28.0 to padY + rowH),
-                6 to (ox + 84.0 to padY + rowH),
-                3 to (ox + 28.0 to padY + 2 * rowH),
-                4 to (ox + 84.0 to padY + 2 * rowH),
-                7 to (ox + 28.0 to padY + 3 * rowH),
-                8 to (ox + 84.0 to padY + 3 * rowH)
-            )
+            // UIC 580: window (5, 6) at top, middle (3, 4; plus 7, 8 in 8-seat), corridor/aisle (1, 2) at bottom
+            val slotPos = if (isEightSeat) {
+                mapOf(
+                    5 to (ox + 28.0 to padY),
+                    6 to (ox + 84.0 to padY),
+                    7 to (ox + 28.0 to padY + rowH),
+                    8 to (ox + 84.0 to padY + rowH),
+                    3 to (ox + 28.0 to padY + 2 * rowH),
+                    4 to (ox + 84.0 to padY + 2 * rowH),
+                    1 to (ox + 28.0 to padY + 3 * rowH),
+                    2 to (ox + 84.0 to padY + 3 * rowH)
+                )
+            } else {
+                mapOf(
+                    5 to (ox + 28.0 to padY),
+                    6 to (ox + 84.0 to padY),
+                    3 to (ox + 28.0 to padY + rowH),
+                    4 to (ox + 84.0 to padY + rowH),
+                    1 to (ox + 28.0 to padY + 2 * rowH),
+                    2 to (ox + 84.0 to padY + 2 * rowH)
+                )
+            }
             compAll.forEachIndexed { sIdx, sNo ->
                 val u = (sNo.toIntOrNull() ?: 0) % 10
                 val (sx, sy) = slotPos[u] ?: ((ox + if (sIdx % 2 == 0) 28.0 else 84.0) to (padY + (sIdx / 2) * rowH))
                 val tags = seatTagsByNo[sNo].orEmpty().toMutableList()
-                if (u in setOf(1, 2) && TAG_WINDOW !in tags) tags.add(TAG_WINDOW)
-                else if (u in setOf(3, 4) && TAG_AISLE !in tags) tags.add(TAG_AISLE)
+                if (u in setOf(5, 6) && TAG_WINDOW !in tags) tags.add(TAG_WINDOW)
+                else if (u in setOf(1, 2) && TAG_AISLE !in tags) tags.add(TAG_AISLE)
                 seatsOut.add(
                     WagonSeatLayout(
                         seatNo = sNo,

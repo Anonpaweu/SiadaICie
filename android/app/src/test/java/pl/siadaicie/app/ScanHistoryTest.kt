@@ -131,4 +131,130 @@ class ScanHistoryTest {
             pl.siadaicie.app.ui.resolveDefaultDepartureTimeForDate("2026-12-25", today, nowTime)
         )
     }
+
+    @Test
+    fun serializerRoundtripsWagonLayoutsCompositionMetadataAndDecodesLegacyJson() {
+        val layout7 = pl.siadaicie.app.domain.WagonLayout(
+            carriageNo = 7,
+            source = "grm_svg",
+            layoutType = "open",
+            corridor = pl.siadaicie.app.domain.WagonCorridorInfo(position = "middle", y1 = 52.0, y2 = 128.0),
+            seats = listOf(
+                pl.siadaicie.app.domain.WagonSeatLayout(
+                    seatNo = "15",
+                    x = 52.0,
+                    y = 32.0,
+                    compartment = 1,
+                    tags = listOf("WINDOW", "TABLE"),
+                    neighbors = listOf("17")
+                )
+            )
+        )
+        val richMap = FullTrainAvailabilityMap(
+            trainNumber = "EIP 5300",
+            travelDate = "2026-12-27",
+            fastPathUsed = false,
+            totalRouteSegments = 1,
+            noSeatmapMode = false,
+            fullRouteStandingStatus = "AVAILABLE",
+            alternateClassAvailable = true,
+            carriageOrder = listOf(1, 2, 3, 4, 5, 6, 7),
+            wagonLayouts = mapOf("7" to layout7),
+            unavailableCarriages = listOf(5),
+            warsCarriageNo = 3,
+            disconnectedCarriages = listOf(4 to 5),
+            fullRoutePricePln = 149.0,
+            segments = listOf(
+                SegmentAvailabilityMap(
+                    segmentIndex = 0,
+                    fromStation = "Warszawa Centralna",
+                    toStation = "Kraków Główny",
+                    departureTime = "08:44",
+                    durationMin = 135,
+                    fromEva = "5100065",
+                    toEva = "5100028",
+                    segmentDate = "2026-12-27",
+                    carriages = mapOf("7" to listOf("15")),
+                    seatTags = mapOf("7_15" to listOf("WINDOW", "TABLE")),
+                    status = "OK",
+                    alternateClassAvailable = true,
+                    arrivalTime = "10:59",
+                    pricePln = 149.0,
+                    partialWagonWarning = "Odczytano tylko 2/6 wagonów"
+                )
+            )
+        )
+        val item = ScanHistoryItem(
+            id = "test_rich",
+            fromStation = "Warszawa Centralna",
+            toStation = "Kraków Główny",
+            travelDate = "2026-12-27",
+            trainNumber = "EIP 5300",
+            ticketClass = 2,
+            savedAtEpochMs = 1_700_000_000_000L,
+            topStrategyTitle = "100% trasy bez przesiadek",
+            transfersCount = 0,
+            totalStandingMin = 0,
+            availabilityMap = richMap,
+            passengerCount = 4,
+            groupMode = "TOGETHER"
+        )
+
+        val encoded = ScanHistorySerializer.encode(listOf(item))
+        val decoded = ScanHistorySerializer.decode(encoded)
+        assertEquals(1, decoded.size)
+        val restored = decoded.first()
+        val rMap = restored.availabilityMap
+        assertEquals(4, restored.passengerCount)
+        assertEquals("TOGETHER", restored.groupMode)
+        assertTrue(rMap.alternateClassAvailable)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7), rMap.carriageOrder)
+        assertEquals(listOf(5), rMap.unavailableCarriages)
+        assertEquals(3, rMap.warsCarriageNo)
+        assertEquals(listOf(4 to 5), rMap.disconnectedCarriages)
+        assertEquals(149.0, rMap.fullRoutePricePln!!, 0.001)
+        assertEquals("open", rMap.wagonLayouts["7"]?.layoutType)
+        assertEquals(52.0, rMap.wagonLayouts["7"]?.corridor?.y1!!, 0.001)
+        assertEquals(listOf("WINDOW", "TABLE"), rMap.wagonLayouts["7"]?.seats?.first()?.tags)
+        assertEquals(listOf("17"), rMap.wagonLayouts["7"]?.seats?.first()?.neighbors)
+        assertEquals("10:59", rMap.segments[0].arrivalTime)
+        assertEquals(149.0, rMap.segments[0].pricePln!!, 0.001)
+        assertEquals("Odczytano tylko 2/6 wagonów", rMap.segments[0].partialWagonWarning)
+
+        // Legacy v1.1 JSON without new fields must still decode cleanly
+        val legacyJson = """
+            [{
+              "id": "legacy_1",
+              "fromStation": "Opole",
+              "toStation": "Warszawa",
+              "travelDate": "2026-11-29",
+              "trainNumber": "IC 6120",
+              "ticketClass": 2,
+              "savedAtEpochMs": 1700000000000,
+              "topStrategyTitle": "Legacy",
+              "transfersCount": 0,
+              "totalStandingMin": 0,
+              "availabilityMap": {
+                "trainNumber": "IC 6120",
+                "travelDate": "2026-11-29",
+                "segments": [{
+                  "segmentIndex": 0,
+                  "fromStation": "Opole",
+                  "toStation": "Warszawa",
+                  "departureTime": "12:00",
+                  "durationMin": 120,
+                  "carriages": {"8": ["55"]},
+                  "status": "OK"
+                }]
+              }
+            }]
+        """.trimIndent()
+        val legacyDecoded = ScanHistorySerializer.decode(legacyJson)
+        assertEquals(1, legacyDecoded.size)
+        assertTrue(legacyDecoded[0].availabilityMap.wagonLayouts.isEmpty())
+        assertTrue(legacyDecoded[0].availabilityMap.carriageOrder.isEmpty())
+        assertTrue(legacyDecoded[0].availabilityMap.unavailableCarriages.isEmpty())
+        assertEquals(null, legacyDecoded[0].availabilityMap.warsCarriageNo)
+        assertEquals(null, legacyDecoded[0].availabilityMap.segments[0].pricePln)
+    }
 }

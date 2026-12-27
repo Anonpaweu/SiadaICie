@@ -27,6 +27,12 @@ sips -z 512 512   "${LOGO_PATH}" --out "${ICONSET_DIR}/icon_512x512.png" >/dev/n
 sips -z 1024 1024 "${LOGO_PATH}" --out "${ICONSET_DIR}/icon_512x512@2x.png" >/dev/null
 iconutil -c icns "${ICONSET_DIR}" -o "${ICNS_PATH}"
 
+STATIONS_DB_PATH="${ROOT_DIR}/android/app/src/main/assets/stations.db"
+if [ ! -f "${STATIONS_DB_PATH}" ]; then
+  echo "Missing bundled stations.db at ${STATIONS_DB_PATH}" >&2
+  exit 1
+fi
+
 echo "[3/5] Building SiadaICie.app (PyInstaller --onedir --windowed)..."
 cd "${ROOT_DIR}"
 python3 -m PyInstaller \
@@ -42,6 +48,7 @@ python3 -m PyInstaller \
   --specpath "${BUILD_DIR}" \
   --add-data "${ROOT_DIR}/backend/static:backend/static" \
   --add-data "${ROOT_DIR}/backend/app/db/schema.sql:backend/app/db" \
+  --add-data "${STATIONS_DB_PATH}:backend/app/db" \
   --collect-data playwright \
   --collect-submodules backend.app \
   --collect-all webview \

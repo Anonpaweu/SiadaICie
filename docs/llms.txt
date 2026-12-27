@@ -1,17 +1,22 @@
 # SiadaICie
 
-> Darmowa aplikacja open-source (licencja MIT) na Androida, Windows i macOS, która znajduje wolne miejsca siedzące w przepełnionych pociągach PKP Intercity (IC, TLK, EIC, EIP Pendolino) odcinek po odcinku.
+> Darmowa aplikacja open-source (licencja MIT, aktualna wersja v1.2.0) na Androida, Windows i macOS (Apple Silicon), która znajduje wolne miejsca siedzące w przepełnionych pociągach PKP Intercity (IC, TLK, EIC, EIP Pendolino) odcinek po odcinku.
 
 ## Co robi SiadaICie
 - Sprawdza na żywo oficjalne schematy wagonów PKP Intercity (e-IC 2.0) stacja po stacji — bez konta, bez reklam, bez paywalla i bez blokowania biletów (tryb read-only).
-- Pomaga pasażerom z biletem bez gwarancji miejsca (stojącym) znaleźć konkretny numer wagonu i niezarezerwowanego fotela w trakcie jazdy, również z podglądem pustych przedziałów i wolnego miejsca obok.
-- Przed podróżą układa optymalny plan z 2–3 biletów cząstkowych, gdy wyszukiwarka PKP Intercity pokazuje brak wolnych miejsc na całej relacji (dla 1 osoby lub grupy 2–8 osób).
-- Obsługuje także pociągi bez graficznej mapki wagonów (np. IC Orzeszkowa) w trybie odcinkowym.
+- Pomaga pasażerom z biletem bez gwarancji miejsca (stojącym) znaleźć konkretny numer wagonu i niezarezerwowanego fotela w trakcie jazdy, również z podglądem pustych przedziałów, oznaczeń stolików i wolnego miejsca obok.
+- Przed podróżą układa optymalny plan z 2–3 biletów cząstkowych w 4 profilach (Zbalansowany, Minimum przesiadek, Minimalne chodzenie, Więcej przestrzeni) — dla 1 osoby lub grupy 2–8 osób, z udostępnianiem planu 1 kliknięciem.
+- Oferuje tryb „Podmieniony tabor / Zajęte na dziko” (1-tap wykluczenie brakującego wagonu lub zajętego fotela i natychmiastowe przeliczenie planu 100% offline) oraz „Przypomnienia w trasie” (asystent przesiadki w biegu z powiadomieniem, odliczaniem i korektą opóźnienia offline).
+- Obsługuje opóźnione kursy (skanowanie od następnej sprzedawalnej stacji, ręczny numer pociągu) oraz pociągi bez graficznej mapki wagonów (np. IC Orzeszkowa) w trybie odcinkowym.
 
 ## Najważniejsze adresy
 - Strona główna i pobieranie: https://siadaicie.pl/
+- Bezpośrednie pobranie APK (Android): https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-Android.apk
+- Bezpośrednie pobranie ZIP (Windows): https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-Windows.zip
+- Bezpośrednie pobranie ZIP (macOS Apple Silicon): https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-macOS-arm64.zip
 - Jak sprawdzić wolne miejsca w pociągu: https://siadaicie.pl/poradniki/jak-sprawdzic-wolne-miejsca-w-pociagu.html
 - Bilet bez gwarancji miejsca PKP Intercity: https://siadaicie.pl/poradniki/bilet-bez-gwarancji-miejsca-pkp.html
 - Miejsca w pociągach IC, TLK, EIC i Pendolino: https://siadaicie.pl/poradniki/miejsca-w-pociagu-ic-tlk-pendolino.html
+- Opóźniony pociąg PKP i podmiana wagonu: https://siadaicie.pl/poradniki/opozniony-pociag-podmiana-wagonu-pkp.html
 - Kod źródłowy (GitHub, MIT): https://github.com/Anonpaweu/SiadaICie
 - Wydania (APK / Windows ZIP / macOS ZIP): https://github.com/Anonpaweu/SiadaICie/releases/latest

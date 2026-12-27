@@ -352,8 +352,9 @@ def _seat_compartment_from_no(seat_no: str) -> Optional[int]:
 
 def _pkp_compartment_neighbors(seat_no: str, compartment_seats: List[str]) -> List[str]:
     """
-    Deterministic fallback neighbor mapping for standard PKP 6/8-seat compartments when SVG coords are missing.
-    Standard 6-seat compartment: window (1,2), middle (5,6), aisle (3,4).
+    Deterministic fallback neighbor mapping for standard PKP UIC 580 6/8-seat compartments when SVG coords are missing.
+    Standard UIC 580 6-seat compartment: window (5,6), middle (3,4), aisle (1,2).
+    In 8-seat compartments, seats 7 and 8 sit adjacent to middle seats 3 and 4.
     """
     if not seat_no.isdigit():
         return []
@@ -361,12 +362,12 @@ def _pkp_compartment_neighbors(seat_no: str, compartment_seats: List[str]) -> Li
     unit = int(seat_no) % 10
     base = (int(seat_no) // 10) * 10
     pair_map = {
-        1: [5],
-        2: [6],
-        3: [5],
-        4: [6],
-        5: [1, 3],
-        6: [2, 4],
+        5: [3],
+        6: [4],
+        3: [5, 1],
+        4: [6, 2],
+        1: [3],
+        2: [4],
         7: [3],
         8: [4],
     }
@@ -927,8 +928,8 @@ def synthesize_fallback_wagon_layout(
         comp = _seat_compartment_from_no(s) or 1
         comp_map.setdefault(comp, []).append(s)
 
-    # Standard 6-seat compartment slots inside each compartment block:
-    # Top row (window): x1, x2; Middle row: x5, x6; Bottom row (aisle): x3, x4
+    # Standard UIC 580 6-seat compartment slots inside each compartment block:
+    # Top row (window): x5, x6; Middle row: x3, x4; Bottom row (aisle): x1, x2
     # If compartment has 7/8, add a 4th row.
     comp_ids = sorted(comp_map.keys())
     seats_out: List[Dict[str, Any]] = []
@@ -940,7 +941,7 @@ def synthesize_fallback_wagon_layout(
 
     for idx, comp_id in enumerate(comp_ids):
         existing_units = {int(s) % 10 for s in comp_map[comp_id]}
-        max_slots = [1, 2, 5, 6, 3, 4]
+        max_slots = [5, 6, 3, 4, 1, 2]
         if 7 in existing_units or 8 in existing_units:
             max_slots.extend([7, 8])
         # Build full compartment seats (both free and occupied placeholders) for realistic spatial context
@@ -957,12 +958,12 @@ def synthesize_fallback_wagon_layout(
 
         origin_x = pad_x + idx * (comp_w + comp_gap)
         slot_pos = {
-            1: (origin_x + 28.0, pad_y + 0 * row_h),
-            2: (origin_x + 84.0, pad_y + 0 * row_h),
-            5: (origin_x + 28.0, pad_y + 1 * row_h),
-            6: (origin_x + 84.0, pad_y + 1 * row_h),
-            3: (origin_x + 28.0, pad_y + 2 * row_h),
-            4: (origin_x + 84.0, pad_y + 2 * row_h),
+            5: (origin_x + 28.0, pad_y + 0 * row_h),
+            6: (origin_x + 84.0, pad_y + 0 * row_h),
+            3: (origin_x + 28.0, pad_y + 1 * row_h),
+            4: (origin_x + 84.0, pad_y + 1 * row_h),
+            1: (origin_x + 28.0, pad_y + 2 * row_h),
+            2: (origin_x + 84.0, pad_y + 2 * row_h),
             7: (origin_x + 28.0, pad_y + 3 * row_h),
             8: (origin_x + 84.0, pad_y + 3 * row_h),
         }
@@ -975,9 +976,9 @@ def synthesize_fallback_wagon_layout(
                 sx = origin_x + (28.0 if s_idx % 2 == 0 else 84.0)
                 sy = pad_y + (s_idx // 2) * row_h
             s_tags = list(tags_map.get(s_no, []))
-            if u in (1, 2) and TAG_WINDOW not in s_tags:
+            if u in (5, 6) and TAG_WINDOW not in s_tags:
                 s_tags.append(TAG_WINDOW)
-            elif u in (3, 4) and TAG_AISLE not in s_tags:
+            elif u in (1, 2) and TAG_AISLE not in s_tags:
                 s_tags.append(TAG_AISLE)
             seats_out.append(
                 {
@@ -1008,6 +1009,91 @@ def synthesize_fallback_wagon_layout(
         },
         "seats": seats_out,
     }
+
+
+def extract_sklad_composition(
+    sklad_data: Dict[str, Any],
+) -> Tuple[List[int], List[int], Optional[int]]:
+    """
+    Deterministically extracts full train composition metadata from /grm/sklad/wbnet/ JSON:
+      - carriage_order: ordered list of ALL numeric wagon numbers (both classes + WARS/service cars)
+      - unavailable_carriages: numeric wagon numbers listed in wagonyNiedostepne
+      - wars_carriage_no: detected restaurant/WARS wagon number, if present
+    """
+    if not isinstance(sklad_data, dict):
+        return [], [], None
+
+    carriage_order: List[int] = []
+    seen_order: set[int] = set()
+
+    def _add_car(raw_val: Any) -> Optional[int]:
+        s = str(raw_val or "").strip()
+        if s.isdigit():
+            val = int(s)
+            if val > 0 and val not in seen_order:
+                seen_order.add(val)
+                carriage_order.append(val)
+            return val if val > 0 else None
+        return None
+
+    wars_carriage_no: Optional[int] = None
+    wars_markers = ("WR", "WARS", "RESTAUR", "GASTRONOM", "BISTRO", "BAR")
+
+    raw_wagony = sklad_data.get("wagony")
+    if isinstance(raw_wagony, list):
+        for w in raw_wagony:
+            if isinstance(w, dict):
+                w_no_raw = w.get("nr", w.get("number", w.get("nrWagonu", w.get("numer", ""))))
+                c_int = _add_car(w_no_raw)
+                if c_int is not None and wars_carriage_no is None:
+                    meta_blob = " ".join(
+                        str(w.get(k, "") or "")
+                        for k in ("typ", "type", "rodzaj", "nazwa", "klasa", "opis")
+                    ).upper()
+                    if any(m in meta_blob for m in wars_markers) or bool(w.get("czyGastronomiczny") or w.get("wars")):
+                        wars_carriage_no = c_int
+            else:
+                _add_car(w)
+
+    # Supplement from wagonySchemat (preserves JSON key order), klasa1, klasa2, wagonyNiedostepne
+    raw_schemat = sklad_data.get("wagonySchemat")
+    if isinstance(raw_schemat, dict):
+        for k, v in raw_schemat.items():
+            c_int = _add_car(k)
+            if c_int is not None and wars_carriage_no is None:
+                if any(m in str(v or "").upper() for m in wars_markers):
+                    wars_carriage_no = c_int
+
+    for key in ("klasa1", "klasa2", "wagonyNiedostepne"):
+        raw_list = sklad_data.get(key)
+        if isinstance(raw_list, list):
+            for w in raw_list:
+                _add_car(w)
+
+    # Check wagonyUdogodnienia for dining/WARS amenity code "312" (verified live on grm-bb) or text markers
+    if wars_carriage_no is None:
+        raw_udog = sklad_data.get("wagonyUdogodnienia")
+        if isinstance(raw_udog, dict):
+            for k, v in raw_udog.items():
+                if not str(k).strip().isdigit():
+                    continue
+                codes = [str(item).strip().upper() for item in v] if isinstance(v, list) else [str(v).strip().upper()]
+                if "312" in codes or any(any(m in c for m in wars_markers) for c in codes):
+                    wars_carriage_no = int(str(k).strip())
+                    _add_car(k)
+                    break
+
+    unavailable_carriages: List[int] = []
+    seen_unavail: set[int] = set()
+    for w in (sklad_data.get("wagonyNiedostepne") or []):
+        s = str(w or "").strip()
+        if s.isdigit():
+            val = int(s)
+            if val > 0 and val not in seen_unavail:
+                seen_unavail.add(val)
+                unavailable_carriages.append(val)
+
+    return carriage_order, unavailable_carriages, wars_carriage_no
 
 
 def select_grm_target_wagons(
@@ -1073,14 +1159,46 @@ def shift_query_time(departure_time: str, offset_minutes: int = -10) -> str:
     return f"{total_min // 60:02d}:{total_min % 60:02d}"
 
 
+_EIC_APP_VERSION: str = "1.6.31"
+
+
+def get_eic_app_version() -> str:
+    """Returns the latest known e-IC 2.0 SPA app-version header (dynamically updated during Playwright scans)."""
+    return _EIC_APP_VERSION
+
+
+def update_eic_app_version(version: Optional[str]) -> None:
+    """Updates the runtime e-IC app-version header when captured from live api-gateway requests."""
+    global _EIC_APP_VERSION
+    raw = (version or "").strip()
+    if raw and re.match(r"^\d+\.\d+\.\d+(?:[-_a-zA-Z0-9]+)?$", raw):
+        _EIC_APP_VERSION = raw.split("_", 1)[0]
+
+
+def normalize_hhmm(raw: Optional[str]) -> Optional[str]:
+    """Normalizes H:MM or HH:MM (with optional :SS) to HH:MM, returning None if invalid."""
+    m = re.match(r"^(\d{1,2}):(\d{2})(?::\d{2})?$", (raw or "").strip())
+    if not m:
+        return None
+    hh, mm = int(m.group(1)), int(m.group(2))
+    if not (0 <= hh <= 23 and 0 <= mm <= 59):
+        return None
+    return f"{hh:02d}:{mm:02d}"
+
+
 def build_eic_search_url(
     from_eva: str,
     to_eva: str,
     date_str: str,
     departure_time: str,
     direct_only: bool = True,
+    passenger_count: int = 1,
 ) -> str:
-    """Builds a pre-filled e-IC 2.0 connection search URL using official EVA station codes."""
+    """
+    Builds a pre-filled e-IC 2.0 connection search URL using official EVA station codes.
+    Verified live: e-IC encodes K adults (clamped to max 6 per booking) as semicolon-separated
+    discount codes in `ticket100` (e.g. K=3 -> `ticket100=1010;1010;1010`).
+    """
     clean_date = (date_str or "").strip()
     if "." in clean_date:
         parts = clean_date.split(".")
@@ -1089,11 +1207,13 @@ def build_eic_search_url(
 
     query_time = shift_query_time(departure_time, offset_minutes=-10)
     polbez = "1" if direct_only else "0"
+    clamped_pax = max(1, min(6, int(passenger_count or 1)))
+    ticket100_val = ";".join(["1010"] * clamped_pax)
 
     return (
         f"https://ebilet.intercity.pl/wyszukiwanie?"
         f"dwyj={clean_date}&swyj={(from_eva or '').strip()}&sprzy={(to_eva or '').strip()}&"
-        f"time={query_time}&przy=0&sprzez=&ticket100=1010&ticket50=&polbez={polbez}"
+        f"time={query_time}&przy=0&sprzez=&ticket100={ticket100_val}&ticket50=&polbez={polbez}"
     )
 
 

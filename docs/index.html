@@ -50,8 +50,8 @@
       {
         "@type": "SoftwareApplication",
         "name": "SiadaICie",
-        "softwareVersion": "1.1.0",
-        "operatingSystem": "Android 10+, Windows 10/11, Linux, macOS",
+        "softwareVersion": "1.2.0",
+        "operatingSystem": "Android, Windows, macOS",
         "applicationCategory": "TravelApplication",
         "isAccessibleForFree": true,
         "url": "https://siadaicie.pl/",
@@ -67,8 +67,10 @@
         "featureList": [
           "Wyszukiwanie wolnych miejsc w pociągach PKP Intercity (IC, TLK, EIC, EIP Pendolino) odcinek po odcinku",
           "Podgląd układu wagonów, pustych przedziałów i miejsc z wolnym siedzeniem obok",
-          "Skanowanie od najbliższej stacji w trakcie jazdy z biletem bez gwarancji miejsca",
-          "Planowanie biletów cząstkowych dla 1 osoby oraz grup 2-8 podróżnych",
+          "Tryb Podmieniony tabor / Zajęte na dziko — natychmiastowe wykluczenie brakującego wagonu lub zajętego fotela 100% offline",
+          "Przypomnienia w trasie (asystent przesiadek offline) z powiadomieniem, odliczaniem i ręczną korektą opóźnienia",
+          "Opóźnienia na żywo z rozkładu oraz skanowanie opóźnionych i bieżących odcinków przez Direct GRM + ręczny numer kursu",
+          "Planowanie biletów cząstkowych dla 1 osoby oraz grup 2-8 podróżnych z udostępnianiem planu 1 kliknięciem",
           "Obsługa pociągów bez graficznej mapki miejsc (np. IC Orzeszkowa)",
           "100% darmowe open-source (MIT) bez konta, reklam i paywalla"
         ],
@@ -142,7 +144,7 @@
             "name": "Dlaczego aplikacja lokalna do pobrania, a nie strona w przeglądarce?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Skanowanie działa bezpośrednio z Twojego telefonu lub komputera. Jestem biednym studentem i utrzymywanie serwera z odpowiednią ilością RAM-u co miesiąc to nie na moją kieszeń XD, a dodatkowo jedno wspólne IP szybko dostałoby blokadę od PKP, gdyby kilkadziesiąt osób skanowało pociągi jednocześnie. Dzięki działaniu lokalnemu aplikacja jest w 100% darmowa, bez reklam, kont i limitów skanów."
+              "text": "Skanowanie działa bezpośrednio na Twoim telefonie lub komputerze. Jako projekt studencki i hobbystyczny nie utrzymuję kosztownego serwera z dużą ilością pamięci RAM, a poza tym jedno wspólne IP szybko dostałoby blokadę przy jednoczesnym skanowaniu przez wielu pasażerów. Dzięki działaniu lokalnemu aplikacja jest w 100% darmowa, bez reklam, kont i limitów skanów."
             }
           },
           {
@@ -158,7 +160,23 @@
             "name": "Co zrobić, gdy tryb szybki znalazł miejsce, ale chcę zobaczyć całą siatkę wagonów?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Na ekranie wyników w aplikacji SiadaICie na Androida znajduje się przycisk „Uruchom pełny skan (wszystkie odcinki)”. Po jego kliknięciu skaner sprawdzi każdy przystanek po kolei i wypełni pełną siatkę wolnych foteli."
+              "text": "Na ekranie wyników znajduje się przycisk „Pełny skan”. Po jego kliknięciu skaner sprawdzi każdy przystanek po kolei i wypełni pełną siatkę wolnych foteli."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Czy SiadaICie jest dostępne na iPhone'a (iOS)?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Obecnie nie ma wersji na iOS. Publikacja w App Store wymaga płatnego konta Apple Developer (99 USD rocznie), a systemowe ograniczenia iOS utrudniają stabilne skanowanie w tle w silniku WebView oraz instalację aplikacji spoza sklepu. Użytkownicy iPhone'a mogą korzystać przed podróżą z bezpłatnej wersji na Windows lub macOS."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Czy wersja na macOS działa na Macu z procesorem Intel?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Gotowa paczka SiadaICie-macOS-arm64.zip jest zbudowana dla komputerów Mac z procesorami Apple Silicon (M1–M4) i wymaga zainstalowanego Google Chrome. Na starszym Macu z procesorem Intel można uruchomić aplikację lokalnie z kodu źródłowego (Python 3 i Chromium) według instrukcji na GitHubie projektu."
             }
           }
         ]
@@ -174,6 +192,7 @@
       --surface: #151922;
       --surface-alt: #1d222e;
       --line: #282f3e;
+      --line-strong: #3b455c;
       --text: #f0f2f6;
       --muted: #9aa3b5;
       --accent: #f07b3f;
@@ -200,6 +219,7 @@
       --surface: #ffffff;
       --surface-alt: #ebeef4;
       --line: #d8dee9;
+      --line-strong: #b4c0d4;
       --text: #12161f;
       --muted: #525b6d;
       --accent: #d95d24;
@@ -815,6 +835,7 @@
     }
 
     .phone-screen {
+      position: relative;
       border-radius: 26px;
       overflow: hidden;
       background: #0b0d12;
@@ -826,6 +847,70 @@
       height: 100%;
       object-fit: cover;
       display: block;
+    }
+
+    .demo-play-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      height: 100%;
+      padding: 20px;
+      border: none;
+      background: linear-gradient(180deg, rgba(11, 13, 18, 0.24) 0%, rgba(11, 13, 18, 0.64) 55%, rgba(11, 13, 18, 0.8) 100%);
+      color: #ffffff;
+      font-family: inherit;
+      cursor: pointer;
+      text-align: center;
+      transition: background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .phone-screen.click-to-play .demo-play-overlay {
+      display: flex;
+    }
+
+    @media (max-width: 768px) {
+      .phone-screen:not(.demo-loaded) .demo-play-overlay {
+        display: flex;
+      }
+    }
+
+    .demo-play-circle {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: var(--accent-solid);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .demo-play-overlay:hover .demo-play-circle,
+    .demo-play-overlay:focus-visible .demo-play-circle {
+      transform: scale(1.06);
+    }
+
+    .demo-play-label {
+      font-size: 0.86rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(14, 17, 23, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .demo-play-meta {
+      font-size: 0.75rem;
+      color: rgba(240, 242, 246, 0.86);
     }
 
     .phone-note {
@@ -1433,21 +1518,21 @@
           Sprawdź na żywo wolne miejsca w pociągach IC, TLK, EIC i Pendolino — odcinek po odcinku, w 100% za darmo i bez paywalla. Jadąc z biletem bez gwarancji miejsca zobaczysz dokładne numery wolnych foteli i puste przedziały, a przed wyjazdem ułożysz plan z 2–3 biletów na wyprzedany skład.
         </p>
         <div class="hero-actions" id="pobierz">
-          <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link">
+          <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-Android.apk" class="btn-primary js-apk-link">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" />
             </svg>
             <span>Pobierz na Androida (APK)</span>
-            <span class="apk-version tnum" id="apkVersionBadge"></span>
+            <span class="apk-version tnum" id="apkVersionBadge">&middot; v1.2.0</span>
           </a>
           <div class="desktop-split-cta" role="group" aria-label="Pobierz wersję na komputer (Windows lub macOS)">
-            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="js-win-link" title="Pobierz przenośną wersję na Windows 10/11 (ZIP)">
+            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-Windows.zip" class="js-win-link" title="Pobierz przenośną wersję na Windows 10/11 (ZIP)">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5l7-1v7H4v-6zm9-1.3l7-1v8.3h-7V4.2zM4 13.5h7v6.8l-7-1v-5.8zm9 0h7v8l-7-1v-7z" />
               </svg>
               <span>Windows</span>
             </a>
-            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="js-mac-link" title="Pobierz aplikację na macOS Apple Silicon (ZIP)">
+            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-macOS-arm64.zip" class="js-mac-link" title="Pobierz aplikację na macOS Apple Silicon (ZIP)">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M16.365 1.43c0 1.14-.465 2.22-1.215 3.03-.81.87-2.085 1.545-3.27 1.455-.12-1.125.435-2.31 1.185-3.09.81-.855 2.175-1.485 3.3-1.395zm3.33 15.69c-.465 1.065-.69 1.545-1.29 2.49-.84 1.305-2.025 2.94-3.495 2.955-1.305.015-1.65-.855-3.42-.84-1.77.015-2.145.855-3.45.84-1.47-.015-2.595-1.485-3.435-2.79-2.355-3.63-2.61-7.89-1.155-10.14 1.035-1.605 2.67-2.55 4.215-2.55 1.575 0 2.565.87 3.87.87 1.26 0 2.025-.87 3.855-.87 1.38 0 2.835.75 3.87 2.055-3.405 1.86-2.85 6.72.255 8.085z" />
               </svg>
@@ -1461,7 +1546,7 @@
           <summary>
             <span class="whats-new-title">
               <span class="whats-new-dot" aria-hidden="true"></span>
-              <span>Co nowego w wersji 1.1.0?</span>
+              <span>Co nowego w wersji 1.2.0?</span>
             </span>
             <svg class="whats-new-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
@@ -1469,10 +1554,11 @@
           </summary>
           <div class="whats-new-body">
             <ul class="whats-new-list">
-              <li><strong>Odchudzony ekran wyników i filtry u góry:</strong> kompaktowe karty odcinków mieszczą cały plan bez długiego scrollowania, filtry i liczba osób (1–8) są od razu pod podsumowaniem, a zbędne tryby ukrywają się same.</li>
-              <li><strong>Kopiowanie miejsca 1 kliknięciem i szybki zakup:</strong> przycisk <em>Kopiuj</em> (Wagon X, miejsce Y) na kartach i mapie wagonu oraz przypięty dolny pasek <em>Kup na e-IC</em> przy biletach bez przesiadek.</li>
-              <li><strong>Interaktywny podgląd wagonu z przybliżaniem:</strong> domyślny widok całego wagonu na szerokość, powiększanie dwoma palcami (pinch-to-zoom) i automatyczne przewijanie do wybranego wagonu.</li>
-              <li><strong>Wygodniejszy ekran startowy:</strong> ostatnie stacje pod ręką, zwijana lista wcześniejszych i opóźnionych kursów oraz zapamiętywanie wybranego motywu.</li>
+              <li><strong>Wykluczanie brakującego wagonu lub zajętego fotela (100% offline):</strong> podmienili skład i nie ma Twojego wagonu albo ktoś usiadł na wybranym miejscu? Jednym kliknięciem wykluczasz wagon lub fotel i w ułamku sekundy dostajesz zastępczy plan — nawet bez zasięgu LTE.</li>
+              <li><strong>Skanowanie opóźnionych pociągów i kursów już w trasie:</strong> podgląd opóźnień na żywo, odczyt wolnych miejsc także dla opóźnionego lub bieżącego odcinka, wybór dowolnej stacji startowej oraz ręczne wpisanie numeru pociągu.</li>
+              <li><strong>Przypomnienia w trasie (alarm przed przesiadką offline):</strong> przypięte powiadomienie z aktualnym fotelem, kierunkiem przejścia między wagonami (z uwzględnieniem WARS-u), alarmem 5 min przed zmianą miejsca oraz korektą opóźnienia (-5 / +5 / +15 min lub ręcznie).</li>
+              <li><strong>Podgląd wagonu z powiększaniem i szybkie udostępnianie:</strong> interaktywna mapa foteli ze stolikami, pustymi przedziałami i powiększaniem dwoma palcami (pinch-to-zoom), kopiowanie numeru fotela 1 kliknięciem oraz gotowa rozpiska planu dla 1–8 osób do wysłania na WhatsApp lub SMS.</li>
+              <li><strong>Kilka razy szybsze skanowanie na słabym LTE i na PC:</strong> bezpośredni odczyt schematów bez czekania, ponawianie wyłącznie błędnych odcinków, dokładne godziny przesiadek na kartach oraz w pełni offline'owa praca historii na Windows i macOS.</li>
             </ul>
             <a href="https://github.com/Anonpaweu/SiadaICie/releases" target="_blank" rel="noopener noreferrer" class="whats-new-link">
               <span>Pełna lista zmian na GitHubie</span>
@@ -1523,6 +1609,15 @@
             <div class="phone-camera"></div>
             <div class="phone-screen">
               <video id="demoVideo" data-src="demo.mp4" poster="screen-plan.jpg" muted loop playsinline controls preload="none"></video>
+              <button type="button" id="demoPlayOverlay" class="demo-play-overlay" aria-label="Odtwórz nagranie wideo z działania aplikacji (4,3 MB)">
+                <span class="demo-play-circle" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M8 5.14v13.72a1 1 0 001.52.85l10.6-6.86a1 1 0 000-1.7L9.52 4.29A1 1 0 008 5.14z" />
+                  </svg>
+                </span>
+                <span class="demo-play-label">Odtwórz demo</span>
+                <span class="demo-play-meta tnum">Wideo 4,3 MB &middot; nie pobiera danych w tle</span>
+              </button>
             </div>
           </div>
           <p class="phone-note tnum">Prawdziwy skan IC 6520 (Wrocław &rarr; Warszawa, 29.11.2026): e-IC bez miejsc w 2. klasie, SiadaICie znalazło 2 bilety siedzące w ok. 90 s</p>
@@ -1619,7 +1714,7 @@
           <li>
             <div>
               <h3>Porównaj warianty i siatkę miejsc</h3>
-              <p>Wybierz wariant (Zbalansowany, Minimum przesiadek lub Minimalne chodzenie) albo otwórz pełną siatkę wolnych foteli.</p>
+              <p>Wybierz wariant (Zbalansowany, Minimum przesiadek, Minimalne chodzenie lub Więcej przestrzeni) albo otwórz pełną siatkę i podgląd wagonu.</p>
             </div>
           </li>
           <li>
@@ -1645,7 +1740,7 @@
               <li>Otwórz go z powiadomienia lub folderu Pobrane.</li>
               <li>Aplikacja pochodzi spoza Google Play, więc Android wyświetli standardowe ostrzeżenie. Przed instalacją upewnij się, że pobierasz plik z oficjalnego repozytorium projektu (kod źródłowy jest w pełni jawny).</li>
             </ol>
-            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link" style="width: 100%;">
+            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-Android.apk" class="btn-primary js-apk-link" style="width: 100%;">
               <span>Pobierz na Androida (APK)</span>
             </a>
           </div>
@@ -1657,7 +1752,7 @@
               <li>Rozpakuj <strong>cały folder</strong> i uruchom <strong>SiadaICie.exe</strong>. Nie przenoś samego pliku .exe bez sąsiedniego folderu <strong>_internal</strong> (jeśli chcesz ikonę na pulpicie, utwórz skrót).</li>
               <li>Przy pierwszym uruchomieniu Windows SmartScreen może wyświetlić standardowe ostrzeżenie dla niepodpisanej aplikacji open-source — przed potwierdzeniem sprawdź, czy paczka pochodzi z oficjalnego GitHuba projektu.</li>
             </ol>
-            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-win-link" style="width: 100%;">
+            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-Windows.zip" class="btn-primary js-win-link" style="width: 100%;">
               <span>Pobierz na Windows (ZIP)</span>
             </a>
           </div>
@@ -1669,12 +1764,12 @@
               <li>Rozpakuj archiwum i przeciągnij <strong>SiadaICie.app</strong> do folderu <strong>Aplikacje</strong>.</li>
               <li>Przy pierwszym uruchomieniu aplikacji spoza App Store macOS wyświetli ostrzeżenie — wejdź w <strong>Ustawienia systemowe &rarr; Prywatność i ochrona &rarr; Otwórz mimo to</strong> (przed potwierdzeniem sprawdź, czy plik pochodzi z oficjalnego GitHuba projektu).</li>
             </ol>
-            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-mac-link" style="width: 100%;">
+            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-macOS-arm64.zip" class="btn-primary js-mac-link" style="width: 100%;">
               <span>Pobierz na macOS (ZIP)</span>
             </a>
           </div>
 
-          <p class="release-meta tnum" id="releaseMeta">Sprawdzanie najnowszej wersji z GitHub Releases...</p>
+          <p class="release-meta tnum" id="releaseMeta">Aktualna wersja: v1.2.0 &middot; bezpośrednie pobieranie z GitHub Releases.</p>
           <a href="https://github.com/Anonpaweu/SiadaICie#dla-programist%C3%B3w-uruchomienie-z-kodu-architektura-i-testy" target="_blank" rel="noopener noreferrer" class="text-link">
             Jesteś programistą? Zobacz uruchamianie z kodu na GitHubie &rarr;
           </a>
@@ -1740,7 +1835,21 @@
         <article class="faq-item">
           <h3>Co zrobić, gdy tryb szybki znalazł miejsce, ale chcę zobaczyć całą siatkę wagonów?</h3>
           <p class="faq-answer">
-            Na ekranie wyników w aplikacji SiadaICie na Androida znajduje się przycisk „Uruchom pełny skan (wszystkie odcinki)”. Po jego kliknięciu skaner sprawdzi każdy przystanek po kolei i wypełni pełną siatkę wolnych foteli.
+            Na ekranie wyników znajduje się przycisk „Pełny skan”. Po jego kliknięciu skaner sprawdzi każdy przystanek po kolei i wypełni pełną siatkę wolnych foteli.
+          </p>
+        </article>
+
+        <article class="faq-item">
+          <h3>Czy SiadaICie jest dostępne na iPhone'a (iOS)?</h3>
+          <p class="faq-answer">
+            Obecnie nie ma wersji na iOS. Publikacja w App Store wymaga płatnego konta Apple Developer (99 USD rocznie), a systemowe ograniczenia iOS utrudniają stabilne skanowanie w tle w silniku WebView oraz instalację aplikacji spoza sklepu. Użytkownicy iPhone'a mogą korzystać przed podróżą z bezpłatnej wersji na Windows lub macOS.
+          </p>
+        </article>
+
+        <article class="faq-item">
+          <h3>Czy wersja na macOS działa na Macu z procesorem Intel?</h3>
+          <p class="faq-answer">
+            Gotowa paczka SiadaICie-macOS-arm64.zip jest zbudowana dla komputerów Mac z procesorami Apple Silicon (M1–M4) i wymaga zainstalowanego Google Chrome. Na starszym Macu z procesorem Intel można uruchomić aplikację lokalnie z kodu źródłowego (Python 3 i Chromium) według instrukcji na GitHubie projektu.
           </p>
         </article>
       </div>
@@ -1781,6 +1890,7 @@
         <a href="poradniki/jak-sprawdzic-wolne-miejsca-w-pociagu.html">Jak sprawdzić wolne miejsca w pociągu</a>
         <a href="poradniki/bilet-bez-gwarancji-miejsca-pkp.html">Bilet bez gwarancji miejsca (stojący)</a>
         <a href="poradniki/miejsca-w-pociagu-ic-tlk-pendolino.html">Miejsca w pociągach IC, TLK i Pendolino</a>
+        <a href="poradniki/opozniony-pociag-podmiana-wagonu-pkp.html">Opóźniony pociąg PKP i podmiana wagonu</a>
       </div>
       <div class="footer-routes-title">Popularne trasy PKP Intercity (miejsca w pociągu IC / TLK / Pendolino)</div>
       <div class="footer-routes-list">
@@ -1856,48 +1966,7 @@
       }
     })();
 
-    // 2. Direct .apk URL, release tag & publication date from GitHub API
-    (async function resolveLatestApk() {
-      const metaEl = document.getElementById('releaseMeta');
-      try {
-        const resp = await fetch('https://api.github.com/repos/Anonpaweu/SiadaICie/releases/latest');
-        if (!resp.ok) {
-          if (metaEl) metaEl.textContent = 'Zawsze kieruje do najnowszego wydania na GitHub Releases.';
-          return;
-        }
-        const data = await resp.json();
-        if (data.tag_name) {
-          const badge = document.getElementById('apkVersionBadge');
-          if (badge) badge.textContent = '· ' + data.tag_name;
-        }
-        if (metaEl) {
-          const pubDate = data.published_at
-            ? new Date(data.published_at).toLocaleDateString('pl-PL', { year: 'numeric', month: '2-digit', day: '2-digit' })
-            : '';
-          metaEl.textContent = data.tag_name
-            ? `Aktualna wersja: ${data.tag_name}` + (pubDate ? ` (wydano ${pubDate})` : '')
-            : 'Zawsze kieruje do najnowszego wydania na GitHub Releases.';
-        }
-        const assets = Array.isArray(data.assets) ? data.assets : [];
-        const apk = assets.find(a => a && typeof a.browser_download_url === 'string' && a.browser_download_url.toLowerCase().endsWith('.apk'));
-        if (apk) {
-          document.querySelectorAll('.js-apk-link').forEach(el => el.setAttribute('href', apk.browser_download_url));
-        }
-        const winZip = assets.find(a => a && typeof a.browser_download_url === 'string' && /windows.*\.zip$/i.test(a.browser_download_url))
-          || assets.find(a => a && typeof a.browser_download_url === 'string' && a.browser_download_url.toLowerCase().endsWith('.zip') && !/mac/i.test(a.browser_download_url));
-        if (winZip) {
-          document.querySelectorAll('.js-win-link').forEach(el => el.setAttribute('href', winZip.browser_download_url));
-        }
-        const macZip = assets.find(a => a && typeof a.browser_download_url === 'string' && /mac.*\.zip$/i.test(a.browser_download_url));
-        if (macZip) {
-          document.querySelectorAll('.js-mac-link').forEach(el => el.setAttribute('href', macZip.browser_download_url));
-        }
-      } catch (_) {
-        if (metaEl) metaEl.textContent = 'Zawsze kieruje do najnowszego wydania na GitHub Releases.';
-      }
-    })();
-
-    // 2b. Install platform switcher (auto-defaults to visitor's OS)
+    // 2. Install platform switcher (auto-defaults to visitor's OS; links use stable direct GitHub download aliases)
     (function initInstallTabs() {
       const tabBtns = document.querySelectorAll('#installTabs button');
       const panelAndroid = document.getElementById('installPanelAndroid');
@@ -2093,21 +2162,44 @@
       });
     })();
 
-    // 6. Lazy-load demo.mp4 when visible to protect mobile Core Web Vitals / LCP
+    // 6. Demo video: click-to-play on mobile / Save-Data to protect LTE bandwidth; lazy autoplay on desktop broadband
     (function initLazyDemoVideo() {
       const vid = document.getElementById('demoVideo');
-      if (!vid) return;
+      const screen = vid ? vid.closest('.phone-screen') : null;
+      const overlay = document.getElementById('demoPlayOverlay');
+      if (!vid || !screen) return;
+
+      const isMobileViewport = Boolean(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
+      const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      const isSaveData = Boolean(conn && conn.saveData);
+      const requireClick = isMobileViewport || isSaveData;
+
       const activate = () => {
         const src = vid.getAttribute('data-src');
         if (src && !vid.getAttribute('src')) {
           vid.setAttribute('src', src);
+          vid.setAttribute('controls', '');
           vid.load();
-          const playPromise = vid.play();
-          if (playPromise && typeof playPromise.catch === 'function') {
-            playPromise.catch(() => {});
-          }
+        }
+        screen.classList.remove('click-to-play');
+        screen.classList.add('demo-loaded');
+        if (overlay) overlay.hidden = true;
+        const playPromise = vid.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {});
         }
       };
+
+      if (overlay) {
+        overlay.addEventListener('click', activate);
+      }
+
+      if (requireClick) {
+        screen.classList.add('click-to-play');
+        vid.removeAttribute('controls');
+        return;
+      }
+
       if (!('IntersectionObserver' in window)) {
         activate();
         return;

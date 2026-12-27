@@ -18,6 +18,7 @@ Full implementation of Plan V3 (Real e-IC 2.0 React DOM) & Plan V3.5 (6-step arc
 """
 import os
 import re
+import sys
 import json
 import time
 import logging
@@ -34,6 +35,7 @@ from backend.app.db.database import (
     set_cached_item,
     get_segment_cached_item,
     set_segment_cached_item,
+    get_user_logs_dir,
 )
 from backend.app.models.domain import (
     SegmentAvailabilityMap,
@@ -47,25 +49,38 @@ from backend.app.scraper.grm_parser import (
     SOLD_OUT_MARKERS,
     TARGET_CLASS,
     build_eic_search_url,
+    build_grm_sklad_url,
+    build_grm_svg_url,
+    extract_sklad_composition,
+    format_grm_datetime,
     is_prm_wheelchair_label,
     is_seat_allowed,
     is_sold_out_reason,
+    parse_grm_iframe_url,
+    parse_grm_url_template,
     parse_grm_wagon_layout,
     parse_grm_wagon_svg,
     parse_grm_wagon_svg_with_meta,
     sanitize_filename,
     select_grm_target_wagons,
     shift_query_time,
+    update_eic_app_version,
 )
-from backend.app.scraper.schedule_scraper import resolve_real_route, get_station_info
+from backend.app.scraper.schedule_scraper import (
+    get_station_epa_map,
+    get_station_info,
+    resolve_real_route,
+    time_to_minutes,
+)
 from backend.app.scraper.route_resolver import METROPOLITAN_HUBS, filter_and_merge_stops
 from backend.app.scraper.ic_client import GraphicReservationUnavailableError
 
 logger = logging.getLogger(__name__)
 
-DEBUG_SNAPSHOTS_DIR = Path("logs/debug_snapshots")
+_USER_LOGS_DIR = get_user_logs_dir()
+DEBUG_SNAPSHOTS_DIR = _USER_LOGS_DIR / "debug_snapshots"
 NETWORK_API_LOG = DEBUG_SNAPSHOTS_DIR / "network_api_log.jsonl"
-LAST_SCAN_FILE = Path("logs/last_scan_map.txt")
+LAST_SCAN_FILE = _USER_LOGS_DIR / "last_scan_map.txt"
 
 BLOCKED_TRACKER_DOMAINS = (
     "google-analytics.com",
@@ -154,22 +169,45 @@ def force_unhide_chrome_windows() -> None:
         pass
 
 
+def _missing_browser_polish_error(e_chrome: Exception, e_edge: Exception, e_chromium: Exception) -> str:
+    if sys.platform == "darwin":
+        return (
+            "Nie znaleziono przeglądarki Google Chrome ani Chromium na tym Macu. "
+            "Zainstaluj Google Chrome ze strony https://www.google.com/chrome/ "
+            "(przeciągnij do folderu Aplikacje) i uruchom skan ponownie."
+        )
+    if sys.platform == "win32":
+        return (
+            "Nie znaleziono przeglądarki Google Chrome, Microsoft Edge ani Chromium. "
+            "Zainstaluj Google Chrome (https://www.google.com/chrome/) lub Microsoft Edge "
+            "i uruchom skan ponownie."
+        )
+    return (
+        "Nie znaleziono przeglądarki Google Chrome ani Chromium. "
+        "Zainstaluj Chrome/Chromium lub uruchom 'playwright install chromium' i spróbuj ponownie. "
+        f"(Szczegóły: {e_chromium})"
+    )
+
+
 async def get_browser_instance(p, headless: bool = True) -> Tuple[Any, bool]:
     """
-    Connects to an existing Chrome browser with remote debugging (CDP, e.g. port 9223 from Kocur.py)
-    if available, otherwise launches Google Chrome / Chromium with stealth options.
+    Connects to an existing Chrome browser via CDP ONLY when explicitly opted in via
+    CHROME_CDP_URL (or CHROME_CDP_ENABLED=1/true). Otherwise launches Google Chrome,
+    Microsoft Edge, or bundled Playwright Chromium directly without the 2-second CDP probe.
     Returns (browser, is_cdp).
     """
-    cdp_port = os.getenv("CHROME_DEBUG_PORT", "9223").strip()
-    cdp_url = os.getenv("CHROME_CDP_URL", f"http://127.0.0.1:{cdp_port}").strip()
+    cdp_url = os.getenv("CHROME_CDP_URL", "").strip()
+    if not cdp_url and os.getenv("CHROME_CDP_ENABLED", "").strip().lower() in ("1", "true", "yes"):
+        cdp_port = os.getenv("CHROME_DEBUG_PORT", "9223").strip()
+        cdp_url = f"http://127.0.0.1:{cdp_port}"
 
-    # Try connecting to existing Chrome process via CDP first (per Kocur.py pattern)
-    try:
-        browser = await p.chromium.connect_over_cdp(cdp_url, timeout=2000)
-        logger.info(f"[BROWSER] Pomyślnie połączono z działającym Google Chrome przez CDP ({cdp_url})")
-        return browser, True
-    except Exception:
-        pass
+    if cdp_url:
+        try:
+            browser = await p.chromium.connect_over_cdp(cdp_url, timeout=2000)
+            logger.info(f"[BROWSER] Pomyślnie połączono z działającym Google Chrome przez CDP ({cdp_url})")
+            return browser, True
+        except Exception as e_cdp:
+            logger.warning(f"[BROWSER] Połączenie CDP ({cdp_url}) nie powiodło się ({e_cdp}), uruchamiam nową przeglądarkę.")
 
     launch_args = [
         "--start-maximized",
@@ -193,7 +231,12 @@ async def get_browser_instance(p, headless: bool = True) -> Tuple[Any, bool]:
             logger.warning(
                 f"[BROWSER] Chrome/Edge niedostępne ({e_chrome}; {e_edge}), uruchamiam domyślne Chromium"
             )
-            browser = await p.chromium.launch(**launch_kwargs)
+            try:
+                browser = await p.chromium.launch(**launch_kwargs)
+            except Exception as e_chromium:
+                raise GraphicReservationUnavailableError(
+                    _missing_browser_polish_error(e_chrome, e_edge, e_chromium)
+                ) from e_chromium
     return browser, False
 
 
@@ -266,8 +309,14 @@ class EbiletSeatScraper:
         self._last_standing_status_map: Dict[str, str] = {}
         self._last_wagon_layouts: Dict[str, Any] = {}
         self._last_carriage_order: List[int] = []
-        DEBUG_SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
-        LAST_SCAN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        self._last_unavailable_carriages: List[int] = []
+        self._last_wars_carriage_no: Optional[int] = None
+        self._direct_grm_session: Optional[Dict[str, Any]] = None
+        try:
+            DEBUG_SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+            LAST_SCAN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
 
         logger.info(f"[DEBUG] Uruchomiono scraper (Tryb widoczny: {'TAK' if not self.headless else 'NIE'})")
 
@@ -773,9 +822,7 @@ class EbiletSeatScraper:
         fetched_count = 0
         if not hasattr(self, "_last_wagon_layouts"):
             self._last_wagon_layouts = {}
-        if not hasattr(self, "_last_carriage_order"):
-            self._last_carriage_order = []
-
+        self._record_sklad_composition(sklad_data)
         for w_no, _schema_id in targets:
             if w_no.isdigit():
                 w_int = int(w_no)
@@ -824,11 +871,294 @@ class EbiletSeatScraper:
 
         return carriages
 
+    def _record_sklad_composition(self, sklad_data: Dict[str, Any]) -> None:
+        """Records full deterministic train composition (all wagons, unavailable wagons, WARS) from skladJson."""
+        if not hasattr(self, "_last_carriage_order"):
+            self._last_carriage_order = []
+        if not hasattr(self, "_last_unavailable_carriages"):
+            self._last_unavailable_carriages = []
+        if not hasattr(self, "_last_wars_carriage_no"):
+            self._last_wars_carriage_no = None
+
+        full_order, unavail, wars_no = extract_sklad_composition(sklad_data)
+        if full_order:
+            if not self._last_carriage_order or len(full_order) >= len(self._last_carriage_order):
+                self._last_carriage_order = list(full_order)
+            else:
+                for c_int in full_order:
+                    if c_int not in self._last_carriage_order:
+                        self._last_carriage_order.append(c_int)
+        for u_int in unavail:
+            if u_int not in self._last_unavailable_carriages:
+                self._last_unavailable_carriages.append(u_int)
+        if wars_no is not None and self._last_wars_carriage_no is None:
+            self._last_wars_carriage_no = wars_no
+
+    def _record_direct_grm_session(
+        self,
+        sklad_url: str = "",
+        svg_url: str = "",
+        iframe_url: str = "",
+        headers: Optional[Dict[str, str]] = None,
+    ) -> None:
+        """Captures GRM API template & auth headers from any intercepted iframe/sklad/svg URL."""
+        if not hasattr(self, "_direct_grm_session"):
+            self._direct_grm_session = None
+
+        safe_headers: Dict[str, str] = {}
+        if self._direct_grm_session and isinstance(self._direct_grm_session.get("headers"), dict):
+            safe_headers.update(self._direct_grm_session["headers"])
+        if headers:
+            for k, v in headers.items():
+                kl = k.lower()
+                if kl == "app-version":
+                    update_eic_app_version(v)
+                if kl in ("authorization", "accept", "accept-language", "api_key", "app-version") or kl.startswith("x-"):
+                    safe_headers[k] = v
+
+        if iframe_url:
+            parsed_iframe = parse_grm_iframe_url(iframe_url)
+            if parsed_iframe:
+                if parsed_iframe.get("api_key"):
+                    safe_headers["api_key"] = parsed_iframe["api_key"]
+                self._direct_grm_session = {
+                    "template": {
+                        "host": parsed_iframe["api_host"],
+                        "category": parsed_iframe["category"],
+                        "train_no": parsed_iframe["train_no"],
+                    },
+                    "use_v2": True,
+                    "parlament": parsed_iframe.get("parlament", "false"),
+                    "headers": safe_headers,
+                }
+                return
+
+        tmpl = parse_grm_url_template(sklad_url, svg_url)
+        if tmpl:
+            prev = self._direct_grm_session or {}
+            use_v2 = bool(prev.get("use_v2", False))
+            parlament = str(prev.get("parlament", "false"))
+            if svg_url and "/wbnet_v2/" in svg_url.lower():
+                use_v2 = True
+            if sklad_url:
+                low_sk = sklad_url.rstrip("/").lower()
+                if low_sk.endswith("/true"):
+                    use_v2 = True
+                    parlament = "true"
+                elif low_sk.endswith("/false"):
+                    use_v2 = True
+                    parlament = "false"
+            self._direct_grm_session = {
+                "template": tmpl,
+                "use_v2": use_v2,
+                "parlament": parlament,
+                "headers": safe_headers,
+            }
+
+    async def _fetch_grm_json_in_session(
+        self,
+        page: Page,
+        url: str,
+        extra_headers: Optional[Dict[str, str]] = None,
+    ) -> Tuple[int, Optional[Dict[str, Any]]]:
+        """Fetches a /grm/sklad/wbnet/ JSON payload in-session; returns (http_status, data_or_none)."""
+        safe_headers: Dict[str, str] = {"Accept": "application/json, text/plain, */*"}
+        if extra_headers:
+            for k, v in extra_headers.items():
+                kl = k.lower()
+                if kl in ("authorization", "accept", "accept-language", "api_key", "app-version") or kl.startswith("x-"):
+                    safe_headers[k] = v
+
+        try:
+            res = await asyncio.wait_for(
+                page.evaluate(
+                    """async ([targetUrl, hdrs]) => {
+                        const ctrl = new AbortController();
+                        const timer = setTimeout(() => ctrl.abort(), 7000);
+                        try {
+                            const r = await fetch(targetUrl, {
+                                method: 'GET',
+                                credentials: 'include',
+                                headers: hdrs || {},
+                                signal: ctrl.signal,
+                            });
+                            const txt = await r.text();
+                            return { ok: r.ok, status: r.status, text: txt };
+                        } finally {
+                            clearTimeout(timer);
+                        }
+                    }""",
+                    [url, safe_headers],
+                ),
+                timeout=8.0,
+            )
+            if isinstance(res, dict):
+                st = int(res.get("status") or 0)
+                if res.get("ok") and res.get("text"):
+                    parsed = json.loads(str(res["text"]))
+                    if isinstance(parsed, dict):
+                        return st, parsed
+                if st in (401, 403, 429):
+                    return st, None
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.debug(f"[DIRECT GRM] in-page sklad fetch failed for {url}: {e}")
+
+        try:
+            async def _ctx_get() -> Tuple[int, Optional[Dict[str, Any]]]:
+                resp = await page.context.request.get(url, headers=safe_headers, timeout=8000)
+                st = resp.status
+                if resp.ok:
+                    parsed = await resp.json()
+                    if isinstance(parsed, dict):
+                        return st, parsed
+                return st, None
+
+            return await asyncio.wait_for(_ctx_get(), timeout=9.0)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.debug(f"[DIRECT GRM] context.request.get sklad failed for {url}: {e}")
+            return 0, None
+
+    async def scan_segment_via_direct_grm(
+        self,
+        page: Page,
+        from_station: str,
+        to_station: str,
+        travel_date: str,
+        from_epa: str,
+        to_epa: str,
+        dep_dt: str,
+        arr_dt: str,
+        ticket_class: int = TARGET_CLASS,
+    ) -> Tuple[Optional[Dict[str, List[str]]], bool]:
+        """
+        Directly fetches /grm/sklad/wbnet/ + /grm/wagon/svg/wbnet(_v2)/ for a segment using the
+        captured session template, bypassing Playwright page navigation and DOM interaction.
+        Returns:
+          - (carriages_dict, False) on authoritative success
+          - (None, True) on auth/WAF block (401/403/429) for circuit-breaker tracking
+          - (None, False) on non-definitive failure (caller falls back seamlessly to Playwright)
+        Raises GraphicReservationUnavailableError("BRAK_MIEJSC_KLASA_*") on authoritative sold-out.
+        """
+        session = getattr(self, "_direct_grm_session", None)
+        if not isinstance(session, dict) or not session.get("template"):
+            return None, False
+        if not (from_epa and to_epa and dep_dt and arr_dt):
+            return None, False
+
+        tmpl = session["template"]
+        use_v2 = bool(session.get("use_v2", False))
+        parlament = str(session.get("parlament", "false"))
+        headers = dict(session.get("headers") or {})
+
+        sklad_url = build_grm_sklad_url(
+            tmpl,
+            from_epa=from_epa,
+            to_epa=to_epa,
+            dep_dt=dep_dt,
+            arr_dt=arr_dt,
+            use_v2=use_v2,
+            parlament=parlament,
+        )
+        status_code, sklad_data = await self._fetch_grm_json_in_session(page, sklad_url, extra_headers=headers)
+        if status_code in (401, 403, 429):
+            logger.warning(f"[DIRECT GRM] HTTP {status_code} dla {from_station} -> {to_station}")
+            return None, True
+        if not isinstance(sklad_data, dict) or not any(
+            k in sklad_data for k in ("klasa1", "klasa2", "wagonySchemat", "wagony")
+        ):
+            return None, False
+
+        self._record_sklad_composition(sklad_data)
+        targets, has_class_key = self._select_grm_target_wagons(sklad_data, ticket_class=ticket_class)
+        if not targets:
+            if has_class_key:
+                raise GraphicReservationUnavailableError(
+                    f"BRAK_MIEJSC_KLASA_{ticket_class}: Brak dostępnych wagonów Klasy {ticket_class} w składzie."
+                )
+            return None, False
+
+        wagon_sem = asyncio.Semaphore(4)
+
+        async def _fetch_wagon(w_no: str, schema_id: str) -> Tuple[str, Optional[str]]:
+            svg_url = build_grm_svg_url(
+                tmpl,
+                wagon_no=w_no,
+                schema_id=schema_id,
+                from_epa=from_epa,
+                to_epa=to_epa,
+                dep_dt=dep_dt,
+                arr_dt=arr_dt,
+                use_v2=use_v2,
+                parlament=parlament,
+            )
+            async with wagon_sem:
+                xml = await self._fetch_grm_svg_in_session(page, svg_url, extra_headers=headers)
+            return w_no, xml
+
+        try:
+            fetched_results = await asyncio.wait_for(
+                asyncio.gather(*[_fetch_wagon(w_no, schema_id) for w_no, schema_id in targets]),
+                timeout=18.0,
+            )
+        except asyncio.TimeoutError:
+            logger.warning(f"[DIRECT GRM] Timeout SVG dla {from_station} -> {to_station}, fallback Playwright.")
+            return None, False
+
+        carriages: Dict[str, List[str]] = {}
+        collected_tags: Dict[str, List[str]] = {}
+        if not hasattr(self, "_last_wagon_layouts"):
+            self._last_wagon_layouts = {}
+        fetched_count = 0
+        for w_no, svg_xml in fetched_results:
+            if svg_xml and "<svg" in svg_xml.lower():
+                seats, per_seat_tags = self.parse_grm_wagon_svg_with_meta(
+                    svg_xml,
+                    ticket_class=ticket_class,
+                    include_wheelchair=True,
+                )
+                carriages[w_no] = seats
+                for s_no, tags in per_seat_tags.items():
+                    collected_tags[f"{w_no}_{s_no}"] = tags
+                if w_no not in self._last_wagon_layouts:
+                    try:
+                        layout = parse_grm_wagon_layout(
+                            svg_xml,
+                            ticket_class=ticket_class,
+                            carriage_no=int(w_no) if w_no.isdigit() else None,
+                        )
+                        if layout:
+                            self._last_wagon_layouts[w_no] = layout
+                    except Exception:
+                        pass
+                fetched_count += 1
+
+        if fetched_count < len(targets):
+            logger.warning(
+                f"[DIRECT GRM] Pobrano tylko {fetched_count}/{len(targets)} wagonów dla {from_station} -> {to_station} — fallback Playwright."
+            )
+            return None, False
+
+        if not any(len(s) > 0 for s in carriages.values()):
+            raise GraphicReservationUnavailableError(
+                f"BRAK_MIEJSC_KLASA_{ticket_class}: Wszystkie dostępne wagony Klasy {ticket_class} "
+                f"({', '.join(carriages.keys())}) mają 0 wolnych miejsc."
+            )
+
+        if not hasattr(self, "_last_seat_tags_map"):
+            self._last_seat_tags_map = {}
+        self._last_seat_tags_map[f"{from_station}_{to_station}_{travel_date}_c{ticket_class}"] = collected_tags
+        logger.info(f"[DIRECT GRM] {from_station} -> {to_station}: odczytano {len(carriages)} wagonów bez nowego okna!")
+        return carriages, False
+
     async def _close_seatmap_modal(self, page: Page) -> None:
         """Best-effort dismissal of the open seatmap modal."""
         try:
             close_btn = page.locator(
-                "button[class*='css-nk1pxf']:has-text('Zamknij'), button[aria-label='Zamknij'], button:has-text('Zamknij')"
+                "button[aria-label='Zamknij'], button[data-testid*='close' i], button:has-text('Zamknij')"
             ).first
             if await close_btn.is_visible(timeout=400):
                 await self.safe_click(close_btn, timeout=600)
@@ -872,12 +1202,45 @@ class EbiletSeatScraper:
         wagon_svg_template: Dict[str, Any] = {"url": "", "prefix": "", "suffix": "", "headers": {}}
         intercepted_svg_by_wagon: Dict[str, str] = {}
         wagon_svg_events: Dict[str, asyncio.Event] = {}
+        net_state: Dict[str, Any] = {"in_flight": 0, "last_activity": time.monotonic()}
+
+        def on_request(request):
+            try:
+                r_url = (request.url or "").lower()
+                if "intercity.pl" not in r_url:
+                    return
+                net_state["in_flight"] += 1
+                net_state["last_activity"] = time.monotonic()
+                hdrs = request.headers or {}
+                app_ver = hdrs.get("app-version")
+                if app_ver:
+                    update_eic_app_version(app_ver)
+                if "grm-bb.intercity.pl" in r_url:
+                    self._record_direct_grm_session(iframe_url=request.url, headers=hdrs)
+            except Exception:
+                pass
+
+        def on_request_done(request):
+            try:
+                if "intercity.pl" in (request.url or "").lower():
+                    net_state["in_flight"] = max(0, int(net_state["in_flight"]) - 1)
+                    net_state["last_activity"] = time.monotonic()
+            except Exception:
+                pass
 
         async def on_response(response: Response):
             url = response.url
             url_lower = url.lower()
             if "intercity.pl" not in url_lower:
                 return
+            net_state["last_activity"] = time.monotonic()
+            try:
+                req_headers = dict(response.request.headers or {})
+            except Exception:
+                req_headers = {}
+            if req_headers.get("app-version"):
+                update_eic_app_version(req_headers.get("app-version"))
+
             try:
                 if "/grm/sklad/wbnet/" in url_lower and response.status == 200:
                     data = await response.json()
@@ -888,6 +1251,8 @@ class EbiletSeatScraper:
                     ):
                         sklad_info["data"] = data
                         sklad_info["url"] = url
+                        self._record_sklad_composition(data)
+                        self._record_direct_grm_session(sklad_url=url, headers=req_headers)
                         logger.info(
                             f"[GRM API] Przechwycono /grm/sklad/wbnet/: "
                             f"klasa1={data.get('klasa1')}, klasa2={data.get('klasa2')}, "
@@ -904,10 +1269,8 @@ class EbiletSeatScraper:
                         wagon_svg_template["prefix"] = m.group(1)
                         wagon_svg_template["suffix"] = m.group(4)
                         wagon_svg_template["url"] = url
-                        try:
-                            wagon_svg_template["headers"] = dict(response.request.headers or {})
-                        except Exception:
-                            pass
+                        wagon_svg_template["headers"] = req_headers
+                        self._record_direct_grm_session(svg_url=url, headers=req_headers)
                         w_no = m.group(2)
                         svg_text = await response.text()
                         if svg_text and "<svg" in svg_text.lower():
@@ -926,6 +1289,9 @@ class EbiletSeatScraper:
             except Exception:
                 pass
 
+        page.on("request", on_request)
+        page.on("requestfinished", on_request_done)
+        page.on("requestfailed", on_request_done)
         page.on("response", on_response)
 
         try:
@@ -1011,19 +1377,32 @@ class EbiletSeatScraper:
                     except Exception:
                         pass
 
-                # Jeśli e-IC zawiesiło ładowanie na dłużej niż 10s bez kart, odśwież stronę
-                if time.time() - start_wait > 10.0 and not reloaded and card_count == 0:
-                    logger.warning(f"[CONNECTION LIST] Długie ładowanie ({time.time() - start_wait:.1f}s), odświeżam stronę...")
+                # inFlight-aware reload: wait until 14s with 0 in-flight requests and >=3s idle (hard cap 20s)
+                elapsed_wait = time.time() - start_wait
+                idle_secs = time.monotonic() - float(net_state["last_activity"])
+                should_reload = (
+                    not reloaded
+                    and card_count == 0
+                    and (
+                        (elapsed_wait > 14.0 and int(net_state["in_flight"]) == 0 and idle_secs >= 3.0)
+                        or elapsed_wait > 20.0
+                    )
+                )
+                if should_reload:
+                    logger.warning(
+                        f"[CONNECTION LIST] Długie ładowanie ({elapsed_wait:.1f}s, in_flight={net_state['in_flight']}, idle={idle_secs:.1f}s), odświeżam stronę..."
+                    )
                     reloaded = True
                     try:
                         await page.reload(wait_until="domcontentloaded", timeout=15000)
-                        await asyncio.sleep(1.0)
+                        net_state["last_activity"] = time.monotonic()
+                        await asyncio.sleep(0.5)
                         await self.close_cookie_banners(page)
                     except Exception:
                         pass
                     continue
 
-                await asyncio.sleep(0.4)
+                await asyncio.sleep(0.15)
 
             if not cards_found:
                 try:
@@ -1079,10 +1458,10 @@ class EbiletSeatScraper:
                             # Wait briefly for pagination results to load
                             wait_pg = time.time()
                             while time.time() - wait_pg < 5.0:
-                                await asyncio.sleep(0.3)
+                                await asyncio.sleep(0.15)
                                 if await page.locator(page_loader_selector).count() == 0:
                                     curr_count = await page.locator(outer_cards_selector).count()
-                                    if curr_count != prev_count or time.time() - wait_pg > 1.2:
+                                    if curr_count != prev_count or time.time() - wait_pg > 1.0:
                                         break
                             chosen_card = await self._find_matching_train_card(page, train_clean_num)
                             if chosen_card:
@@ -1116,7 +1495,7 @@ class EbiletSeatScraper:
                         break
                 except Exception:
                     break
-                await asyncio.sleep(0.25)
+                await asyncio.sleep(0.15)
 
             try:
                 card_text_raw = await chosen_card.inner_text() or ""
@@ -1255,6 +1634,8 @@ class EbiletSeatScraper:
 
                 for f in page.frames:
                     f_url = f.url.lower()
+                    if "grm-bb.intercity.pl" in f_url:
+                        self._record_direct_grm_session(iframe_url=f.url)
                     if f != page and not any(skip in f_url for skip in ["cookiebot", "consent", "blank", "google", "doubleclick"]):
                         if await f.locator("rect.place-rect, image.place, g[data-class], g[aria-label*='miejsce' i], button.seat-overlay-button").count() > 0:
                             target_container = f
@@ -1346,10 +1727,16 @@ class EbiletSeatScraper:
                 f"SCRAPE_ERROR: Błąd podczas skanowania {from_station} -> {to_station}: {e}"
             ) from e
         finally:
-            try:
-                page.remove_listener("response", on_response)
-            except Exception:
-                pass
+            for ev_name, handler in (
+                ("response", on_response),
+                ("request", on_request),
+                ("requestfinished", on_request_done),
+                ("requestfailed", on_request_done),
+            ):
+                try:
+                    page.remove_listener(ev_name, handler)
+                except Exception:
+                    pass
 
     def _extract_seats_from_json_list(
         self,
@@ -2036,6 +2423,9 @@ class LiveTrainScanner:
         self._notify(f"[5%] Rozpoczynanie skanowania pociągu {train_number} (Klasa {ticket_class})...")
         self.scraper._last_wagon_layouts = {}
         self.scraper._last_carriage_order = []
+        self.scraper._last_unavailable_carriages = []
+        self.scraper._last_wars_carriage_no = None
+        self.scraper._direct_grm_session = None
         _check_cancelled()
 
         # 1. Resolve intermediate route stops off the event loop
@@ -2054,9 +2444,21 @@ class LiveTrainScanner:
         if num_segments <= 0:
             raise ValueError(f"Nie znaleziono odcinków dla trasy {from_station} -> {to_station}")
 
+        epa_map: Dict[str, str] = await asyncio.to_thread(
+            get_station_epa_map,
+            [(getattr(s, "eva_code", "") or "").strip() for s in stops if getattr(s, "eva_code", "")],
+        )
+
+        def _format_segments_pl(n: int) -> str:
+            if n == 1:
+                return "1 odcinek"
+            if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+                return f"{n} odcinki"
+            return f"{n} odcinków"
+
         route_desc = " -> ".join([f"{idx+1}. {s.name} ({s.departure_time or s.arrival_time or '??:??'})" for idx, s in enumerate(stops)])
         logger.info(f"[ROUTE] Pociąg {train_number}: {route_desc}")
-        self._notify(f"[10%] Wykryto {num_segments} odcinków trasy: {route_desc}")
+        self._notify(f"[10%] Wykryto {_format_segments_pl(num_segments)} trasy: {route_desc}")
 
         segments_map: List[SegmentAvailabilityMap] = []
 
@@ -2066,6 +2468,57 @@ class LiveTrainScanner:
 
             unhide_task = None
             warmup_storage_state: Optional[Dict[str, Any]] = None
+            grm_session_ctx: Optional[BrowserContext] = None
+            grm_session_page: Optional[Page] = None
+            grm_session_lock = asyncio.Lock()
+            direct_grm_auth_failures = 0
+
+            async def _get_direct_grm_page() -> Optional[Page]:
+                nonlocal grm_session_ctx, grm_session_page
+                async with grm_session_lock:
+                    if grm_session_page is not None:
+                        return grm_session_page
+                    try:
+                        grm_session_ctx = await self.scraper.create_context(
+                            browser, storage_state=warmup_storage_state
+                        )
+                        grm_session_page = await self.scraper.init_page(grm_session_ctx)
+                        try:
+                            await grm_session_page.goto(
+                                "https://ebilet.intercity.pl/",
+                                wait_until="domcontentloaded",
+                                timeout=12000,
+                            )
+                        except Exception:
+                            pass
+                        return grm_session_page
+                    except Exception as e:
+                        logger.debug(f"[DIRECT GRM] Nie udało się utworzyć strony sesji: {e}")
+                        return None
+
+            def _build_direct_grm_params(s_from, s_to, seg_date: str, seg_dep_time: str) -> Optional[Tuple[str, str, str, str]]:
+                if is_same_metro_hub(s_from.name, s_to.name):
+                    return None
+                f_eva = (getattr(s_from, "eva_code", "") or "").strip()
+                t_eva = (getattr(s_to, "eva_code", "") or "").strip()
+                from_epa = epa_map.get(f_eva, "")
+                to_epa = epa_map.get(t_eva, "")
+                if not (from_epa and to_epa):
+                    return None
+                arr_time = (getattr(s_to, "arrival_time", "") or getattr(s_to, "departure_time", "") or "").strip()
+                if not arr_time:
+                    return None
+                to_day_offset = int(getattr(s_to, "day_offset", 0) or 0)
+                from_day_offset = int(getattr(s_from, "day_offset", 0) or 0)
+                if to_day_offset == from_day_offset and time_to_minutes(arr_time) < time_to_minutes(seg_dep_time):
+                    to_day_offset += 1
+                arr_date = self.compute_segment_date(travel_date, to_day_offset)
+                dep_dt = format_grm_datetime(seg_date, seg_dep_time)
+                arr_dt = format_grm_datetime(arr_date, arr_time)
+                if not (dep_dt and arr_dt):
+                    return None
+                return from_epa, to_epa, dep_dt, arr_dt
+
             try:
                 if not self.scraper.headless:
                     force_unhide_chrome_windows()
@@ -2123,8 +2576,32 @@ class LiveTrainScanner:
 
                 full_route_standing: Optional[str] = None
 
+                def _is_stop_past_sales_cutoff(stop_obj, cutoff_min: int = 5) -> bool:
+                    t_raw = (getattr(stop_obj, "departure_time", "") or getattr(stop_obj, "arrival_time", "") or "").strip()
+                    m = re.match(r"^(\d{1,2}):(\d{2})$", t_raw)
+                    if not m:
+                        return False
+                    try:
+                        from datetime import datetime as _dt, timedelta as _td
+                        try:
+                            from zoneinfo import ZoneInfo as _zi
+                            now_pl = _dt.now(_zi("Europe/Warsaw")).replace(tzinfo=None)
+                        except Exception:
+                            now_pl = _dt.now()
+                        seg_d = self.compute_segment_date(travel_date, int(getattr(stop_obj, "day_offset", 0) or 0))
+                        dep_dt = _dt.strptime(f"{seg_d} {int(m.group(1)):02d}:{int(m.group(2)):02d}", "%Y-%m-%d %H:%M")
+                        return dep_dt < (now_pl + _td(minutes=cutoff_min))
+                    except Exception:
+                        return False
+
+                has_later_sellable = any(
+                    not _is_stop_past_sales_cutoff(stops[i]) for i in range(1, num_segments)
+                )
+                origin_past_cutoff = _is_stop_past_sales_cutoff(stops[0]) and has_later_sellable
+
                 # 3. Fast-Path A -> B full-route check before scanning all elementary segments
-                if fast_path and num_segments > 1:
+                # Skip doomed Fast-Path when origin sales already closed on a delayed/in-transit train.
+                if fast_path and num_segments > 1 and not origin_past_cutoff:
                     s_first = stops[0]
                     s_last = stops[-1]
                     full_dep_time = s_first.departure_time or s_first.arrival_time or departure_time or "12:00"
@@ -2214,6 +2691,7 @@ class LiveTrainScanner:
                             from_station=s_first.name,
                             to_station=s_last.name,
                             departure_time=full_dep_time,
+                            arrival_time=(getattr(s_last, "arrival_time", "") or getattr(s_last, "departure_time", "") or ""),
                             duration_min=total_dur,
                             from_eva=full_from_eva,
                             to_eva=full_to_eva,
@@ -2231,6 +2709,8 @@ class LiveTrainScanner:
                             total_route_segments=num_segments,
                             full_route_standing_status=full_route_standing,
                             carriage_order=list(getattr(self.scraper, "_last_carriage_order", [])),
+                            unavailable_carriages=list(getattr(self.scraper, "_last_unavailable_carriages", [])),
+                            wars_carriage_no=getattr(self.scraper, "_last_wars_carriage_no", None),
                             wagon_layouts=dict(getattr(self.scraper, "_last_wagon_layouts", {})),
                             segments=[fast_seg],
                         )
@@ -2289,6 +2769,7 @@ class LiveTrainScanner:
                                             from_station=sa.name,
                                             to_station=sb.name,
                                             departure_time=sub_dep,
+                                            arrival_time=(getattr(sb, "arrival_time", "") or getattr(sb, "departure_time", "") or ""),
                                             duration_min=_compute_duration_min(
                                                 sa, sb, fallback_min=30 * max(1, b_idx - a_idx)
                                             ),
@@ -2366,6 +2847,8 @@ class LiveTrainScanner:
                                     fast_path_used=True,
                                     total_route_segments=num_segments,
                                     carriage_order=list(getattr(self.scraper, "_last_carriage_order", [])),
+                                    unavailable_carriages=list(getattr(self.scraper, "_last_unavailable_carriages", [])),
+                                    wars_carriage_no=getattr(self.scraper, "_last_wars_carriage_no", None),
                                     wagon_layouts=dict(getattr(self.scraper, "_last_wagon_layouts", {})),
                                     segments=macro_segments,
                                 )
@@ -2400,12 +2883,13 @@ class LiveTrainScanner:
                     return min(98, max(progress_base, progress_base + int(avg * ((98 - progress_base) / 100.0))))
 
                 async def scan_single_segment(idx: int) -> SegmentAvailabilityMap:
-                    nonlocal completed_count
+                    nonlocal completed_count, direct_grm_auth_failures
                     _check_cancelled()
 
                     s_from = stops[idx]
                     s_to = stops[idx + 1]
                     seg_dep_time = s_from.departure_time or s_from.arrival_time or departure_time or "12:00"
+                    seg_arr_time = (getattr(s_to, "arrival_time", "") or getattr(s_to, "departure_time", "") or "")
                     seg_day_offset = int(getattr(s_from, "day_offset", 0) or 0)
                     seg_date = self.compute_segment_date(travel_date, seg_day_offset)
                     seg_from_eva = (getattr(s_from, "eva_code", "") or "").strip()
@@ -2415,80 +2899,132 @@ class LiveTrainScanner:
                     carriages: Dict[str, List[str]] = {}
                     seg_status = "OK"
                     seg_error_reason: Optional[str] = None
+                    resolved_via_direct = False
 
-                    if idx > 0:
+                    if idx > 0 and getattr(self.scraper, "_direct_grm_session", None) is None:
                         await asyncio.sleep(min(idx * 0.1, 0.4))
 
                     async with sem:
                         _check_cancelled()
-                        self._notify(
-                            f"[{compute_global_pct()}%] Skanowanie odcinka {idx + 1}/{num_segments}: "
-                            f"{s_from.name} -> {s_to.name} ({seg_date} {seg_dep_time})..."
-                        )
 
-                        def seg_cb(pct: int, msg: str):
-                            if pct > segment_progress[idx]:
-                                segment_progress[idx] = pct
-                            global_pct = compute_global_pct()
+                        # Fast Direct GRM API path: once ANY segment captured a GRM iframe/sklad template,
+                        # fetch /grm/sklad/wbnet/ + SVG directly in-session without spawning BrowserContext + Page.
+                        if (
+                            getattr(self.scraper, "_direct_grm_session", None) is not None
+                            and direct_grm_auth_failures < 2
+                        ):
+                            grm_params = _build_direct_grm_params(s_from, s_to, seg_date, seg_dep_time)
+                            if grm_params is not None:
+                                from_epa, to_epa, dep_dt, arr_dt = grm_params
+                                d_page = await _get_direct_grm_page()
+                                if d_page is not None:
+                                    self._notify(
+                                        f"[{compute_global_pct()}%] Direct GRM {idx + 1}/{num_segments}: "
+                                        f"{s_from.name} -> {s_to.name} ({seg_date} {seg_dep_time})..."
+                                    )
+                                    try:
+                                        direct_carriages, auth_blocked = await asyncio.wait_for(
+                                            self.scraper.scan_segment_via_direct_grm(
+                                                page=d_page,
+                                                from_station=s_from.name,
+                                                to_station=s_to.name,
+                                                travel_date=seg_date,
+                                                from_epa=from_epa,
+                                                to_epa=to_epa,
+                                                dep_dt=dep_dt,
+                                                arr_dt=arr_dt,
+                                                ticket_class=ticket_class,
+                                            ),
+                                            timeout=25.0,
+                                        )
+                                        if auth_blocked:
+                                            direct_grm_auth_failures += 1
+                                        elif direct_carriages is not None:
+                                            carriages = direct_carriages
+                                            resolved_via_direct = True
+                                    except asyncio.CancelledError:
+                                        raise
+                                    except GraphicReservationUnavailableError as e:
+                                        err_str = str(e)
+                                        if is_sold_out_reason(err_str):
+                                            seg_status = "SOLD_OUT"
+                                            seg_error_reason = err_str
+                                            carriages = {}
+                                            resolved_via_direct = True
+                                    except Exception as e:
+                                        logger.debug(
+                                            f"[DIRECT GRM] Fallback do Playwright dla {s_from.name} -> {s_to.name}: {e}"
+                                        )
+
+                        if not resolved_via_direct:
                             self._notify(
-                                f"[{global_pct}%] Odcinek {idx + 1}/{num_segments} ({s_from.name} -> {s_to.name}): {msg}"
+                                f"[{compute_global_pct()}%] Skanowanie odcinka {idx + 1}/{num_segments}: "
+                                f"{s_from.name} -> {s_to.name} ({seg_date} {seg_dep_time})..."
                             )
 
-                        seg_context = await self.scraper.create_context(browser, storage_state=warmup_storage_state)
-                        seg_page = await self.scraper.init_page(seg_context)
-                        try:
-                            carriages = await asyncio.wait_for(
-                                self.scraper.scan_segment(
-                                    from_station=s_from.name,
-                                    to_station=s_to.name,
-                                    travel_date=seg_date,
-                                    departure_time=seg_dep_time,
-                                    train_number=train_number,
-                                    ticket_class=ticket_class,
-                                    progress_cb=seg_cb,
-                                    page=seg_page,
-                                    has_warmed_session=bool(warmup_storage_state),
-                                    from_eva=seg_from_eva,
-                                    to_eva=seg_to_eva,
-                                ),
-                                timeout=75.0,
-                            )
-                            if not carriages or not any(len(s) > 0 for s in carriages.values()):
-                                seg_status = "SOLD_OUT"
-                                seg_error_reason = f"Brak wolnych miejsc w Klasie {ticket_class}."
-                                carriages = {}
-                        except asyncio.CancelledError:
-                            raise
-                        except asyncio.TimeoutError:
-                            logger.warning(f"[SCANNER] Timeout 75s skanowania odcinka {s_from.name} -> {s_to.name}")
-                            seg_status = "SCRAPE_ERROR"
-                            seg_error_reason = "SCRAPE_ERROR: Timeout skanowania odcinka (75s)."
-                            carriages = {}
-                        except GraphicReservationUnavailableError as e:
-                            err_str = str(e)
-                            if is_sold_out_reason(err_str):
-                                logger.info(f"[SCANNER] Wyprzedany odcinek {s_from.name} -> {s_to.name}: {err_str}")
-                                seg_status = "SOLD_OUT"
-                            else:
-                                logger.warning(f"[SCANNER] Błąd odczytu odcinka {s_from.name} -> {s_to.name}: {err_str}")
+                            def seg_cb(pct: int, msg: str):
+                                if pct > segment_progress[idx]:
+                                    segment_progress[idx] = pct
+                                global_pct = compute_global_pct()
+                                self._notify(
+                                    f"[{global_pct}%] Odcinek {idx + 1}/{num_segments} ({s_from.name} -> {s_to.name}): {msg}"
+                                )
+
+                            seg_context = await self.scraper.create_context(browser, storage_state=warmup_storage_state)
+                            seg_page = await self.scraper.init_page(seg_context)
+                            try:
+                                carriages = await asyncio.wait_for(
+                                    self.scraper.scan_segment(
+                                        from_station=s_from.name,
+                                        to_station=s_to.name,
+                                        travel_date=seg_date,
+                                        departure_time=seg_dep_time,
+                                        train_number=train_number,
+                                        ticket_class=ticket_class,
+                                        progress_cb=seg_cb,
+                                        page=seg_page,
+                                        has_warmed_session=bool(warmup_storage_state),
+                                        from_eva=seg_from_eva,
+                                        to_eva=seg_to_eva,
+                                    ),
+                                    timeout=75.0,
+                                )
+                                if not carriages or not any(len(s) > 0 for s in carriages.values()):
+                                    seg_status = "SOLD_OUT"
+                                    seg_error_reason = f"Brak wolnych miejsc w Klasie {ticket_class}."
+                                    carriages = {}
+                            except asyncio.CancelledError:
+                                raise
+                            except asyncio.TimeoutError:
+                                logger.warning(f"[SCANNER] Timeout 75s skanowania odcinka {s_from.name} -> {s_to.name}")
                                 seg_status = "SCRAPE_ERROR"
-                            seg_error_reason = err_str
-                            carriages = {}
-                        except Exception as e:
-                            err_str = str(e)
-                            logger.error(f"[SCANNER] Nieoczekiwany błąd podczas skanowania odcinka {s_from.name} -> {s_to.name}: {err_str}")
-                            seg_status = "SCRAPE_ERROR"
-                            seg_error_reason = err_str
-                            carriages = {}
-                        finally:
-                            try:
-                                await seg_page.close()
-                            except Exception:
-                                pass
-                            try:
-                                await seg_context.close()
-                            except Exception:
-                                pass
+                                seg_error_reason = "SCRAPE_ERROR: Timeout skanowania odcinka (75s)."
+                                carriages = {}
+                            except GraphicReservationUnavailableError as e:
+                                err_str = str(e)
+                                if is_sold_out_reason(err_str):
+                                    logger.info(f"[SCANNER] Wyprzedany odcinek {s_from.name} -> {s_to.name}: {err_str}")
+                                    seg_status = "SOLD_OUT"
+                                else:
+                                    logger.warning(f"[SCANNER] Błąd odczytu odcinka {s_from.name} -> {s_to.name}: {err_str}")
+                                    seg_status = "SCRAPE_ERROR"
+                                seg_error_reason = err_str
+                                carriages = {}
+                            except Exception as e:
+                                err_str = str(e)
+                                logger.error(f"[SCANNER] Nieoczekiwany błąd podczas skanowania odcinka {s_from.name} -> {s_to.name}: {err_str}")
+                                seg_status = "SCRAPE_ERROR"
+                                seg_error_reason = err_str
+                                carriages = {}
+                            finally:
+                                try:
+                                    await seg_page.close()
+                                except Exception:
+                                    pass
+                                try:
+                                    await seg_context.close()
+                                except Exception:
+                                    pass
 
                     async with completed_lock:
                         segment_progress[idx] = 100
@@ -2527,6 +3063,7 @@ class LiveTrainScanner:
                         from_station=s_from.name,
                         to_station=s_to.name,
                         departure_time=seg_dep_time,
+                        arrival_time=seg_arr_time,
                         duration_min=seg_dur,
                         from_eva=seg_from_eva,
                         to_eva=seg_to_eva,
@@ -2538,8 +3075,47 @@ class LiveTrainScanner:
                         standing_status=_get_standing_status(s_from.name, s_to.name, seg_date),
                     )
 
-                tasks = [scan_single_segment(i) for i in range(num_segments)]
-                segments_map = list(await asyncio.gather(*tasks))
+                # Prime the FIRST sellable segment first if Direct GRM template isn't captured yet on multi-segment scans
+                # so all remaining segments — INCLUDING delayed/already-departed opening segments — run via Direct GRM!
+                if (
+                    num_segments >= 2
+                    and len(epa_map) >= 2
+                    and getattr(self.scraper, "_direct_grm_session", None) is None
+                ):
+                    seed_idx = next(
+                        (i for i in range(num_segments) if not _is_stop_past_sales_cutoff(stops[i])),
+                        0,
+                    )
+                    if seed_idx > 0:
+                        self._notify(
+                            f"[{progress_base}%] Opóźniony/bieżący odcinek — pobieram klucz GRM z otwartego odcinka "
+                            f"({stops[seed_idx].name} -> {stops[seed_idx + 1].name})..."
+                        )
+                    seed_res = await scan_single_segment(seed_idx)
+                    by_idx = {seed_idx: seed_res}
+                    other_indices = [i for i in range(num_segments) if i != seed_idx]
+                    open_other = [i for i in other_indices if not _is_stop_past_sales_cutoff(stops[i])]
+                    past_other = [i for i in other_indices if _is_stop_past_sales_cutoff(stops[i])]
+                    if past_other and open_other and getattr(self.scraper, "_direct_grm_session", None) is None:
+                        # Seed segment did not unlock Direct GRM (e.g. sold out); run remaining sellable segments
+                        # BEFORE past-cutoff segments so any open segment with seats captures the GRM session first.
+                        open_res = list(await asyncio.gather(*[scan_single_segment(i) for i in open_other]))
+                        for i, res in zip(open_other, open_res):
+                            by_idx[i] = res
+                        past_res = list(await asyncio.gather(*[scan_single_segment(i) for i in past_other]))
+                        for i, res in zip(past_other, past_res):
+                            by_idx[i] = res
+                    else:
+                        ordered_other = open_other + past_other
+                        other_res = list(await asyncio.gather(*[scan_single_segment(i) for i in ordered_other]))
+                        for i, res in zip(ordered_other, other_res):
+                            by_idx[i] = res
+                    segments_map = [by_idx[i] for i in range(num_segments)]
+                else:
+                    tasks = [scan_single_segment(i) for i in range(num_segments)]
+                    segments_map = list(await asyncio.gather(*tasks))
+
+                seg_stop_bounds = [(stops[i], stops[i + 1]) for i in range(num_segments)]
 
                 def _is_unsellable_metro_boundary(seg: SegmentAvailabilityMap) -> bool:
                     if seg.status != "SCRAPE_ERROR":
@@ -2599,6 +3175,7 @@ class LiveTrainScanner:
                                 from_station=first_seg.from_station,
                                 to_station=second_seg.to_station,
                                 departure_time=first_seg.departure_time,
+                                arrival_time=(getattr(second_seg, "arrival_time", "") or getattr(stop_to, "arrival_time", "") or ""),
                                 duration_min=merged_dur,
                                 from_eva=first_seg.from_eva,
                                 to_eva=second_seg.to_eva,
@@ -2613,6 +3190,7 @@ class LiveTrainScanner:
                             from_station=first_seg.from_station,
                             to_station=second_seg.to_station,
                             departure_time=first_seg.departure_time,
+                            arrival_time=(getattr(second_seg, "arrival_time", "") or getattr(stop_to, "arrival_time", "") or ""),
                             duration_min=merged_dur,
                             from_eva=first_seg.from_eva,
                             to_eva=second_seg.to_eva,
@@ -2630,6 +3208,7 @@ class LiveTrainScanner:
                                 from_station=first_seg.from_station,
                                 to_station=second_seg.to_station,
                                 departure_time=first_seg.departure_time,
+                                arrival_time=(getattr(second_seg, "arrival_time", "") or getattr(stop_to, "arrival_time", "") or ""),
                                 duration_min=merged_dur,
                                 from_eva=first_seg.from_eva,
                                 to_eva=second_seg.to_eva,
@@ -2653,23 +3232,27 @@ class LiveTrainScanner:
 
                 if len(segments_map) >= 2 and _is_unsellable_metro_boundary(segments_map[-1]):
                     prev_seg, tail_seg = segments_map[-2], segments_map[-1]
+                    tail_from_stop, tail_to_stop = seg_stop_bounds[-2][0], seg_stop_bounds[-1][1]
                     self._notify(
                         f"[96%] Odcinek końcowy aglomeracji ({tail_seg.from_station} -> {tail_seg.to_station}) "
                         f"nie jest sprzedawany osobno — łączę z poprzednim odcinkiem ({prev_seg.from_station} -> {tail_seg.to_station})..."
                     )
-                    merged_tail = await _scan_merged_boundary(prev_seg, tail_seg, stops[-3], stops[-1])
+                    merged_tail = await _scan_merged_boundary(prev_seg, tail_seg, tail_from_stop, tail_to_stop)
                     if merged_tail is not None:
                         segments_map[-2:] = [merged_tail]
+                        seg_stop_bounds[-2:] = [(tail_from_stop, tail_to_stop)]
 
                 if len(segments_map) >= 2 and _is_unsellable_metro_boundary(segments_map[0]):
                     head_seg, next_seg = segments_map[0], segments_map[1]
+                    head_from_stop, head_to_stop = seg_stop_bounds[0][0], seg_stop_bounds[1][1]
                     self._notify(
                         f"[97%] Odcinek początkowy aglomeracji ({head_seg.from_station} -> {head_seg.to_station}) "
                         f"nie jest sprzedawany osobno — łączę z kolejnym odcinkiem ({head_seg.from_station} -> {next_seg.to_station})..."
                     )
-                    merged_head = await _scan_merged_boundary(head_seg, next_seg, stops[0], stops[2])
+                    merged_head = await _scan_merged_boundary(head_seg, next_seg, head_from_stop, head_to_stop)
                     if merged_head is not None:
                         segments_map[:2] = [merged_head]
+                        seg_stop_bounds[:2] = [(head_from_stop, head_to_stop)]
 
                 for seg_idx, seg in enumerate(segments_map):
                     seg.segment_index = seg_idx
@@ -2677,7 +3260,18 @@ class LiveTrainScanner:
             finally:
                 if unhide_task:
                     unhide_task.cancel()
-                await browser.close()
+                if grm_session_page is not None:
+                    try:
+                        await grm_session_page.close()
+                    except Exception:
+                        pass
+                if grm_session_ctx is not None:
+                    try:
+                        await grm_session_ctx.close()
+                    except Exception:
+                        pass
+                if not is_cdp:
+                    await browser.close()
 
         # 4. Create FullTrainAvailabilityMap
         full_map = FullTrainAvailabilityMap(
@@ -2687,6 +3281,8 @@ class LiveTrainScanner:
             total_route_segments=len(segments_map),
             full_route_standing_status=full_route_standing,
             carriage_order=list(getattr(self.scraper, "_last_carriage_order", [])),
+            unavailable_carriages=list(getattr(self.scraper, "_last_unavailable_carriages", [])),
+            wars_carriage_no=getattr(self.scraper, "_last_wars_carriage_no", None),
             wagon_layouts=dict(getattr(self.scraper, "_last_wagon_layouts", {})),
             segments=segments_map,
         )

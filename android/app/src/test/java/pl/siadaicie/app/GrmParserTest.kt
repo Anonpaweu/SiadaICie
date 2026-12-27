@@ -253,4 +253,55 @@ class GrmParserTest {
             )
         )
     }
+
+    @Test
+    fun extractSkladCompositionMetaAndMultiPassengerUrlAndAppVersionWork() {
+        val liveEd250Sklad = JSONObject(
+            """
+            {
+              "wagony": [1, 2, 3, 4, 5, 6, 7],
+              "wagonyUdogodnienia": {
+                "1": ["301"],
+                "2": ["302"],
+                "3": ["302", "306", "307", "312"],
+                "7": ["302", "310"]
+              },
+              "wagonyNiedostepne": [5],
+              "klasa1": [1],
+              "klasa2": [2, 3, 4, 5, 6, 7],
+              "wagonySchemat": {
+                "1": "1201,WITHOUT_COMPARTMENTS",
+                "2": "1202,WITHOUT_COMPARTMENTS",
+                "3": "1203,WITHOUT_COMPARTMENTS"
+              }
+            }
+            """.trimIndent()
+        )
+        val meta = GrmParser.extractSkladCompositionMeta(liveEd250Sklad, ticketClass = 2)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7), meta.carriageOrder)
+        assertEquals(listOf(5), meta.unavailableCarriages)
+        assertEquals(3, meta.warsCarriageNo)
+        assertTrue(meta.alternateClassAvailable)
+
+        // Wagon 3 (bistro + class 2 seats) remains selectable in class 2
+        val (targets, hasKey) = GrmParser.selectGrmTargetWagons(liveEd250Sklad, ticketClass = 2)
+        assertTrue(hasKey)
+        assertTrue(targets.any { it.first == "3" })
+        assertFalse(targets.any { it.first == "5" })
+
+        // Multi-passenger e-IC URL uses semicolon-separated 1010 codes clamped to 6
+        val url3 = GrmParser.buildEicSearchUrl("5100065", "5100028", "2026-12-27", "14:00", passengerCount = 3)
+        assertTrue("ticket100=1010;1010;1010" in url3)
+        val url8 = GrmParser.buildEicSearchUrl("5100065", "5100028", "2026-12-27", "14:00", passengerCount = 8)
+        assertTrue("ticket100=1010;1010;1010;1010;1010;1010&" in url8)
+
+        // Dynamic app version defaults to 1.6.31 and updates cleanly
+        assertEquals("1.6.31", pl.siadaicie.app.scraper.EicAppVersion.current())
+        pl.siadaicie.app.scraper.EicAppVersion.updateFromObserved("1.6.42_desktop")
+        assertEquals("1.6.42", pl.siadaicie.app.scraper.EicAppVersion.current())
+        assertEquals("1.6.42_desktop", pl.siadaicie.app.scraper.EicAppVersion.desktopWersja())
+        pl.siadaicie.app.scraper.EicAppVersion.updateFromObserved("invalid-version")
+        assertEquals("1.6.42", pl.siadaicie.app.scraper.EicAppVersion.current())
+        pl.siadaicie.app.scraper.EicAppVersion.updateFromObserved(pl.siadaicie.app.scraper.EicAppVersion.DEFAULT)
+    }
 }

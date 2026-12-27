@@ -685,4 +685,576 @@ class SeatOptimizerTest {
             assertEquals("Golden case $name standing", c.getInt("expected_standing_min"), best.totalStandingMin)
         }
     }
+
+    @Test
+    fun offlineExclusionsEnforcedInSoloAndGroupModes() {
+        val avail = mapOf(
+            "8_55" to listOf(1, 1),
+            "8_53" to listOf(1, 1),
+            "5_21" to listOf(1, 1),
+            "5_23" to listOf(1, 1)
+        )
+        val meta = avail.keys.associateWith { uid ->
+            val parts = uid.split("_")
+            SeatMeta(uid, parts[0].toInt(), parts[1], parts[1].toInt() / 10)
+        }
+        val stations = listOf("Koluszki", "Częstochowa", "Opole")
+        val durations = listOf(60, 50)
+
+        // Solo: exclude carriage 8 -> must pick carriage 5 and never list wagon 8 seats as alternatives
+        val soloNoCar8 = SeatOptimizer.solveTopStrategies(
+            availabilityMatrix = avail,
+            seatsMeta = meta,
+            stationNames = stations,
+            segmentDurations = durations,
+            config = OptimizerConfig(excludedCarriages = setOf(8)),
+            departureTimes = listOf("14:20", "15:20"),
+            arrivalTimes = listOf("15:20", "16:10")
+        )
+        assertTrue(soloNoCar8.isNotEmpty())
+        assertTrue(soloNoCar8.all { strat -> strat.steps.none { it.carriageNo == 8 } })
+        assertEquals("14:20", soloNoCar8.first().steps.first().departureTime)
+        assertEquals("16:10", soloNoCar8.first().steps.first().arrivalTime)
+
+        // Solo: exclude specific seat 5_21 + carriage 8 -> must pick 5_23
+        val soloOnly523 = SeatOptimizer.solveTopStrategies(
+            availabilityMatrix = avail,
+            seatsMeta = meta,
+            stationNames = stations,
+            segmentDurations = durations,
+            config = OptimizerConfig(excludedCarriages = setOf(8), excludedSeats = setOf("5_21"))
+        )
+        assertEquals(1, soloOnly523.size)
+        assertEquals("5_23", soloOnly523.first().steps.first().seatUid)
+
+        // Group TOGETHER: exclude carriage 8 -> must seat both passengers in carriage 5
+        val groupTogether = SeatOptimizer.solveGroupStrategies(
+            availabilityMatrix = avail,
+            seatsMeta = meta,
+            stationNames = stations,
+            segmentDurations = durations,
+            config = OptimizerConfig(excludedCarriages = setOf(8)),
+            passengerCount = 2,
+            groupMode = pl.siadaicie.app.optimizer.GroupMode.TOGETHER
+        )
+        assertTrue(groupTogether.isNotEmpty())
+        assertTrue(groupTogether.first().steps.all { it.carriageNo == 5 })
+        assertEquals(setOf("5_21", "5_23"), groupTogether.first().steps.first().groupSeatUids.toSet())
+
+        // Group SPLIT_ALLOWED: exclude carriage 8 and seat 5_21 -> only 5_23 left, never allocates wagon 8 or 5_21
+        val groupSplit = SeatOptimizer.solveGroupStrategies(
+            availabilityMatrix = avail,
+            seatsMeta = meta,
+            stationNames = stations,
+            segmentDurations = durations,
+            config = OptimizerConfig(excludedCarriages = setOf(8), excludedSeats = setOf("5_21")),
+            passengerCount = 2,
+            groupMode = pl.siadaicie.app.optimizer.GroupMode.SPLIT_ALLOWED
+        )
+        assertTrue(groupSplit.isNotEmpty())
+        val seatedUids = groupSplit.first().steps.filter { !it.isStanding }.map { it.seatUid }
+        assertEquals(listOf("5_23"), seatedUids)
+    }
+
+    @Test
+    fun computeBikeSuggestionRespectsPassengerCountAndGroupMode() {
+        // Only ONE bike seat covers segment 0 -> helps solo (1 pax), does NOT help 2 pax TOGETHER!
+        val mapOneBike = FullTrainAvailabilityMap(
+            trainNumber = "IC 6120",
+            travelDate = "2026-12-27",
+            segments = listOf(
+                SegmentAvailabilityMap(
+                    segmentIndex = 0,
+                    fromStation = "Wrocław Główny",
+                    toStation = "Opole Główne",
+                    departureTime = "10:00",
+                    durationMin = 50,
+                    carriages = mapOf("7" to listOf("12")),
+                    seatTags = mapOf("7_12" to listOf(GrmParser.TAG_BIKE))
+                ),
+                SegmentAvailabilityMap(
+                    segmentIndex = 1,
+                    fromStation = "Opole Główne",
+                    toStation = "Warszawa Centralna",
+                    departureTime = "10:50",
+                    durationMin = 150,
+                    carriages = mapOf("5" to listOf("41", "43"), "7" to listOf("12")),
+                    seatTags = mapOf("7_12" to listOf(GrmParser.TAG_BIKE))
+                )
+            )
+        )
+        val matrix = SeatOptimizer.availabilityMapToMatrix(mapOneBike)
+        val curTwoTogether = SeatOptimizer.solveGroupStrategies(
+            matrix.availabilityMatrix,
+            matrix.seatsMeta,
+            matrix.stationNames,
+            matrix.segmentDurations,
+            config = OptimizerConfig(seatFilters = SeatFilterPrefs(allowBike = false)),
+            passengerCount = 2,
+            groupMode = pl.siadaicie.app.optimizer.GroupMode.TOGETHER
+        )
+        // 1 bike seat cannot seat 2 people TOGETHER on segment 0 -> must NOT falsely suggest bike!
+        assertNull(
+            SeatOptimizer.computeBikeSuggestion(
+                map = mapOneBike,
+                profile = OptimizationProfile.BALANCED,
+                seatFilters = SeatFilterPrefs(allowBike = false),
+                currentStrategies = curTwoTogether,
+                passengerCount = 2,
+                groupMode = pl.siadaicie.app.optimizer.GroupMode.TOGETHER
+            )
+        )
+
+        // Now with TWO bike seats covering both segments -> SHOULD suggest bike for 2 pax TOGETHER!
+        val mapTwoBikes = mapOneBike.copy(
+            segments = mapOneBike.segments.map { seg ->
+                seg.copy(
+                    carriages = seg.carriages + ("7" to listOf("12", "14")),
+                    seatTags = seg.seatTags + ("7_12" to listOf(GrmParser.TAG_BIKE)) + ("7_14" to listOf(GrmParser.TAG_BIKE))
+                )
+            }
+        )
+        val hintTwo = SeatOptimizer.computeBikeSuggestion(
+            map = mapTwoBikes,
+            profile = OptimizationProfile.BALANCED,
+            seatFilters = SeatFilterPrefs(allowBike = false),
+            currentStrategies = curTwoTogether,
+            passengerCount = 2,
+            groupMode = pl.siadaicie.app.optimizer.GroupMode.TOGETHER
+        )
+        assertNotNull(hintTwo)
+        assertTrue(hintTwo!!.contains("100%"))
+    }
+
+    @Test
+    fun factoredDagDpMatchesBruteForceAndSolvesHighAvailability14SegTrainFast() {
+        // 1. Exact equivalence vs naive brute-force DP across randomized scenarios & all 4 profiles
+        fun bruteForceDp(
+            blocks: List<pl.siadaicie.app.optimizer.AvailabilityBlock>,
+            durations: List<Int>,
+            config: OptimizerConfig,
+            requireAtLeastOneSeat: Boolean,
+            privacyCtx: Map<String, SeatOptimizer.PrivacyEntry>,
+            wagonLayouts: Map<String, WagonLayout>,
+            carriageOrder: List<Int>
+        ): Double? {
+            val n = durations.size
+            val tot = durations.sum()
+            val (_, tm) = SeatOptimizer.getProfileMultipliers(config.profile)
+            if (config.profile == OptimizationProfile.MINIMAL_TRANSFERS && !requireAtLeastOneSeat) {
+                val seated = blocks.filter { !it.isStanding }
+                if (seated.isNotEmpty()) {
+                    val r = bruteForceDp(seated, durations, config, true, privacyCtx, wagonLayouts, carriageOrder)
+                    if (r != null) return r
+                }
+            }
+            val byS = Array(n) { ArrayList<pl.siadaicie.app.optimizer.AvailabilityBlock>() }
+            for (b in blocks) if (b.startSeg in 0 until n) byS[b.startSeg].add(b)
+            val dp = HashMap<String, Double>()
+            val dps = HashMap<String, Double>()
+            for (s in (n - 1) downTo 0) {
+                for (b in byS[s]) {
+                    val sc = SeatOptimizer.scoreSingleBlock(b, tot, n, config, durations, privacyCtx)
+                    if (b.endSeg == n) {
+                        dp[b.blockId] = sc
+                        if (!b.isStanding) dps[b.blockId] = sc
+                        continue
+                    }
+                    var bv = Double.NEGATIVE_INFINITY
+                    var bsv = Double.NEGATIVE_INFINITY
+                    for (nb in byS[b.endSeg]) {
+                        if (!b.isStanding && b.seat.seatUid == nb.seat.seatUid) continue
+                        var pen = SeatOptimizer.calculateTransferPenalty(
+                            b.seat, nb.seat, nb.isStanding, config, wagonLayouts, carriageOrder
+                        )
+                        if (requireAtLeastOneSeat && (b.isStanding != nb.isStanding)) {
+                            pen = config.pBaseTransfer * tm * 0.35 + 100.0
+                        }
+                        val nd = dp[nb.blockId]
+                        if (nd != null) {
+                            val v = sc - pen + nd
+                            if (v > bv) bv = v
+                        }
+                        val sNd = if (!b.isStanding) dp[nb.blockId] else dps[nb.blockId]
+                        if (sNd != null) {
+                            val sv = sc - pen + sNd
+                            if (sv > bsv) bsv = sv
+                        }
+                    }
+                    if (bv.isFinite()) dp[b.blockId] = bv
+                    if (bsv.isFinite()) dps[b.blockId] = bsv
+                }
+            }
+            val tbl = if (requireAtLeastOneSeat) dps else dp
+            var best = Double.NEGATIVE_INFINITY
+            for (b in byS[0]) {
+                val v = tbl[b.blockId] ?: continue
+                if (v > best) best = v
+            }
+            return if (best.isFinite()) best else null
+        }
+
+        val rng = java.util.Random(12345L)
+        for (trial in 0 until 16) {
+            val n = 3 + rng.nextInt(4)
+            val durs = List(n) { 10 + rng.nextInt(35) }
+            val avail = LinkedHashMap<String, List<Int>>()
+            val meta = LinkedHashMap<String, SeatMeta>()
+            val layouts = LinkedHashMap<String, WagonLayout>()
+            val useLayout = trial % 2 == 0
+            for (c in 11..14) {
+                val seatLayouts = ArrayList<WagonSeatLayout>()
+                for (comp in 1..3) {
+                    for (slot in 1..4) {
+                        val sno = (comp * 10 + slot).toString()
+                        val uid = "${c}_$sno"
+                        val vec = List(n) { if (rng.nextDouble() < 0.48) 1 else 0 }
+                        if (vec.any { it == 1 }) {
+                            avail[uid] = vec
+                            meta[uid] = SeatMeta(uid, c, sno, comp)
+                        }
+                        if (useLayout && !(trial % 4 == 0 && slot == 4)) {
+                            val nbr = (comp * 10 + if (slot % 2 == 1) slot + 1 else slot - 1).toString()
+                            seatLayouts.add(
+                                WagonSeatLayout(
+                                    seatNo = sno,
+                                    x = comp * 40.0 + (slot % 2) * 15.0,
+                                    y = (slot / 2) * 20.0,
+                                    compartment = comp,
+                                    neighbors = listOf(nbr)
+                                )
+                            )
+                        }
+                    }
+                }
+                if (useLayout) {
+                    layouts[c.toString()] = WagonLayout(c, "grm_svg", "compartment", WagonCorridorInfo(), seatLayouts)
+                }
+            }
+            val blocks = SeatOptimizer.generateCandidateBlocks(avail, meta, durs)
+            val co = if (trial % 2 == 0) listOf(14, 12, 11, 13) else emptyList()
+            for (prof in OptimizationProfile.entries) {
+                for (reqSeat in listOf(false, true)) {
+                    val cfg = OptimizerConfig(
+                        profile = prof,
+                        warsCarriageNo = if (trial % 3 == 0) 12 else null,
+                        disconnectedCarriages = if (trial % 4 == 0) listOf(12 to 13) else emptyList()
+                    )
+                    val ref = bruteForceDp(blocks, durs, cfg, reqSeat, emptyMap(), layouts, co)
+                    val got = SeatOptimizer.findOptimalPath(
+                        blocks = blocks,
+                        segmentDurations = durs,
+                        config = cfg,
+                        requireAtLeastOneSeat = reqSeat,
+                        wagonLayouts = layouts,
+                        carriageOrder = co
+                    )?.first
+                    assertEquals("Nullness mismatch trial=$trial prof=$prof req=$reqSeat", ref == null, got == null)
+                    if (ref != null && got != null) {
+                        assertEquals("Score mismatch trial=$trial prof=$prof req=$reqSeat", ref, got, 1e-6)
+                    }
+                }
+            }
+        }
+
+        // 2. High-availability 14-segment / 6-carriage / 360-seat train performance regression guard
+        val numSegs = 14
+        val stations = List(numSegs + 1) { "Stacja_$it" }
+        val durations = listOf(18, 22, 15, 25, 20, 17, 24, 19, 16, 21, 14, 18, 12, 15)
+        val avail = LinkedHashMap<String, List<Int>>()
+        val meta = LinkedHashMap<String, SeatMeta>()
+        val layouts = LinkedHashMap<String, WagonLayout>()
+        for (c in 11..16) {
+            val seatLayouts = ArrayList<WagonSeatLayout>()
+            for (comp in 1..10) {
+                for (slot in 1..6) {
+                    val sno = (comp * 10 + slot).toString()
+                    val uid = "${c}_$sno"
+                    val vec = when (slot) {
+                        1, 2 -> List(numSegs) { 1 }
+                        3 -> List(numSegs) { s -> if (s != comp % numSegs) 1 else 0 }
+                        4 -> List(numSegs) { s -> if (s < 8) 1 else 0 }
+                        5 -> List(numSegs) { s -> if (s >= 5) 1 else 0 }
+                        else -> List(numSegs) { s -> if ((s + comp) % 3 != 0) 1 else 0 }
+                    }
+                    avail[uid] = vec
+                    meta[uid] = SeatMeta(uid, c, sno, comp)
+                    val nbr = (comp * 10 + if (slot % 2 == 1) slot + 1 else slot - 1).toString()
+                    seatLayouts.add(
+                        WagonSeatLayout(
+                            seatNo = sno,
+                            x = comp * 40.0 + (slot % 2) * 15.0,
+                            y = (slot / 2) * 20.0,
+                            compartment = comp,
+                            neighbors = listOf(nbr)
+                        )
+                    )
+                }
+            }
+            layouts[c.toString()] = WagonLayout(c, "grm_svg", "compartment", WagonCorridorInfo(), seatLayouts)
+        }
+        val order = listOf(11, 12, 13, 14, 15, 16)
+        val t0 = System.nanoTime()
+        for (prof in OptimizationProfile.entries) {
+            val res = SeatOptimizer.solveTopStrategies(
+                avail, meta, stations, durations,
+                config = OptimizerConfig(profile = prof),
+                topK = 3, wagonLayouts = layouts, carriageOrder = order
+            )
+            assertEquals(3, res.size)
+        }
+        val splitRes = SeatOptimizer.solveGroupStrategies(
+            avail, meta, stations, durations,
+            config = OptimizerConfig(), topK = 3, wagonLayouts = layouts, carriageOrder = order,
+            passengerCount = 2, groupMode = pl.siadaicie.app.optimizer.GroupMode.SPLIT_ALLOWED
+        )
+        assertEquals(3, splitRes.size)
+        val togetherRes = SeatOptimizer.solveGroupStrategies(
+            avail, meta, stations, durations,
+            config = OptimizerConfig(), topK = 3, wagonLayouts = layouts, carriageOrder = order,
+            passengerCount = 2, groupMode = pl.siadaicie.app.optimizer.GroupMode.TOGETHER
+        )
+        assertEquals(3, togetherRes.size)
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
+        assertTrue(
+            "Expected all 6 high-availability 14-seg optimizer runs under 4000ms, took ${elapsedMs}ms",
+            elapsedMs < 4_000L
+        )
+    }
+
+    @Test
+    fun multiCarriageTogetherGroupStepFormatsCleanLabelsWithoutDoubleWagonPrefix() {
+        // Segment 0: only 1 seat in W11 (55) and 1 seat in W12 (64) -> forces multi-carriage group step "W11 m.55, W12 m.64"
+        // Segment 1: 2 seats in W11 (55, 93) -> transitions to same-carriage step in W11
+        val stations = listOf("Wrocław Główny", "Lubliniec", "Warszawa Centralna")
+        val durations = listOf(90, 150)
+        val avail = mapOf(
+            "11_55" to listOf(1, 1),
+            "12_64" to listOf(1, 0),
+            "11_93" to listOf(0, 1)
+        )
+        val meta = mapOf(
+            "11_55" to SeatMeta("11_55", 11, "55", 5),
+            "12_64" to SeatMeta("12_64", 12, "64", 6),
+            "11_93" to SeatMeta("11_93", 11, "93", 9)
+        )
+        val res = SeatOptimizer.solveGroupStrategies(
+            avail, meta, stations, durations,
+            passengerCount = 2,
+            groupMode = pl.siadaicie.app.optimizer.GroupMode.TOGETHER
+        )
+        assertTrue(res.isNotEmpty())
+        val strat = res.first()
+        assertEquals(2, strat.steps.size)
+        assertEquals("W11 m.55, W12 m.64", strat.steps[0].seatNo)
+        // Tickets and instructions must NOT double-prefix "(Wagon 11, m. W11 m.55, W12 m.64)"
+        assertTrue(strat.ticketsToBuy.none { it.contains("Wagon 11, m. W11") })
+        assertTrue(strat.purchaseInstructions.none { it.contains("Wagon 11, miejsca W11") })
+        // Step 1 transfer instruction must NOT claim both passengers were already in Wagon 11
+        val instr1 = strat.steps[1].transferInstruction.orEmpty()
+        assertTrue("Expected transfer instruction on step 1", instr1.isNotBlank())
+        assertTrue(
+            "Must not claim both passengers were already in Wagon 11: $instr1",
+            !instr1.contains("w wagonie 11")
+        )
+    }
+
+    @Test
+    fun factoredDagDpExactMatchOnSingleDigitEightSeatOpenSaloonAndLargeFallbackCompartments() {
+        fun bruteForceScore(
+            blocks: List<pl.siadaicie.app.optimizer.AvailabilityBlock>,
+            durations: List<Int>,
+            config: OptimizerConfig,
+            requireAtLeastOneSeat: Boolean = false,
+            wagonLayouts: Map<String, WagonLayout> = emptyMap(),
+            carriageOrder: List<Int> = emptyList()
+        ): Double? {
+            val n = durations.size
+            val tot = durations.sum()
+            val (_, tm) = SeatOptimizer.getProfileMultipliers(config.profile)
+            if (config.profile == OptimizationProfile.MINIMAL_TRANSFERS && !requireAtLeastOneSeat) {
+                val seated = blocks.filter { !it.isStanding }
+                if (seated.isNotEmpty()) {
+                    val r = bruteForceScore(seated, durations, config, true, wagonLayouts, carriageOrder)
+                    if (r != null) return r
+                }
+            }
+            val byS = Array(n) { ArrayList<pl.siadaicie.app.optimizer.AvailabilityBlock>() }
+            for (b in blocks) if (b.startSeg in 0 until n) byS[b.startSeg].add(b)
+            val dp = HashMap<String, Double>()
+            val dps = HashMap<String, Double>()
+            for (s in (n - 1) downTo 0) {
+                for (b in byS[s]) {
+                    val sc = SeatOptimizer.scoreSingleBlock(b, tot, n, config, durations)
+                    if (b.endSeg == n) {
+                        dp[b.blockId] = sc
+                        if (!b.isStanding) dps[b.blockId] = sc
+                        continue
+                    }
+                    var bv = Double.NEGATIVE_INFINITY
+                    var bsv = Double.NEGATIVE_INFINITY
+                    for (nb in byS[b.endSeg]) {
+                        if (!b.isStanding && b.seat.seatUid == nb.seat.seatUid) continue
+                        var pen = SeatOptimizer.calculateTransferPenalty(
+                            b.seat, nb.seat, nb.isStanding, config, wagonLayouts, carriageOrder
+                        )
+                        if (requireAtLeastOneSeat && (b.isStanding != nb.isStanding)) {
+                            pen = config.pBaseTransfer * tm * 0.35 + 100.0
+                        }
+                        dp[nb.blockId]?.let { nd ->
+                            val v = sc - pen + nd
+                            if (v > bv) bv = v
+                        }
+                        val sNd = if (!b.isStanding) dp[nb.blockId] else dps[nb.blockId]
+                        if (sNd != null) {
+                            val sv = sc - pen + sNd
+                            if (sv > bsv) bsv = sv
+                        }
+                    }
+                    if (bv.isFinite()) dp[b.blockId] = bv
+                    if (bsv.isFinite()) dps[b.blockId] = bsv
+                }
+            }
+            val tbl = if (requireAtLeastOneSeat) dps else dp
+            var best = Double.NEGATIVE_INFINITY
+            for (b in byS[0]) {
+                val v = tbl[b.blockId] ?: continue
+                if (v > best) best = v
+            }
+            return if (best.isFinite()) best else null
+        }
+
+        val cfgWalk = OptimizerConfig(profile = OptimizationProfile.MINIMAL_WALKING)
+        val durs2 = listOf(60, 60)
+
+        // 1. Single-digit seats 1, 2, 4, 5 without wagonLayouts
+        val sm1 = mapOf(
+            "10_1" to SeatMeta("10_1", 10, "1", 1),
+            "10_2" to SeatMeta("10_2", 10, "2", 1, listOf(GrmParser.TAG_BIKE)),
+            "10_4" to SeatMeta("10_4", 10, "4", 1),
+            "10_5" to SeatMeta("10_5", 10, "5", 1)
+        )
+        val blks1 = SeatOptimizer.generateCandidateBlocks(
+            mapOf("10_1" to listOf(1, 0), "10_2" to listOf(0, 1), "10_4" to listOf(0, 0), "10_5" to listOf(0, 1)),
+            sm1, durs2
+        )
+        assertEquals(
+            bruteForceScore(blks1, durs2, cfgWalk)!!,
+            SeatOptimizer.findOptimalPath(blks1, durs2, cfgWalk)!!.first,
+            1e-6
+        )
+
+        // 2. 8-seat compartment seats 13, 15, 17 without wagonLayouts (13->15 is Tier-1 in 6-seat pairwise check)
+        val sm8 = mapOf(
+            "10_13" to SeatMeta("10_13", 10, "13", 1),
+            "10_17" to SeatMeta("10_17", 10, "17", 1, listOf(GrmParser.TAG_BIKE)),
+            "10_15" to SeatMeta("10_15", 10, "15", 1)
+        )
+        val blks8 = SeatOptimizer.generateCandidateBlocks(
+            mapOf("10_13" to listOf(1, 0), "10_17" to listOf(0, 1), "10_15" to listOf(0, 1)),
+            sm8, durs2
+        )
+        assertEquals(
+            bruteForceScore(blks8, durs2, cfgWalk)!!,
+            SeatOptimizer.findOptimalPath(blks8, durs2, cfgWalk)!!.first,
+            1e-6
+        )
+
+        // 3. Open-saloon seats 19, 18, 17 without layouts
+        val sm9 = mapOf(
+            "10_19" to SeatMeta("10_19", 10, "19", 1),
+            "10_18" to SeatMeta("10_18", 10, "18", 1, listOf(GrmParser.TAG_BIKE)),
+            "10_17" to SeatMeta("10_17", 10, "17", 1)
+        )
+        val blks9 = SeatOptimizer.generateCandidateBlocks(
+            mapOf("10_19" to listOf(1, 0), "10_18" to listOf(0, 1), "10_17" to listOf(0, 1)),
+            sm9, durs2
+        )
+        assertEquals(
+            bruteForceScore(blks9, durs2, cfgWalk)!!,
+            SeatOptimizer.findOptimalPath(blks9, durs2, cfgWalk)!!.first,
+            1e-6
+        )
+
+        // 4. Large >16-seat fallback compartment (verifies tier1BoundedCars fallback)
+        val smLarge = (1..21).associate { s ->
+            "10_$s" to SeatMeta("10_$s", 10, s.toString(), 1, if (s == 2) listOf(GrmParser.TAG_BIKE) else emptyList())
+        }
+        val amLarge = (1..21).associate { s ->
+            "10_$s" to when (s) {
+                1 -> listOf(1, 0)
+                2, 5, 19 -> listOf(0, 1)
+                else -> listOf(0, 0)
+            }
+        }
+        val blksLarge = SeatOptimizer.generateCandidateBlocks(amLarge, smLarge, durs2)
+        assertEquals(
+            bruteForceScore(blksLarge, durs2, cfgWalk)!!,
+            SeatOptimizer.findOptimalPath(blksLarge, durs2, cfgWalk)!!.first,
+            1e-6
+        )
+
+        // 5. 64 randomized adversarial trials (pBaseTransfer=0, zero durations, asymmetric partial layouts, mixed seat formats)
+        val rng = java.util.Random(778899L)
+        val pool = listOf(
+            10 to "1", 10 to "2", 10 to "5", 10 to "9", 10 to "10",
+            10 to "11", 10 to "13", 10 to "15", 10 to "17", 10 to "18", 10 to "19",
+            10 to "1A", 10 to "2B", 11 to "11", 11 to "13", 12 to "21"
+        )
+        for (trial in 0 until 64) {
+            val nSeg = 2 + rng.nextInt(4)
+            val durChoices = intArrayOf(0, 5, 15, 30, 60)
+            val dursT = MutableList(nSeg) { durChoices[rng.nextInt(durChoices.size)] }
+            if (dursT.sum() == 0) dursT[0] = 5
+            val baseChoices = doubleArrayOf(0.0, 50.0, 1000.0)
+            val cfgT = OptimizerConfig(
+                profile = OptimizationProfile.entries[rng.nextInt(OptimizationProfile.entries.size)],
+                pBaseTransfer = baseChoices[rng.nextInt(baseChoices.size)],
+                warsCarriageNo = if (rng.nextBoolean()) 11 else null,
+                disconnectedCarriages = if (rng.nextBoolean()) listOf(10 to 11) else emptyList()
+            )
+            val req = rng.nextBoolean()
+            val chosen = pool.shuffled(rng).take(4 + rng.nextInt(7))
+            val sm = LinkedHashMap<String, SeatMeta>()
+            val am = LinkedHashMap<String, List<Int>>()
+            val compChoices = arrayOf<Int?>(null, 1, 2)
+            for ((c, s) in chosen) {
+                val uid = "${c}_$s"
+                val tags = when (rng.nextInt(4)) {
+                    0 -> listOf(GrmParser.TAG_BIKE)
+                    1 -> listOf(GrmParser.TAG_QUIET)
+                    else -> emptyList()
+                }
+                sm[uid] = SeatMeta(uid, c, s, compChoices[rng.nextInt(compChoices.size)], tags)
+                am[uid] = List(nSeg) { if (rng.nextBoolean()) 1 else 0 }
+            }
+            val wl = if (rng.nextBoolean()) {
+                val seatsL = chosen.filter { it.first == 10 && rng.nextBoolean() }.map { (_, s) ->
+                    val nbrs = chosen.filter { it.first == 10 && it.second != s && rng.nextDouble() < 0.3 }.map { it.second }
+                    WagonSeatLayout(
+                        seatNo = s,
+                        x = rng.nextDouble() * 200.0,
+                        y = rng.nextDouble() * 100.0,
+                        compartment = compChoices[rng.nextInt(compChoices.size)],
+                        neighbors = nbrs
+                    )
+                }
+                if (seatsL.isNotEmpty()) {
+                    mapOf("10" to WagonLayout(10, "grm_svg", "compartment", WagonCorridorInfo(), seatsL))
+                } else emptyMap()
+            } else emptyMap()
+            val co = when (rng.nextInt(3)) {
+                0 -> emptyList()
+                1 -> listOf(10, 11, 12)
+                else -> listOf(12, 10, 11)
+            }
+            val blks = SeatOptimizer.generateCandidateBlocks(am, sm, dursT)
+            val ref = bruteForceScore(blks, dursT, cfgT, req, wl, co)
+            val got = SeatOptimizer.findOptimalPath(blks, dursT, cfgT, requireAtLeastOneSeat = req, wagonLayouts = wl, carriageOrder = co)?.first
+            assertEquals("Nullness mismatch trial=$trial", ref == null, got == null)
+            if (ref != null && got != null) {
+                assertEquals("Score mismatch trial=$trial prof=${cfgT.profile} req=$req", ref, got, 1e-6)
+            }
+        }
+    }
 }

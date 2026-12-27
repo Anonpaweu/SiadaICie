@@ -268,4 +268,130 @@ class NonGrmScannerTest {
         assertTrue(steps[1].isStanding)
         assertEquals("OVERBOOKED", steps[1].standingStatus)
     }
+
+    @Test
+    fun `formatDepDateTime handles single-digit morning hours H_MM without falling back to 12_00`() {
+        val stop705 = StationStop(0, "5100069", "Wrocław Główny", 0, 0, "7:05", "7:05")
+        val stop930 = StationStop(1, "5100046", "Opole Główne", 45, 46, "9:28", "9:30", dayOffset = 1)
+        assertEquals("2026-12-27 07:05:00", NonGrmScanner.formatDepDateTime(stop705, "2026-12-27", emptyMap()))
+        assertEquals("2026-12-28 09:30:00", NonGrmScanner.formatDepDateTime(stop930, "2026-12-27", emptyMap()))
+    }
+
+    @Test
+    fun `scanNonGrmTrainFromStops returns SCRAPE_ERROR on empty shortCodes and preserves pricePln on success`() = runBlocking {
+        val stops = sampleStops().take(3)
+        val failingTransport = object : NonGrmScanner.EicHttpTransport {
+            override suspend fun get(url: String): String? = null
+            override suspend fun postJson(url: String, jsonBody: String): String? = null
+        }
+        val failedMap = NonGrmScanner.scanNonGrmTrainFromStops(
+            stops = stops,
+            travelDate = "2026-12-27",
+            trainNumber = "IC 6138",
+            depTime = "7:05",
+            ticketClass = 2,
+            transport = failingTransport,
+            onProgress = { _, _ -> }
+        )
+        assertTrue(failedMap.noSeatmapMode)
+        assertEquals(2, failedMap.segments.size)
+        assertTrue(failedMap.segments.all { it.status == "SCRAPE_ERROR" })
+        assertTrue(failedMap.segments.all { it.standingStatus == null })
+
+        // Verify network failure in checkPairFn yields isScrapeError instead of false OVERBOOKED
+        val shortCodes = stops.associate { it.evaCode to (100 + it.seq) }
+        val errPlan = NonGrmScanner.planNonGrmLegs(
+            stops = stops,
+            shortCodes = shortCodes,
+            exactDeps = emptyMap(),
+            travelDate = "2026-12-27",
+            checkPairFn = { null }
+        )
+        assertTrue(errPlan.legs.all { it.isScrapeError })
+        assertTrue(errPlan.legs.all { it.standingStatus == null })
+
+        // Verify pricePln propagates to SegmentAvailabilityMap and PathStep + podrozni clamped to 6 for K=8
+        val capturedPodrozniCounts = ArrayList<Int>()
+        val okTransport = object : NonGrmScanner.EicHttpTransport {
+            override suspend fun get(url: String): String? = null
+            override suspend fun postJson(url: String, jsonBody: String): String {
+                val req = JSONObject(jsonBody)
+                return when (req.optString("metoda")) {
+                    "wyszukajPolaczenia" -> {
+                        val fEva = req.optInt("stacjaWyjazdu")
+                        val tEva = req.optInt("stacjaPrzyjazdu")
+                        val mapSid = mapOf(5100069 to 248, 5102560 to 249, 5100046 to 250)
+                        JSONObject().put(
+                            "polaczenia",
+                            JSONArray().put(
+                                JSONObject().put(
+                                    "pociagi",
+                                    JSONArray().put(
+                                        JSONObject()
+                                            .put("nrPociagu", "6138")
+                                            .put("kategoriaPociagu", "IC")
+                                            .put("stacjaWyjazdu", mapSid[fEva] ?: 248)
+                                            .put("stacjaPrzyjazdu", mapSid[tEva] ?: 250)
+                                            .put("dataWyjazdu", "2026-12-27 07:05:00")
+                                    )
+                                )
+                            )
+                        ).toString()
+                    }
+                    "sprawdzCenyLite" -> {
+                        capturedPodrozniCounts.add(req.optJSONArray("podrozni")?.length() ?: 0)
+                        JSONObject().put(
+                            "cenyPolaczen",
+                            JSONArray().put(
+                                JSONObject()
+                                    .put("idPolaczenia", 0)
+                                    .put(
+                                        "ceny",
+                                        JSONArray().put(
+                                            JSONObject()
+                                                .put("klasa", 2)
+                                                .put("rodzajMiejscaKod", 1)
+                                                .put("cena", 4950)
+                                                .put("komunikaty", JSONArray())
+                                                .put("komunikatTekst", "")
+                                        )
+                                    )
+                            )
+                        ).toString()
+                    }
+                    else -> "{}"
+                }
+            }
+        }
+        val okMap = NonGrmScanner.scanNonGrmTrainFromStops(
+            stops = stops,
+            travelDate = "2026-12-27",
+            trainNumber = "IC 6138",
+            depTime = "7:05",
+            ticketClass = 2,
+            transport = okTransport,
+            onProgress = { _, _ -> },
+            passengerCount = 8
+        )
+        assertTrue(capturedPodrozniCounts.isNotEmpty())
+        assertTrue("podrozni must be clamped to e-IC hard cap 6", capturedPodrozniCounts.all { it == 6 })
+        assertEquals(49.50, okMap.fullRoutePricePln!!, 0.001)
+        assertEquals(49.50, okMap.segments[0].pricePln!!, 0.001)
+
+        val mat = SeatOptimizer.availabilityMapToMatrix(okMap)
+        val strategies = SeatOptimizer.solveGroupStrategies(
+            availabilityMatrix = mat.availabilityMatrix,
+            seatsMeta = mat.seatsMeta,
+            stationNames = mat.stationNames,
+            segmentDurations = mat.segmentDurations,
+            departureTimes = okMap.segments.map { it.departureTime },
+            arrivalTimes = okMap.segments.map { it.arrivalTime },
+            segmentPrices = okMap.segments.map { it.pricePln },
+            passengerCount = 8
+        )
+        assertEquals(1, strategies.size)
+        assertEquals(49.50, strategies[0].steps[0].pricePln!!, 0.001)
+        assertEquals("14:37", strategies[0].steps[0].departureTime)
+        assertEquals("15:23", strategies[0].steps[0].arrivalTime)
+    }
 }

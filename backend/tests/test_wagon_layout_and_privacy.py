@@ -90,13 +90,22 @@ def test_parse_grm_wagon_layout_detects_open_saloon_with_central_aisle_even_with
 
 
 def test_synthesize_fallback_wagon_layout_builds_horizontal_compartments():
-    layout = synthesize_fallback_wagon_layout(carriage_no=7, seat_numbers=["81", "85", "92"])
+    layout = synthesize_fallback_wagon_layout(carriage_no=7, seat_numbers=["81", "83", "85", "92"])
     assert layout["carriage_no"] == 7
     assert layout["source"] == "synthesized"
     assert layout["layout_type"] == "compartment"
     by_no = {s["seat_no"]: s for s in layout["seats"]}
-    assert "81" in by_no and "85" in by_no and "92" in by_no
-    assert "85" in by_no["81"]["neighbors"]
+    assert "81" in by_no and "83" in by_no and "85" in by_no and "92" in by_no
+    # Standard UIC 580: 5,6 = window (top row), 3,4 = middle, 1,2 = aisle (bottom row)
+    assert "WINDOW" in by_no["85"]["tags"]
+    assert "WINDOW" in by_no["86"]["tags"]
+    assert "AISLE" in by_no["81"]["tags"]
+    assert "AISLE" in by_no["82"]["tags"]
+    assert "WINDOW" not in by_no["83"]["tags"] and "AISLE" not in by_no["83"]["tags"]
+    assert by_no["85"]["y"] < by_no["83"]["y"] < by_no["81"]["y"]
+    assert "83" in by_no["81"]["neighbors"]
+    assert "83" in by_no["85"]["neighbors"]
+    assert set(by_no["83"]["neighbors"]) == {"81", "85"}
     # Compartment 9 sits to the right of compartment 8 (horizontal)
     assert by_no["92"]["x"] > by_no["81"]["x"]
 
@@ -131,12 +140,11 @@ def test_max_privacy_prefers_empty_compartment_and_never_stands():
 
 
 def test_max_privacy_prefers_free_neighbor_over_crowded_seat():
-    # Compartment 7: only 71 is free (neighbor 75 occupied)
-    # Compartment 8: 81 and 85 are both free (neighbors free, though compartment not fully empty)
+    # UIC 580 compartment: 71 is aisle (neighbor 73 occupied); 85 (window) and 83 (middle) are adjacent and both free
     avail = {
         "5_71": [1, 1],
-        "5_81": [1, 1],
         "5_85": [1, 1],
+        "5_83": [1, 1],
     }
     meta = {
         uid: SeatMeta(seat_uid=uid, carriage_no=5, seat_no=uid.split("_")[1], compartment_no=int(uid.split("_")[1]) // 10)
@@ -149,7 +157,7 @@ def test_max_privacy_prefers_free_neighbor_over_crowded_seat():
     strategies = solve_top_strategies(avail, meta, stations, durations, config=cfg, top_k=1)
     assert strategies
     step = strategies[0].steps[0]
-    assert step.seat_uid in ("5_81", "5_85")
+    assert step.seat_uid == "5_85"
     assert step.adjacent_free_ratio == 1.0
     assert step.privacy_label == "Wolne miejsce obok"
 
@@ -187,16 +195,17 @@ def test_api_optimize_from_text_and_recompute_return_wagon_layouts_and_max_priva
 
 def test_group_mode_together_vs_split_allowed_for_2_passengers():
     client = TestClient(app)
-    # Segment 1: W7 m51+m55 (adjacent!) + W5 m21 (alone)
-    # Segment 2: W8 m31+m35 (adjacent!) + W7 m51 (alone) + W5 m21 (alone)
-    # In TOGETHER mode: pair prefers sitting together W7(51,55) -> W8(31,35) or similar grouped seats.
+    # UIC 580 adjacent pairs: 51+53 (aisle+middle), 31+33 (aisle+middle)
+    # Segment 1: W7 m51+m53 (adjacent!) + W5 m21 (alone)
+    # Segment 2: W8 m31+m33 (adjacent!) + W7 m51 (alone) + W5 m21 (alone)
+    # In TOGETHER mode: pair prefers sitting together W7(51,53) -> W8(31,33) or similar grouped seats.
     # In SPLIT_ALLOWED mode: Person 1 takes W7 m51 (0 transfers!), Person 2 takes W5 m21 (0 transfers!).
     raw_text = (
         "Wrocław - Opole 10:00\n"
-        "W7 m51/m55\n"
+        "W7 m51/m53\n"
         "W5 m21\n\n"
         "Opole - Warszawa 11:00\n"
-        "W8 m31/m35\n"
+        "W8 m31/m33\n"
         "W7 m51\n"
         "W5 m21\n"
     )

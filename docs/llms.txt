@@ -6,7 +6,7 @@
 - Sprawdza na żywo oficjalne schematy wagonów PKP Intercity (e-IC 2.0) stacja po stacji — bez konta, bez reklam, bez paywalla i bez blokowania biletów (tryb read-only).
 - Pomaga pasażerom z biletem bez gwarancji miejsca (stojącym) znaleźć konkretny numer wagonu i niezarezerwowanego fotela w trakcie jazdy, również z podglądem pustych przedziałów, oznaczeń stolików i wolnego miejsca obok.
 - Przed podróżą układa optymalny plan z 2–3 biletów cząstkowych w 4 profilach (Zbalansowany, Minimum przesiadek, Minimalne chodzenie, Więcej przestrzeni) — dla 1 osoby lub grupy 2–8 osób, z udostępnianiem planu 1 kliknięciem.
-- Oferuje tryb „Podmieniony tabor / Zajęte na dziko” (1-tap wykluczenie brakującego wagonu lub zajętego fotela i natychmiastowe przeliczenie planu 100% offline) oraz „Przypomnienia w trasie” (asystent przesiadki w biegu z powiadomieniem, odliczaniem i korektą opóźnienia offline).
+- Oferuje tryb „Podmieniony tabor / Zajęte na dziko” (1-tap wykluczenie brakującego wagonu lub zajętego fotela i natychmiastowe przeliczenie planu 100% offline) oraz opcjonalne „Przypomnienia w trasie” (włączany ręcznie asystent przesiadki w biegu z powiadomieniem, odliczaniem i korektą opóźnienia offline).
 - Obsługuje opóźnione kursy (skanowanie od następnej sprzedawalnej stacji, ręczny numer pociągu) oraz pociągi bez graficznej mapki wagonów (np. IC Orzeszkowa) w trybie odcinkowym.
 
 ## Najważniejsze adresy

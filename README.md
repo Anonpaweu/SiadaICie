@@ -53,7 +53,7 @@
 
 ### Demo działania (e-IC pokazuje brak miejsc -> SiadaICie znajduje fotele i siatkę miejsc)
 
-https://github.com/user-attachments/assets/398321dd-2f49-4fc7-af03-6585f12016a5
+https://github.com/user-attachments/assets/4c47b6e0-8087-4ca6-b1d6-cdee79e6ffae
 
 ---
 

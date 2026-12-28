@@ -15,7 +15,6 @@
   <link rel="icon" type="image/png" sizes="48x48" href="favicon-48x48.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="favicon-192x192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
-  <link rel="manifest" href="site.webmanifest" />
 
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="pl_PL" />
@@ -1936,6 +1935,9 @@
   </div>
 
   <script>
+    // Prevent misleading browser PWA "Install app" banner on this static landing page (real app is native APK/ZIP)
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); });
+
     // 1. Theme toggle & scroll-aware borderless header
     (function initChrome() {
       const html = document.documentElement;

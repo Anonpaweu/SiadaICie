@@ -158,10 +158,8 @@ jobs:
           fi
           DATE_PL=$(TZ=Europe/Warsaw date +%d%m%Y)
           APK_NAME="SiadaICie_Android_${DATE_PL}.apk"
-          STABLE_APK_NAME="SiadaICie-Android.apk"
           cp "android/app/build/outputs/apk/release/app-release.apk" "$APK_NAME"
-          cp "android/app/build/outputs/apk/release/app-release.apk" "$STABLE_APK_NAME"
-          gh release upload "$RELEASE_TAG" "$APK_NAME" "$STABLE_APK_NAME" --clobber
+          gh release upload "$RELEASE_TAG" "$APK_NAME" --clobber
 
       - name: Clean up signing files
         if: always()

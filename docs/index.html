@@ -1518,7 +1518,7 @@
           Sprawdź na żywo wolne miejsca w pociągach IC, TLK, EIC i Pendolino — odcinek po odcinku, w 100% za darmo i bez paywalla. Jadąc z biletem bez gwarancji miejsca zobaczysz dokładne numery wolnych foteli i puste przedziały, a przed wyjazdem ułożysz plan z 2–3 biletów na wyprzedany skład.
         </p>
         <div class="hero-actions" id="pobierz">
-          <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-Android.apk" class="btn-primary js-apk-link">
+          <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" />
             </svg>
@@ -1740,7 +1740,7 @@
               <li>Otwórz go z powiadomienia lub folderu Pobrane.</li>
               <li>Aplikacja pochodzi spoza Google Play, więc Android wyświetli standardowe ostrzeżenie. Przed instalacją upewnij się, że pobierasz plik z oficjalnego repozytorium projektu (kod źródłowy jest w pełni jawny).</li>
             </ol>
-            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-Android.apk" class="btn-primary js-apk-link" style="width: 100%;">
+            <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link" style="width: 100%;">
               <span>Pobierz na Androida (APK)</span>
             </a>
           </div>
@@ -1966,7 +1966,7 @@
       }
     })();
 
-    // 2. Install platform switcher (auto-defaults to visitor's OS; links use stable direct GitHub download aliases)
+    // 2. Install platform switcher (auto-defaults to visitor's OS; resolves latest dated APK with safe Releases fallback)
     (function initInstallTabs() {
       const tabBtns = document.querySelectorAll('#installTabs button');
       const panelAndroid = document.getElementById('installPanelAndroid');
@@ -1990,6 +1990,52 @@
       const isMac = /Macintosh|Mac OS X/i.test(ua) && !/iPhone|iPad|iPod/i.test(ua);
       const isWin = /Windows/i.test(ua) && !isAndroid;
       setPlatform(isMac ? 'macos' : (isWin ? 'windows' : 'android'));
+
+      // Resolve latest dated APK (SiadaICie_Android_DDMMYYYY.apk); falls back cleanly to /releases/latest on error/rate-limit
+      const apkLinks = document.querySelectorAll('.js-apk-link');
+      const versionBadge = document.getElementById('apkVersionBadge');
+      const releaseMeta = document.getElementById('releaseMeta');
+      const CACHE_KEY = 'siadaicie_latest_apk_v1';
+      const CACHE_TTL_MS = 15 * 60 * 1000;
+      const ALLOWED_PREFIX = 'https://github.com/Anonpaweu/SiadaICie/releases/download/';
+
+      function applyLatestApk(url, tag) {
+        if (typeof url === 'string' && url.startsWith(ALLOWED_PREFIX)) {
+          apkLinks.forEach(a => a.setAttribute('href', url));
+        }
+        if (typeof tag === 'string' && /^v?\d+\.\d+/.test(tag)) {
+          if (versionBadge) versionBadge.textContent = '\u00b7 ' + tag;
+          if (releaseMeta) releaseMeta.textContent = 'Aktualna wersja: ' + tag + ' \u00b7 bezpośrednie pobieranie z GitHub Releases.';
+        }
+      }
+
+      try {
+        const cachedRaw = sessionStorage.getItem(CACHE_KEY);
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw);
+          if (cached && cached.ts && (Date.now() - cached.ts) < CACHE_TTL_MS && cached.url) {
+            applyLatestApk(cached.url, cached.tag);
+            return;
+          }
+        }
+      } catch (_) {}
+
+      fetch('https://api.github.com/repos/Anonpaweu/SiadaICie/releases/latest', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      })
+        .then(r => (r.ok ? r.json() : null))
+        .then(rel => {
+          if (!rel || !Array.isArray(rel.assets)) return;
+          const apk = rel.assets.find(a => a && typeof a.name === 'string' && /^SiadaICie_Android_.*\.apk$/i.test(a.name))
+            || rel.assets.find(a => a && typeof a.name === 'string' && /\.apk$/i.test(a.name));
+          if (!apk || typeof apk.browser_download_url !== 'string') return;
+          const tag = typeof rel.tag_name === 'string' ? rel.tag_name : '';
+          applyLatestApk(apk.browser_download_url, tag);
+          try {
+            sessionStorage.setItem(CACHE_KEY, JSON.stringify({ url: apk.browser_download_url, tag, ts: Date.now() }));
+          } catch (_) {}
+        })
+        .catch(() => {});
     })();
 
     // 3. Interactive Route Matrix Simulator

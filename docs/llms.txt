@@ -11,7 +11,7 @@
 
 ## Najważniejsze adresy
 - Strona główna i pobieranie: https://siadaicie.pl/
-- Bezpośrednie pobranie APK (Android): https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-Android.apk
+- Pobranie APK (Android, plik SiadaICie_Android_DDMMRRRR.apk): https://github.com/Anonpaweu/SiadaICie/releases/latest
 - Bezpośrednie pobranie ZIP (Windows): https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-Windows.zip
 - Bezpośrednie pobranie ZIP (macOS Apple Silicon): https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-macOS-arm64.zip
 - Jak sprawdzić wolne miejsca w pociągu: https://siadaicie.pl/poradniki/jak-sprawdzic-wolne-miejsca-w-pociagu.html

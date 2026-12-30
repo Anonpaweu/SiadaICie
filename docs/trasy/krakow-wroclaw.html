@@ -71,133 +71,119 @@
     ]
   }
   </script>
-
-  <style>
-    :root, [data-theme="dark"] {
-      --bg: #0e1117;
-      --surface: #151922;
-      --surface-2: #1d222e;
-      --text: #f0f2f6;
-      --muted: #9aa3b5;
-      --line: #282f3e;
-      --accent: #f07b3f;
-      --accent-solid: #d95d24;
-      --accent-hover: #c54f1a;
-      --accent-soft: rgba(240, 123, 63, 0.14);
-    }
-    [data-theme="light"] {
-      --bg: #f5f6f8;
-      --surface: #ffffff;
-      --surface-2: #ebeef4;
-      --text: #12161f;
-      --muted: #525b6d;
-      --line: #d8dee9;
-      --accent: #d95d24;
-      --accent-solid: #c54f1a;
-      --accent-hover: #ad4314;
-      --accent-soft: rgba(217, 93, 36, 0.11);
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.65;
-      -webkit-font-smoothing: antialiased;
-    }
-    a { color: inherit; text-decoration: none; }
-    .container { max-width: 860px; margin: 0 auto; padding: 0 20px; }
-    header { border-bottom: 1px solid var(--line); padding: 16px 0; }
-    .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; }
-    .brand img { width: 32px; height: 32px; border-radius: 9px; object-fit: cover; }
-    .brand span { color: var(--accent); }
-    .nav-actions { display: flex; align-items: center; gap: 10px; }
-    .btn-ghost {
-      padding: 8px 13px; border-radius: 10px; border: 1px solid var(--line);
-      background: var(--surface); color: var(--text); font-size: 0.875rem; font-weight: 600; cursor: pointer;
-    }
-    .btn-primary {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      padding: 12px 20px; border-radius: 12px; background: var(--accent-solid); color: #ffffff;
-      font-weight: 700; font-size: 0.95rem;
-    }
-    .btn-primary:hover { background: var(--accent-hover); }
-    main { padding: 40px 0 56px; }
-    .breadcrumb { font-size: 0.85rem; color: var(--muted); margin-bottom: 18px; }
-    .breadcrumb a:hover { color: var(--accent); }
-    h1 { font-size: clamp(1.75rem, 4vw, 2.45rem); line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 14px; }
-    .lead { color: var(--muted); font-size: 1.04rem; max-width: 66ch; margin-bottom: 28px; }
-    .card {
-      background: var(--surface); border: 1px solid var(--line);
-      border-radius: 18px; padding: 24px; margin-bottom: 20px;
-    }
-    .card h2 { font-size: 1.2rem; margin-bottom: 10px; }
-    .card h3 { font-size: 1rem; margin: 14px 0 6px; color: var(--text); }
-    .card p { color: var(--muted); margin-bottom: 10px; }
-    .card p:last-child { margin-bottom: 0; }
-    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 24px; }
-    .meta-box { background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
-    .meta-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 4px; }
-    .meta-value { font-weight: 700; font-size: 0.95rem; }
-    .steps { padding-left: 20px; color: var(--muted); }
-    .steps li { margin-bottom: 8px; }
-    .steps strong { color: var(--text); }
-    .faq-block { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
-    .faq-block:first-of-type { border-top: 0; padding-top: 0; margin-top: 6px; }
-    .cta-box {
-      background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 24px;
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; margin: 28px 0;
-    }
-    .cta-box p { color: var(--muted); max-width: 50ch; font-size: 0.95rem; }
-    .related-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-    .related-links a {
-      padding: 8px 13px; border-radius: 10px; background: var(--surface);
-      border: 1px solid var(--line); font-size: 0.875rem; font-weight: 600;
-    }
-    .related-links a:hover { border-color: var(--accent); color: var(--accent); }
-    footer { border-top: 1px solid var(--line); padding: 28px 0 40px; font-size: 0.85rem; color: var(--muted); }
-    .footer-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
-  </style>
+  <link rel="stylesheet" href="../subpage.css" />
 </head>
 <body>
-  <header>
+  <header class="site-header">
     <div class="container nav">
-      <a class="brand" href="../">
+      <a class="brand" href="../" aria-label="SiadaICie — przejdź na stronę główną">
         <img src="../logo-96.png" alt="SiadaICie" width="32" height="32" />
         <div>Siada<span>IC</span>ie</div>
       </a>
       <div class="nav-actions">
-        <a class="btn-ghost" href="../#pobierz">Pobierz</a>
-        <button class="btn-ghost" id="themeToggle" type="button">Motyw</button>
+        <a class="nav-pill" href="../">Strona główna</a>
+        <button class="theme-btn" id="themeToggle" type="button" aria-label="Zmień motyw jasny lub ciemny" title="Zmień motyw">
+          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+          </svg>
+          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+          </svg>
+        </button>
       </div>
     </div>
   </header>
 
   <main class="container">
     <nav class="breadcrumb" aria-label="Nawigacja">
-      <a href="../">SiadaICie</a> / <span>Trasa Kraków – Wrocław</span>
+      <a href="../">SiadaICie</a>
+      <span aria-hidden="true">/</span>
+      <span>Trasa Kraków – Wrocław</span>
     </nav>
 
-    <h1>Wolne miejsca w pociągu PKP: Kraków – Wrocław</h1>
-    <p class="lead">
-      Wyszukiwarka e-IC pokazuje brak miejsc na trasie Kraków – Wrocław albo jedziesz już z biletem bez gwarancji miejsca? Darmowa aplikacja open-source SiadaICie sprawdza na żywo wolne fotele w pociągach IC, TLK, EIC stacja po stacji — bez konta i bez paywalla.
+    <h1>Wolne miejsca w pociągu PKP: <span class="accent-word">Kraków – Wrocław</span></h1>
+    <p class="hero-lead">
+      <strong>SiadaICie</strong> to darmowa aplikacja na Androida, Windows i macOS, która sprawdza na żywo oficjalne mapki wagonów PKP e-IC stacja po stacji. Gdy na trasie Kraków – Wrocław wyszukiwarka pokazuje brak miejsc albo jedziesz z biletem bez gwarancji miejsca, aplikacja w kilkadziesiąt sekund znajduje konkretne wolne fotele i puste przedziały.
     </p>
 
-    <div class="meta-grid">
-      <div class="meta-box">
-        <div class="meta-label">Kategorie pociągów</div>
-        <div class="meta-value">IC, TLK, EIC</div>
+    <div class="hero-cta-row">
+      <a class="btn-primary" href="#pobierz">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" />
+        </svg>
+        <span>Pobierz darmową apkę</span>
+      </a>
+      <a class="home-inline-link" href="../">Poznaj SiadaICie i obejrzyj demo wideo &rarr;</a>
+    </div>
+
+    <div class="route-facts">
+      <div>
+        <div class="route-fact-label">Kategorie pociągów</div>
+        <div class="route-fact-value">IC, TLK, EIC</div>
       </div>
-      <div class="meta-box">
-        <div class="meta-label">Typowy czas przejazdu</div>
-        <div class="meta-value">ok. 3h 00m – 3h 40m</div>
+      <div>
+        <div class="route-fact-label">Typowy czas przejazdu</div>
+        <div class="route-fact-value tnum">ok. 3h 00m – 3h 40m</div>
       </div>
-      <div class="meta-box">
-        <div class="meta-label">Kluczowe stacje pośrednie</div>
-        <div class="meta-value">Katowice, Zabrze, Gliwice, Opole Główne, Brzeg</div>
+      <div>
+        <div class="route-fact-label">Kluczowe stacje pośrednie</div>
+        <div class="route-fact-value">Katowice, Zabrze, Gliwice, Opole Główne, Brzeg</div>
       </div>
     </div>
+
+    <section class="sim-card" id="routeSim" data-route-sim="{&quot;label&quot;: &quot;Kraków – Wrocław&quot;, &quot;stops&quot;: [&quot;Kraków&quot;, &quot;Katowice&quot;, &quot;Gliwice&quot;, &quot;Opole&quot;, &quot;Brzeg&quot;, &quot;Wrocław&quot;], &quot;shorts&quot;: [&quot;Kra&quot;, &quot;Kat&quot;, &quot;Gli&quot;, &quot;Opo&quot;, &quot;Brz&quot;, &quot;Wro&quot;]}">
+      <h2>Jak SiadaICie znajduje fotele na trasie Kraków – Wrocław?</h2>
+      <p class="sim-desc">
+        Przełącz tryb, aby porównać zwykłą wyszukiwarkę PKP e-IC z podziałem odcinkowym dla stacji pośrednich tej relacji.
+      </p>
+
+      <div class="segmented" id="simTabs" role="tablist" aria-label="Tryb symulatora trasy Kraków – Wrocław">
+        <button type="button" role="tab" aria-selected="true" data-mode="siadaicie">Plan SiadaICie</button>
+        <button type="button" role="tab" aria-selected="false" data-mode="eic">Zwykłe e-IC</button>
+        <button type="button" role="tab" aria-selected="false" data-mode="bottleneck">Tłok na 1 odcinku</button>
+      </div>
+
+      <div class="track-wrap" aria-hidden="true">
+        <div class="track-rail">
+          <div class="track-fill" id="trackFill"></div>
+        </div>
+      </div>
+
+      <div class="matrix-scroll">
+        <div class="matrix-inner tnum">
+          <div class="matrix-header" id="simHeader"></div>
+          <div id="simMatrix"></div>
+        </div>
+      </div>
+
+      <p class="sim-summary" id="simVerdict"></p>
+      <p class="sim-footnote">Przykładowa wizualizacja działania dla relacji Kraków – Wrocław. W aplikacji SiadaICie wolne fotele pobierane są na żywo z oficjalnych schematów PKP e-IC.</p>
+    </section>
+
+    <section class="preview-section" aria-label="Podgląd aplikacji SiadaICie">
+      <div class="section-head">
+        <h2>Jak wygląda aplikacja SiadaICie w praktyce?</h2>
+        <a class="home-inline-link" href="../#demoVideo">Obejrzyj demo wideo (50 s) &rarr;</a>
+      </div>
+      <p class="section-sub">
+        Zamiast ręcznie przeklikiwać dziesiątki par stacji w e-IC, aplikacja w kilkadziesiąt sekund skanuje cały pociąg i pokazuje gotowy plan foteli oraz interaktywną mapę wagonów (kliknij zrzut, aby powiększyć).
+      </p>
+      <div class="screens-grid">
+        <figure class="screen-figure">
+          <img src="../screen-search.jpg" alt="Ekran wyszukiwania połączeń PKP Intercity w aplikacji SiadaICie" class="screen-shot" width="600" height="1200" loading="lazy" />
+          <figcaption><strong>1. Wybierz trasę i pociąg</strong>Wpisujesz stacje, datę i klikasz Skanuj przy wybranym pociągu PKP Intercity (widać też opóźnienia na żywo).</figcaption>
+        </figure>
+        <figure class="screen-figure">
+          <img src="../screen-plan.jpg" alt="Gotowy plan siedzenia z numerami wagonów i foteli w aplikacji SiadaICie" class="screen-shot" width="600" height="1200" loading="lazy" />
+          <figcaption><strong>2. Gotowy plan foteli</strong>Aplikacja układa najmniej przesiadek w tym samym wagonie z linkami do oficjalnego e-IC i kopiowaniem fotela.</figcaption>
+        </figure>
+        <figure class="screen-figure">
+          <img src="../screen-wagon.jpg" alt="Interaktywny podgląd mapy wagonu PKP Intercity w aplikacji SiadaICie" class="screen-shot" width="600" height="1200" loading="lazy" />
+          <figcaption><strong>3. Mapa wagonu i wolne obok</strong>Podglądasz układ foteli, puste przedziały, stoliki i możesz wykluczyć brakujący wagon lub zajęte miejsce offline.</figcaption>
+        </figure>
+      </div>
+    </section>
 
     <section class="card">
       <h2>Jak sprawdzić wolne miejsca na trasie Kraków – Wrocław?</h2>
@@ -227,15 +213,42 @@
       </div>
     </section>
 
-    <section class="cta-box">
-      <div>
-        <h2>Pobierz darmowe SiadaICie</h2>
-        <p>Aplikacja open-source na Androida, Windows i macOS. Działa lokalnie, bez konta, bez reklam, bez paywalla i bez blokowania biletów.</p>
+    <section class="download-box" id="pobierz">
+      <h2>Pobierz darmową aplikację SiadaICie</h2>
+      <p class="download-lead">
+        SiadaICie to niezależna, darmowa aplikacja open-source (licencja MIT) na telefon i komputer. Działa lokalnie bezpośrednio na Twoim urządzeniu, bez rejestracji, bez reklam i bez paywalla.
+      </p>
+      <div class="download-actions">
+        <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest" class="btn-primary js-apk-link">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" />
+          </svg>
+          <span>Pobierz na Androida (APK)</span>
+          <span class="js-apk-ver tnum">&middot; v1.2.0</span>
+        </a>
+        <div class="desktop-split" role="group" aria-label="Pobierz aplikację na komputer">
+          <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-Windows.zip" title="Pobierz przenośną aplikację na Windows 10/11 (ZIP)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5l7-1v7H4v-6zm9-1.3l7-1v8.3h-7V4.2zM4 13.5h7v6.8l-7-1v-5.8zm9 0h7v8l-7-1v-7z" />
+            </svg>
+            <span>Windows (ZIP)</span>
+          </a>
+          <a href="https://github.com/Anonpaweu/SiadaICie/releases/latest/download/SiadaICie-macOS-arm64.zip" title="Pobierz aplikację na macOS Apple Silicon (ZIP)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M16.365 1.43c0 1.14-.465 2.22-1.215 3.03-.81.87-2.085 1.545-3.27 1.455-.12-1.125.435-2.31 1.185-3.09.81-.855 2.175-1.485 3.3-1.395zm3.33 15.69c-.465 1.065-.69 1.545-1.29 2.49-.84 1.305-2.025 2.94-3.495 2.955-1.305.015-1.65-.855-3.42-.84-1.77.015-2.145.855-3.45.84-1.47-.015-2.595-1.485-3.435-2.79-2.355-3.63-2.61-7.89-1.155-10.14 1.035-1.605 2.67-2.55 4.215-2.55 1.575 0 2.565.87 3.87.87 1.26 0 2.025-.87 3.855-.87 1.38 0 2.835.75 3.87 2.055-3.405 1.86-2.85 6.72.255 8.085z" />
+            </svg>
+            <span>macOS (ZIP)</span>
+          </a>
+        </div>
       </div>
-      <a class="btn-primary" href="../#pobierz">Przejdź do pobierania</a>
+      <p class="download-meta tnum">Android 10+ (plik instalacyjny .apk) &middot; Windows 10/11 (wersja przenośna ZIP) &middot; macOS Apple Silicon (ZIP) &middot; Kod źródłowy jawny na GitHubie.</p>
+      <div class="download-home-row">
+        <span>Chcesz najpierw zobaczyć pełny opis funkcji, demo wideo i instrukcję instalacji krok po kroku?</span>
+        <a class="home-inline-link" href="../">Przejdź na stronę główną siadaicie.pl &rarr;</a>
+      </div>
     </section>
 
-    <section>
+    <section class="related-section">
       <h2>Powiązane trasy i poradniki</h2>
       <div class="related-links">
         <a href="wroclaw-krakow.html">Wrocław – Kraków</a>
@@ -251,24 +264,15 @@
   <footer>
     <div class="container footer-row">
       <span>SiadaICie &middot; Autor: Anonpaweu &middot; Licencja MIT (niezależny projekt open-source)</span>
-      <a href="../">Wróć na stronę główną siadaicie.pl</a>
+      <a href="../">Strona główna siadaicie.pl &rarr;</a>
     </div>
   </footer>
 
-  <script>
-    (function () {
-      const html = document.documentElement;
-      const saved = localStorage.getItem('siadaicie_theme');
-      if (saved === 'light' || saved === 'dark') html.setAttribute('data-theme', saved);
-      const btn = document.getElementById('themeToggle');
-      if (btn) {
-        btn.addEventListener('click', () => {
-          const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-          html.setAttribute('data-theme', next);
-          localStorage.setItem('siadaicie_theme', next);
-        });
-      }
-    })();
-  </script>
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Powiększony zrzut ekranu">
+    <button class="lightbox-close" id="lightboxClose" type="button" aria-label="Zamknij podgląd">&times;</button>
+    <img id="lightboxImg" src="" alt="" />
+  </div>
+
+  <script src="../subpage.js"></script>
 </body>
 </html>

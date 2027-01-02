@@ -1,0 +1,5 @@
+- 100% offline missing-carriage and taken-seat exclusion with instant replanning.
+- Live delay badges, delayed/in-transit train scanning, and manual train number entry.
+- Optional offline transfer reminders with carriage direction and delay adjustment.
+- Retry failed segments only, exact transfer times on cards, and one-tap plan sharing.
+- Critical PKP e-IC seatmap parser fix (required update from v1.0.4 and older).

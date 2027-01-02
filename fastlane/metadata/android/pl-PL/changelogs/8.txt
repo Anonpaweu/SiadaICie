@@ -1,0 +1,5 @@
+- Wykluczanie brakującego wagonu lub zajętego fotela (100% offline).
+- Podgląd opóźnień na żywo, skanowanie opóźnionych kursów w trasie i ręczny numer pociągu.
+- Opcjonalne przypomnienia w trasie (offline) z kierunkiem przejścia i korektą opóźnienia.
+- Ponawianie wyłącznie błędnych odcinków, godziny przesiadek na kartach i udostępnianie planu 1 kliknięciem.
+- Krytyczna naprawa odczytu mapek PKP e-IC (wymagana aktualizacja z wersji 1.0.4 i starszych).

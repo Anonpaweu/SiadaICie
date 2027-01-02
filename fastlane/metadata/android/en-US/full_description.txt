@@ -1,0 +1,13 @@
+SiadaICie is a free, open-source (MIT) app that finds available seats on sold-out Polish PKP Intercity trains (IC, TLK, EIC, EIP Pendolino) segment by segment.
+
+PKP Intercity's e-IC booking system blocks seat reservations for the full journey whenever no single seat is free across 100% of the route — even if seats are only taken for a single short intermediate leg. SiadaICie scans live official wagon seatmaps station by station, builds optimal multi-ticket seating plans with minimal in-wagon swaps, and highlights unreserved seats and empty compartments for passengers riding with standing tickets.
+
+Key features:
+- Interactive wagon seatmap viewer with pinch-to-zoom, table markers, and adjacent-seat availability.
+- 100% offline missing-carriage or taken-seat exclusion and instant replanning.
+- Live delay indicators, in-transit scanning for delayed/active trains, and manual train number entry.
+- Optional offline transfer reminders (off by default) with carriage direction and delay adjustment.
+- Solo and 2-8 passenger group planning with one-tap plan sharing.
+- Strictly read-only: never buys or holds tickets, links directly to official ebilet.intercity.pl.
+
+No account, no ads, no paywall.

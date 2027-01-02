@@ -1,0 +1,13 @@
+SiadaICie to darmowa aplikacja open-source (licencja MIT), która znajduje wolne miejsca siedzące w przepełnionych pociągach PKP Intercity (IC, TLK, EIC, EIP Pendolino) odcinek po odcinku.
+
+System rezerwacyjny PKP e-IC blokuje zakup miejscówki na całą trasę, jeśli dany fotel jest zajęty choćby na jednym krótkim odcinku pośrednim. SiadaICie skanuje na żywo oficjalne schematy wagonów stacja po stacji i układa optymalny plan przejazdu z 2-3 biletów cząstkowych albo wskazuje niezarezerwowane fotele i puste przedziały osobom jadącym z biletem bez gwarancji miejsca.
+
+Najważniejsze możliwości:
+- Interaktywny podgląd mapy wagonów (przedziały, stoliki, wolne miejsce obok, przybliżanie dwoma palcami).
+- Wykluczanie brakującego wagonu lub zajętego fotela w 100% offline po podmianie składu.
+- Podgląd opóźnień na żywo, skanowanie opóźnionych i bieżących kursów oraz ręczny numer pociągu.
+- Opcjonalne przypomnienia w trasie (domyślnie wyłączone) z kierunkiem przejścia między wagonami i korektą opóźnienia offline.
+- Planowanie dla 1 osoby lub grupy 2-8 podróżnych z udostępnianiem planu 1 kliknięciem.
+- Tryb read-only: aplikacja nigdy nie kupuje ani nie blokuje biletów, linkuje wyłącznie do oficjalnego ebilet.intercity.pl.
+
+Zero kont, zero reklam, zero paywalla.

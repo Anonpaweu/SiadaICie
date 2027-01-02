@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Miejsca w pociągach IC, TLK, EIC i Pendolino (EIP) | SiadaICie</title>
-  <meta name="description" content="Czym różni się rezerwacja miejsc w pociągach PKP IC, TLK, EIC i EIP Pendolino, jak czytać numery foteli i jak sprawdzić układ wagonu przed podróżą." />
+  <meta name="description" content="Sprawdzarka numeru miejsca w pociągu PKP (okno, środek, korytarz w UIC 580) oraz różnice między IC, TLK, EIC i Pendolino (EIP)." />
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <meta name="author" content="Anonpaweu" />
   <link rel="canonical" href="https://siadaicie.pl/poradniki/miejsca-w-pociagu-ic-tlk-pendolino.html" />
@@ -89,6 +89,35 @@
       </a>
       <a class="home-inline-link" href="../">Poznaj SiadaICie i obejrzyj demo wideo &rarr;</a>
     </div>
+
+    <section class="sim-card" id="uicChecker">
+      <h2>Sprawdzarka numeru miejsca w pociągu PKP (UIC 580)</h2>
+      <p class="sim-desc">
+        Wpisz numer fotela z biletu (np. 55, 31, 68), aby od razu sprawdzić numer przedziału, położenie (okno / środek / korytarz) i fotel naprzeciwko.
+      </p>
+
+      <div class="uic-controls">
+        <div class="uic-field">
+          <label for="uicSeatInput">Numer miejsca</label>
+          <input class="uic-input tnum" id="uicSeatInput" type="number" inputmode="numeric" min="11" max="128" value="55" />
+        </div>
+        <div class="segmented" id="uicModeTabs" role="tablist" aria-label="Typ przedziału">
+          <button type="button" role="tab" aria-selected="true" data-seats="6">Przedział 6-miejscowy</button>
+          <button type="button" role="tab" aria-selected="false" data-seats="8">Przedział 8-miejscowy</button>
+        </div>
+      </div>
+
+      <div class="uic-diagram">
+        <div class="uic-diagram-edges">
+          <span>&larr; OKNO</span>
+          <span>DRZWI / KORYTARZ &rarr;</span>
+        </div>
+        <div class="uic-grid tnum" id="uicGrid"></div>
+      </div>
+
+      <p class="uic-result" id="uicResult"></p>
+      <p class="sim-footnote">Dotyczy klasycznych wagonów przedziałowych PKP Intercity (standard UIC 580). W składach bezprzedziałowych (Dart, Flirt, Pendolino) rzeczywisty układ zobaczysz w podglądzie wagonu w SiadaICie.</p>
+    </section>
 
     <section class="card">
       <h2>Rezerwacja miejsc w kategoriach PKP Intercity</h2>

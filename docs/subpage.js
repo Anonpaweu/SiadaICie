@@ -256,4 +256,100 @@
       if (e.key === 'Escape' && box.classList.contains('open')) close();
     });
   }
+  // 5. Interactive UIC 580 seat number checker (on miejsca-w-pociagu guide)
+  const uicRoot = document.getElementById('uicChecker');
+  if (uicRoot) {
+    const input = uicRoot.querySelector('#uicSeatInput');
+    const modeBtns = uicRoot.querySelectorAll('#uicModeTabs button');
+    const grid = uicRoot.querySelector('#uicGrid');
+    const resultEl = uicRoot.querySelector('#uicResult');
+    let uicMode = 6; // 6 or 8 seats per compartment
+
+    const posLabel = (d) => {
+      if (d === 5 || d === 6) return 'Okno';
+      if (d === 1 || d === 2) return 'Korytarz';
+      return 'Środek';
+    };
+
+    const facingDigit = (d) => (d % 2 === 1 ? d + 1 : d - 1);
+
+    const setMode = (m) => {
+      uicMode = m;
+      modeBtns.forEach((b) => b.setAttribute('aria-selected', Number(b.dataset.seats) === m ? 'true' : 'false'));
+    };
+
+    const renderUic = () => {
+      const raw = parseInt(String(input.value || '').trim(), 10);
+      if (!Number.isFinite(raw) || raw < 11 || raw > 128) {
+        if (grid) grid.innerHTML = '';
+        resultEl.innerHTML = 'Wpisz numer miejsca od <strong>11</strong> do <strong>128</strong> (np. <strong>55</strong>, <strong>31</strong>, <strong>68</strong>).';
+        return;
+      }
+
+      const comp = Math.floor(raw / 10);
+      const digit = raw % 10;
+
+      if (digit === 0 || digit === 9) {
+        if (grid) grid.innerHTML = '';
+        resultEl.innerHTML =
+          '<strong>Miejsce ' + raw + ':</strong> w standardowych wagonach przedziałowych UIC 580 nie występują końcówki <strong>0</strong> ani <strong>9</strong>. Taki numer oznacza zwykle <strong>wagon bezprzedziałowy</strong> (np. Dart, Flirt, Pendolino lub zmodernizowany IC) — dokładny układ sprawdzisz w podglądzie wagonu w SiadaICie.';
+        return;
+      }
+
+      if ((digit === 7 || digit === 8) && uicMode === 6) {
+        setMode(8);
+      }
+
+      const topRow = uicMode === 8 ? [5, 7, 3, 1] : [5, 3, 1];
+      const botRow = uicMode === 8 ? [6, 8, 4, 2] : [6, 4, 2];
+      const faceD = facingDigit(digit);
+      const faceNum = comp * 10 + faceD;
+
+      grid.style.setProperty('--uic-cols', String(topRow.length));
+      const seatBtn = (d) => {
+        const num = comp * 10 + d;
+        const cls = d === digit ? 'uic-seat is-active' : (d === faceD ? 'uic-seat is-facing' : 'uic-seat');
+        return (
+          '<button type="button" class="' + cls + '" data-seat-num="' + num + '">' +
+          '<span>' + num + '</span><small>' + posLabel(d) + '</small></button>'
+        );
+      };
+
+      grid.innerHTML =
+        topRow.map(seatBtn).join('') +
+        '<div class="uic-aisle">stolik / przestrzeń na nogi (miejsca naprzeciwko siebie)</div>' +
+        botRow.map(seatBtn).join('');
+
+      const where =
+        digit === 5 || digit === 6
+          ? 'przy oknie'
+          : digit === 1 || digit === 2
+            ? 'przy drzwiach (od korytarza)'
+            : 'środkowe';
+
+      resultEl.innerHTML =
+        '<strong>Miejsce ' + raw + ' (przedział nr ' + comp + '):</strong> fotel <strong>' + where + '</strong>. ' +
+        'Naprzeciwko znajduje się miejsce <strong>' + faceNum + '</strong> (oznaczone zieloną ramką).';
+    };
+
+    input.addEventListener('input', renderUic);
+    modeBtns.forEach((b) => {
+      b.addEventListener('click', () => {
+        const next = Number(b.dataset.seats);
+        setMode(next);
+        const cur = parseInt(String(input.value || ''), 10);
+        if (next === 6 && Number.isFinite(cur) && (cur % 10 === 7 || cur % 10 === 8)) {
+          input.value = String(Math.floor(cur / 10) * 10 + 5);
+        }
+        renderUic();
+      });
+    });
+    grid.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-seat-num]');
+      if (!btn) return;
+      input.value = btn.dataset.seatNum;
+      renderUic();
+    });
+    renderUic();
+  }
 })();
